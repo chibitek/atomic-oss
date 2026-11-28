@@ -1,0 +1,62 @@
+---
+title: Installation
+description: Install OpenMausBot on macOS, Windows, or Ubuntu.
+icon: Download
+---
+
+## Download a released build
+
+Atomic's installers come from Chibitek's own update feed, the same feed installed copies update from. They are **not** on the upstream OpenMausBot releases page; packages from there are upstream OpenMausBot, not Atomic.
+
+Feed folder: `https://updates.example.invalid/atomic-updates/atomic/feed`
+
+Each platform's `latest-*.yml` file in that folder gives the current `version` and each file's `sha512`. Download the file named for that version from the same folder.
+
+| Platform | Recommended package | Notes |
+|---|---|---|
+| macOS Apple silicon | `Atomic-<version>-arm64.dmg`, version in [`latest-mac.yml`](https://updates.example.invalid/atomic-updates/atomic/feed/latest-mac.yml) | Signed and notarized. Drag to Applications. |
+| macOS Intel | `Atomic-<version>-x64.dmg`, version in [`latest-mac.yml`](https://updates.example.invalid/atomic-updates/atomic/feed/latest-mac.yml) | Signed and notarized. |
+| Windows x64 | `Atomic-<version>-setup.exe`, version in [`latest.yml`](https://updates.example.invalid/atomic-updates/atomic/feed/latest.yml) | Per-user installer, signed by Chibitek, Inc. with Microsoft Trusted Signing. |
+| Ubuntu 24.04 x64 | From Chibitek's update feed: see [Linux desktop, Download packages](https://github.com/chibitek/atomic/blob/Dev_Erick/docs/linux-desktop.md#download-packages) | Atomic's `.deb` (recommended) and AppImage are not on the upstream OpenMausBot releases page. |
+
+<Callout type="warn" title="Check the publisher">
+  The Windows installer is signed by Chibitek, Inc.; Windows shows the publisher as **Chibitek Inc.**, the name on the signing certificate. The Mac app is signed with a Developer ID and notarized by Apple. If Windows shows “Unknown publisher” or macOS refuses to open the app, do not run it: it did not come from Chibitek's feed.
+</Callout>
+
+## Install an agent CLI
+
+OpenMausBot needs at least one supported agent engine installed and signed in. Claude and Codex are the most common starting points.
+
+1. Install the CLI from its official provider.
+2. Run it once in a terminal and complete sign-in.
+3. Restart OpenMausBot.
+4. Open the model picker. Available engines appear normally; unavailable engines explain what is missing.
+
+See [Agent engines](../providers/index.mdx) for the complete list and explicit path overrides.
+
+## Using OpenMausBot at work
+
+If your company uses OpenMaus Admin, you can sign in with your organisation to use the AI models it provides, alongside your own. It is optional. See [Use OpenMausBot at work](./organisation.mdx).
+
+## Build from source
+
+Requirements: Node.js 24 or newer, pnpm 10.33.0, and at least one authenticated agent CLI.
+
+```bash
+git clone https://github.com/chibitek/atomic.git
+cd atomic
+corepack enable
+pnpm install --frozen-lockfile
+```
+
+Run the harness, web UI, and Electron shell in separate terminals:
+
+```bash
+pnpm dev:server
+pnpm dev
+pnpm dev:desktop
+```
+
+## Where data lives
+
+Atomic stores its application data under `~/.atomic-app`. Electron window and browser data use the normal per-platform application data directory.

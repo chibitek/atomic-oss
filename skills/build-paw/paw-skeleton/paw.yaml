@@ -1,0 +1,45 @@
+version: 1
+organization:
+  name: Your Organization
+  template: empty
+owners:
+  org: you@example.com
+  departments:
+    example-team: you@example.com
+departments:
+  - { id: example-team, name: Example Team }
+policies:
+  - org/policies/**
+overridable:
+  - voice.md
+budget:
+  tokens: 6000
+load:
+  - job: default
+    files:
+      - org/company.md
+      - org/policies/**
+      - departments/{department}/CONTEXT.md
+      - me/about-me.md
+  - job: code
+    match: [code, repo, pull request, bug, deploy, build, release, ci]
+    files:
+      - org/tools.md
+      - departments/example-team/CONTEXT.md
+  - job: writing
+    match: [email, blog, post, proposal, outreach]
+    files:
+      - org/brand/**
+      - departments/example-team/voice.md
+files:
+  org/company.md: { owner: you@example.com, reviewed: 2026-11-05 }
+  org/policies/ai-use.md: { owner: you@example.com, reviewed: 2026-11-05 }
+  org/policies/engineering.md: { owner: you@example.com, reviewed: 2026-11-05 }
+  org/policies/secrets.md: { owner: you@example.com, reviewed: 2026-11-05 }
+  departments/example-team/CONTEXT.md: { owner: you@example.com, reviewed: 2026-11-05 }
+  me/about-me.md: { owner: you@example.com, reviewed: 2026-11-05 }
+sync:
+  source: local
+  localSource: ~/workspace/PAW
+  history:
+    repo: your-org/paw-history

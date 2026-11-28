@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>CFBundleDisplayName</key>
+    <string>Atomic</string>
+    <key>CFBundleExecutable</key>
+    <string>apple-data-helper</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.chibitek.atomic.apple-data-helper</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Atomic Apple Data</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>LSBackgroundOnly</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Your Private Bot reads your calendar when you turn on Apple Calendar in Settings, Accounts.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Your Private Bot reads your reminders when you turn on Apple Reminders in Settings, Accounts.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>Your Private Bot looks up your contacts when you turn on Apple Contacts in Settings, Accounts.</string>
+  </dict>
+</plist>

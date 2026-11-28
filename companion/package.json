@@ -1,0 +1,18 @@
+{
+  "name": "@openmausbot/companion",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Chibitek, Inc.",
+  "description": "A sidecar that lets a paired phone reach an unmodified Atomic harness",
+  "type": "module",
+  "bin": {
+    "openmausbot-companion": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.ts"
+  }
+}

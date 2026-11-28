@@ -1,0 +1,21 @@
+{
+  "by {0}": "de {0}",
+  "{0}, your Chief of Staff": "{0}, tu jefe de gabinete",
+  "Ready when you are. What are we building today?": "Listo cuando tú lo estés. ¿Qué construimos hoy?",
+  "Good to see you. Where should we start?": "Qué gusto verte. ¿Por dónde empezamos?",
+  "The whole team is here. What's first?": "Todo el equipo está aquí. ¿Qué hacemos primero?",
+  "Big idea or small fix, I'm all ears.": "Gran idea o pequeño arreglo, soy todo oídos.",
+  "Bring me the problem. We'll figure it out together.": "Cuéntame el problema. Lo resolvemos juntos.",
+  "Let's make today a productive one. What's on your mind?": "Hagamos que hoy rinda. ¿Qué tienes en mente?",
+  "Point me at the code and tell me the goal.": "Muéstrame el código y dime el objetivo.",
+  "What's new in {0} {1}": "Novedades de {0} {1}",
+  "See it in {0}": "Verlo en {0}",
+  "Dismiss": "Descartar",
+  "Quick tips": "Consejos rápidos",
+  "Type {0} or click the bot's name under the chat box to switch who you're talking to.": "Escribe {0} o haz clic en el nombre del bot bajo el cuadro de chat para cambiar con quién hablas.",
+  "Select code, right-click, and choose {0} to share it with your team.": "Selecciona código, haz clic derecho y elige {0} para compartirlo con tu equipo.",
+  "Press {0} in the chat box to dictate instead of typing.": "Pulsa {0} en el cuadro de chat para dictar en vez de escribir.",
+  "Run {0} from the Command Palette to ask from anywhere.": "Ejecuta {0} desde la paleta de comandos para preguntar desde cualquier lugar.",
+  "In {0}: {1} connects your apps, like Gmail, Slack and QuickBooks.": "En {0}: {1} conecta tus apps, como Gmail, Slack y QuickBooks.",
+  "Settings > Marketplace": "Ajustes > Marketplace"
+}

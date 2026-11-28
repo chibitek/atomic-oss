@@ -1,0 +1,29 @@
+{
+  "id": "browser-automation",
+  "name": "Browser Automation",
+  "version": "0.38.1",
+  "description": "Browse well with Atomic's built-in browser: element refs, waits, forms, screenshots, verifying results, and when to hand a step to the person.",
+  "defaultEnabled": true,
+  "triggerTerms": [
+    "browse",
+    "browser",
+    "website",
+    "web site",
+    "webpage",
+    "web page",
+    "http://",
+    "https://",
+    "www.",
+    "online",
+    "look up",
+    "search the web",
+    "google",
+    "fill out",
+    "fill in the form",
+    "sign up",
+    "screenshot",
+    "click",
+    "/browser-automation"
+  ],
+  "requiredCapabilities": ["browser", "browsingRole"]
+}

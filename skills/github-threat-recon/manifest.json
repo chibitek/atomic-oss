@@ -1,0 +1,21 @@
+{
+  "id": "github-threat-recon",
+  "name": "GitHub threat review",
+  "version": "1.2.0",
+  "description": "The full GitHub threat review method. Atomic's threat scan runs its mechanical checks in code; a bot loads this method only when a scan asks for a closer look or the person asks for a threat review.",
+  "defaultEnabled": true,
+  "triggerTerms": [
+    "/github-threat-recon",
+    "threat review",
+    "deep threat review",
+    "full threat review",
+    "threat analysis",
+    "threat report",
+    "harden this code",
+    "find hidden features",
+    "nefarious intent"
+  ],
+  "requiredCapabilities": [
+    "addon:github-threat-recon"
+  ]
+}

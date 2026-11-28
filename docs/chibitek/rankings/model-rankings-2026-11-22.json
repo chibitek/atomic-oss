@@ -1,0 +1,575 @@
+{
+  "week": "2026-11-22",
+  "generatedAt": "2026-11-22T14:42:20.099Z",
+  "method": "Class: the Artificial Analysis Intelligence Index (mean of medium and high effort) on the class bands (Mezcal 50, Plata 44, Reposado 38); a model Artificial Analysis does not list keeps Atomic's LMArena grade. Rank inside a class: that index, highest first, then LMArena overall percentile. docs/chibitek/engine-tiers.md, Model classes.",
+  "sources": [
+    {
+      "name": "Artificial Analysis (Model intelligence, price and speed data from Artificial Analysis (https://artificialanalysis.ai/).)",
+      "url": "https://artificialanalysis.ai/api/v2/data/llms/models",
+      "date": "2026-09-25",
+      "origin": "baseline",
+      "rows": 107
+    },
+    {
+      "name": "LMArena lmarena:agent",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/agent/latest",
+      "date": "2026-11-18",
+      "origin": "live",
+      "rows": 68
+    },
+    {
+      "name": "LMArena lmarena:agent_task_outcome_explicit",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/agent_task_outcome_explicit/latest",
+      "date": "2026-11-18",
+      "origin": "live",
+      "rows": 68
+    },
+    {
+      "name": "LMArena lmarena:agent_steerability",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/agent_steerability/latest",
+      "date": "2026-11-18",
+      "origin": "live",
+      "rows": 68
+    },
+    {
+      "name": "LMArena lmarena:agent_tool_hallucination",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/agent_tool_hallucination/latest",
+      "date": "2026-11-18",
+      "origin": "live",
+      "rows": 68
+    },
+    {
+      "name": "LMArena lmarena:search",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/search/latest",
+      "date": "2026-11-19",
+      "origin": "live",
+      "rows": 45
+    },
+    {
+      "name": "LMArena lmarena:search_factuality",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/search_factuality/latest",
+      "date": "2026-11-19",
+      "origin": "live",
+      "rows": 43
+    },
+    {
+      "name": "LMArena lmarena:text",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/text/latest",
+      "date": "2026-11-19",
+      "origin": "live",
+      "rows": 426
+    },
+    {
+      "name": "LMArena lmarena:text_style_control",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/text_style_control/latest",
+      "date": "2026-11-19",
+      "origin": "live",
+      "rows": 426
+    },
+    {
+      "name": "LMArena lmarena:document",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/document/latest",
+      "date": "2026-11-09",
+      "origin": "live",
+      "rows": 46
+    },
+    {
+      "name": "LMArena lmarena:webdev",
+      "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset/viewer/webdev/latest",
+      "date": "2026-11-20",
+      "origin": "live",
+      "rows": 161
+    }
+  ],
+  "models": [
+    {
+      "id": "claude-opus-5-5",
+      "label": "Claude Opus 5.5",
+      "class": "Mezcal",
+      "rank": 1,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 52.4,
+        "lmarenaPercentile": 0.808,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gpt-6-astra",
+      "label": "GPT-6 Astra",
+      "class": "Mezcal",
+      "rank": 2,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 50.3,
+        "lmarenaPercentile": 0.791,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "claude-fable-5-1",
+      "label": "Claude Fable 5.1",
+      "class": "Mezcal",
+      "rank": 3,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 50.1,
+        "lmarenaPercentile": 0.829,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "claude-fable-5",
+      "label": "Claude Fable 5",
+      "class": "Plata",
+      "rank": 1,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 46.6,
+        "lmarenaPercentile": 0.653,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "claude-opus-5",
+      "label": "Claude Opus 5",
+      "class": "Plata",
+      "rank": 2,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 46.5,
+        "lmarenaPercentile": 0.755,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "mimo-v2.6-pro",
+      "label": "MiMo V2.6 Pro",
+      "class": "Plata",
+      "rank": 3,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 46.3,
+        "lmarenaPercentile": 0.57,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "grok-4.7",
+      "label": "Grok 4.7",
+      "class": "Plata",
+      "rank": 4,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 46.3,
+        "lmarenaPercentile": 0.555,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "qwen3.8-max",
+      "label": "Qwen3.8 Max",
+      "class": "Plata",
+      "rank": 5,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 45.4,
+        "lmarenaPercentile": 0.622,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "muse-spark-1.3",
+      "label": "Muse Spark 1.3",
+      "class": "Plata",
+      "rank": 6,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 45.1,
+        "lmarenaPercentile": 0.693,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "grok-4.6",
+      "label": "Grok 4.6",
+      "class": "Reposado",
+      "rank": 1,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 43.6,
+        "lmarenaPercentile": 0.509,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "glm-5.3",
+      "label": "GLM 5.3",
+      "class": "Reposado",
+      "rank": 2,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 41.8,
+        "lmarenaPercentile": 0.682,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "glm-5.3-flash",
+      "label": "GLM 5.3 Flash",
+      "class": "Reposado",
+      "rank": 3,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 41.8,
+        "lmarenaPercentile": 0.594,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gpt-6-sol",
+      "label": "GPT-6 Sol",
+      "class": "Reposado",
+      "rank": 4,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 41.3,
+        "lmarenaPercentile": 0.571,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "label": "GPT-5.6 Sol",
+      "class": "Reposado",
+      "rank": 5,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 40.8,
+        "lmarenaPercentile": 0.747,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "kimi-k3",
+      "label": "Kimi K3",
+      "class": "Reposado",
+      "rank": 6,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 40.6,
+        "lmarenaPercentile": 0.716,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash",
+      "class": "Reposado",
+      "rank": 7,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 40.3,
+        "lmarenaPercentile": 0.538,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "muse-spark-1.2",
+      "label": "Muse Spark 1.2",
+      "class": "Reposado",
+      "rank": 8,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 39.6,
+        "lmarenaPercentile": 0.434,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gemini-3.7-flash",
+      "label": "Gemini 3.7 Flash",
+      "class": "Reposado",
+      "rank": 9,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 39.4,
+        "lmarenaPercentile": 0.472,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "claude-opus-4-8",
+      "label": "Claude Opus 4.8",
+      "class": "Reposado",
+      "rank": 10,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 38.8,
+        "lmarenaPercentile": 0.474,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "grok-4.5",
+      "label": "Grok 4.5",
+      "class": "Reposado",
+      "rank": 11,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 38.8,
+        "lmarenaPercentile": 0.382,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "hy4-preview",
+      "label": "Hy4 preview",
+      "class": "Reposado",
+      "rank": 12,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "lmarenaPercentile": 0.48,
+        "classFrom": "lmarena"
+      }
+    },
+    {
+      "id": "deepseek-v4-flash",
+      "label": "DeepSeek V4 Flash",
+      "class": "Reposado",
+      "rank": 13,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "lmarenaPercentile": 0.293,
+        "classFrom": "lmarena"
+      }
+    },
+    {
+      "id": "gpt-5.5",
+      "label": "GPT-5.5",
+      "class": "Añejo",
+      "rank": 1,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 35.4,
+        "lmarenaPercentile": 0.568,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "label": "DeepSeek V4 Pro",
+      "class": "Añejo",
+      "rank": 2,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 33,
+        "lmarenaPercentile": 0.4,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gpt-5.6-terra",
+      "label": "GPT-5.6 Terra",
+      "class": "Añejo",
+      "rank": 3,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 32.2,
+        "lmarenaPercentile": 0.398,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "class": "Añejo",
+      "rank": 4,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 30.8,
+        "lmarenaPercentile": 0.339,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "claude-sonnet-5",
+      "label": "Claude Sonnet 5",
+      "class": "Añejo",
+      "rank": 5,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 29.9,
+        "lmarenaPercentile": 0.317,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gemini-3.1-pro-preview",
+      "label": "Gemini 3.1 Pro Preview",
+      "class": "Añejo",
+      "rank": 6,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 29.7,
+        "lmarenaPercentile": 0.21,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "label": "GPT-5.6 Luna",
+      "class": "Añejo",
+      "rank": 7,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 28.6,
+        "lmarenaPercentile": 0.218,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "kimi-k2.6",
+      "label": "Kimi K2.6",
+      "class": "Añejo",
+      "rank": 8,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 27,
+        "lmarenaPercentile": 0.24,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "mimo-v2.5-pro",
+      "label": "MiMo V2.5 Pro",
+      "class": "Añejo",
+      "rank": 9,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 26,
+        "lmarenaPercentile": 0.273,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "kimi-k2.7-code",
+      "label": "Kimi K2.7 Code",
+      "class": "Añejo",
+      "rank": 10,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 25.8,
+        "lmarenaPercentile": 0.057,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "hy3",
+      "label": "Hy3",
+      "class": "Añejo",
+      "rank": 11,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 25.3,
+        "lmarenaPercentile": 0.131,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "label": "DeepSeek V4.1 Flash",
+      "class": "Añejo",
+      "rank": 12,
+      "basis": {
+        "source": "baseline:artificial-analysis",
+        "sourceDate": "2026-09-25",
+        "aaIntelligence": 24.7,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "glm-5.2",
+      "label": "GLM 5.2",
+      "class": "Añejo",
+      "rank": 13,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 22.4,
+        "lmarenaPercentile": 0.537,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "label": "Claude Haiku 4.5",
+      "class": "Añejo",
+      "rank": 14,
+      "basis": {
+        "source": "baseline:artificial-analysis",
+        "sourceDate": "2026-09-25",
+        "aaIntelligence": 16.9,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "mistral-medium-3.5",
+      "label": "Mistral Medium 3.5",
+      "class": "Añejo",
+      "rank": 15,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "aaIntelligence": 14.2,
+        "lmarenaPercentile": 0.01,
+        "classFrom": "artificial-analysis"
+      }
+    },
+    {
+      "id": "minimax-m3",
+      "label": "MiniMax M3",
+      "class": "Añejo",
+      "rank": 16,
+      "basis": {
+        "source": "lmarena",
+        "sourceDate": "2026-11-20",
+        "lmarenaPercentile": 0.091,
+        "classFrom": "lmarena"
+      }
+    }
+  ]
+}

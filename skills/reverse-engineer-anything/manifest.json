@@ -1,0 +1,21 @@
+{
+  "id": "reverse-engineer-anything",
+  "name": "REA reverse engineering",
+  "version": "6.7.0",
+  "description": "Reverse engineer shipped binaries, packages, Electron and JavaScript apps, firmware and browser targets with the REA MCP server Chibitek ships inside Atomic (off until the Administrator switches it on in Settings > Marketplace > MCP servers).",
+  "defaultEnabled": true,
+  "triggerTerms": [
+    "/reverse-engineer-anything",
+    "reverse engineer",
+    "reverse-engineer",
+    "decompile",
+    "disassemble",
+    "firmware",
+    "rea-agents",
+    "rea mcp",
+    "rea tools",
+    "use rea",
+    "with rea"
+  ],
+  "requiredCapabilities": []
+}

@@ -1,0 +1,991 @@
+{
+  "models": [
+    {
+      "id": "claude-fable-5-2",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-fable-5-2"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "claude-fable-5-2-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/claude-fable-5-2"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-fable-5.2"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Mezcal"
+      }
+    },
+    {
+      "id": "claude-fable-5-1",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-fable-5-1"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/claude-fable-5-1"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-fable-5.1"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Mezcal"
+      }
+    },
+    {
+      "id": "claude-fable-5",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-fable-5"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "claude-fable-5-thinking-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/claude-fable-5"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-fable-5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Plata"
+      }
+    },
+    {
+      "id": "claude-opus-5-5",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-opus-5-5"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "claude-opus-5-5-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/claude-opus-5-5"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-opus-5.5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Mezcal"
+      }
+    },
+    {
+      "id": "claude-opus-5",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-opus-5"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "claude-opus-5-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/claude-opus-5"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-opus-5"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "claude-opus-5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Plata"
+      }
+    },
+    {
+      "id": "claude-opus-4-8",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/claude-opus-4-8"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-opus-4.8"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-sonnet-5-5"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "claude-sonnet-5-5-high"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-sonnet-5.5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "claude-sonnet-5",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-sonnet-5"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "claude-sonnet-5-thinking-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/claude-sonnet-5"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-sonnet-5"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "claude-sonnet-5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-haiku-5-5"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "claude-haiku-5-5-thinking-high"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-haiku-5.5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "runs": [
+        {
+          "driverKind": "claudeAgent",
+          "model": "claude-haiku-4-5"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/claude-haiku-4-5"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:anthropic/claude-haiku-4.5"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "claude-haiku-4-5-20251001"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-6.2-astra"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-6.2-astra"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:openai/gpt-6.2-astra"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Mezcal"
+      }
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-6.2-sol"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-6.2-sol"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:openai/gpt-6.2-sol"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-6.1-sol"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-6.1-sol"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:openai/gpt-6.1-sol"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "openai-codex:gpt-6.1-sol"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-6.1-terra"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:openai/gpt-6.1-terra"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gpt-6-astra",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-6-astra"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-6-astra"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:openai/gpt-6-astra"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Mezcal"
+      }
+    },
+    {
+      "id": "gpt-6-sol",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-6-sol"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:openai/gpt-6-sol"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "gpt-6-luna",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-6-luna"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:openai/gpt-6-luna"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-5.6-sol"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "gpt-5.6-sol-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-5.6-sol"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "gpt-5.6-sol"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "gpt-5.6-terra",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-5.6-terra"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-5.6-terra"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "gpt-5.6-terra"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-5.6-luna"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "gpt-5.6-luna-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-5.6-luna"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gpt-5.5",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "gpt-5.5"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gpt-5.5"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:openai/gpt-5.5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "grok-4.7",
+      "runs": [
+        {
+          "driverKind": "grokAgent",
+          "model": "grok-4.7"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "grok-4.7-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/grok-4.7"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:x-ai/grok-4.7"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Plata"
+      }
+    },
+    {
+      "id": "grok-4.6",
+      "runs": [
+        {
+          "driverKind": "grokAgent",
+          "model": "grok-4.6"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/grok-4.6"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:x-ai/grok-4.6"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "grok-4.6"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "grok-4.5",
+      "runs": [
+        {
+          "driverKind": "grokAgent",
+          "model": "grok-4.5"
+        },
+        {
+          "driverKind": "cursorAgent",
+          "model": "cursor-grok-4.5-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/grok-4.5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "gemini-4-carbon",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:google/gemini-4-carbon"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gemini-4-neon",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:google/gemini-4-neon"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gemini-4-argon",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode-go/gemini-4-argon"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:google/gemini-4-argon"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:google/gemini-4-hydrogen"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "runs": [
+        {
+          "driverKind": "antigravityAgent",
+          "model": "gemini-3.8-flash-high",
+          "effort": "high"
+        },
+        {
+          "driverKind": "antigravityAgent",
+          "model": "gemini-3.8-flash-medium",
+          "effort": "medium"
+        },
+        {
+          "driverKind": "antigravityAgent",
+          "model": "gemini-3.8-flash-low",
+          "effort": "low"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gemini-3.8-flash"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:google/gemini-3.8-flash"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "gemini-3.7-flash",
+      "runs": [
+        {
+          "driverKind": "cursorAgent",
+          "model": "gemini-3.7-flash-high"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gemini-3.7-flash"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:google/gemini-3.7-flash"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "gemini-3.1-pro-preview",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/gemini-3.1-pro"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:google/gemini-3.1-pro-preview"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "gemini-3.1-pro-preview"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/kimi-k3.1-pro"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:moonshotai/kimi-k3.1-pro"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "kimi-k3",
+      "runs": [
+        {
+          "driverKind": "kimiAgent",
+          "model": "kimi-code/k3"
+        },
+        {
+          "driverKind": "kimiAgent",
+          "model": "kimi-code/k3-256k"
+        },
+        {
+          "driverKind": "codex",
+          "model": "kimi-k3:cloud"
+        },
+        {
+          "driverKind": "ollamaCloud",
+          "model": "kimi-k3"
+        },
+        {
+          "driverKind": "openai-compat",
+          "model": "kimi-k3"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:moonshotai/kimi-k3"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "kimi-k3"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "kimi-k2.7-code",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/kimi-k2.7-code"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "kimi-k2.6",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/kimi-k2.6"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "glm-5.3",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "glm-5.3:cloud"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/glm-5.3"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:z-ai/glm-5.3"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "zai:glm-5.3"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "glm-5.3-flash",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "glm-5.3-flash:cloud"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/glm-5.3-flash"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:z-ai/glm-5.3-flash"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "zai:glm-5.3-flash"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "glm-5.2",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/glm-5.2"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:z-ai/glm-5.2"
+        },
+        {
+          "driverKind": "droidAgent",
+          "model": "glm-5.2"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/deepseek-v4-pro"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:deepseek/deepseek-v4-pro"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "runs": [
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/deepseek-v4.1-flash"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:deepseek/deepseek-v4.1-flash"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "deepseek-v4-flash",
+      "runs": [
+        {
+          "driverKind": "codex",
+          "model": "deepseek-v4-flash:cloud"
+        },
+        {
+          "driverKind": "opencodeGo",
+          "model": "opencode/deepseek-v4-flash"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "muse-spark-1.3",
+      "runs": [
+        {
+          "driverKind": "museCode",
+          "model": "muse-spark-1.3"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Plata"
+      }
+    },
+    {
+      "id": "muse-spark-1.2",
+      "runs": [
+        {
+          "driverKind": "museCode",
+          "model": "muse-spark-1.2"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Reposado"
+      }
+    },
+    {
+      "id": "qwen4-max",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:qwen/qwen4-max"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Plata"
+      }
+    },
+    {
+      "id": "qwen3.8-max",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:qwen/qwen3.8-max-0902"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Plata"
+      }
+    },
+    {
+      "id": "minimax-m3",
+      "runs": [
+        {
+          "driverKind": "minimax",
+          "model": "MiniMax-M3"
+        },
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:minimax/minimax-m3"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "mistral-medium-3.5",
+      "runs": [
+        {
+          "driverKind": "mistral",
+          "model": "mistral-medium-3.5"
+        },
+        {
+          "driverKind": "mistral",
+          "model": "mistral-medium-3-5"
+        },
+        {
+          "driverKind": "vibeAgent",
+          "model": "mistral-medium-3.5"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "hy4",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:tencent/hy4"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "hy4-preview",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:tencent/hy4-preview"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Plata"
+      }
+    },
+    {
+      "id": "hy3",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:tencent/hy3"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "mimo-v2.6-pro",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:xiaomi/mimo-v2.6-pro"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Plata"
+      }
+    },
+    {
+      "id": "mimo-v2.5-pro",
+      "runs": [
+        {
+          "driverKind": "hermesAgent",
+          "model": "nous:xiaomi/mimo-v2.5-pro"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    },
+    {
+      "id": "apple-on-device",
+      "runs": [
+        {
+          "driverKind": "appleIntelligence",
+          "model": "apple-on-device"
+        }
+      ],
+      "modelClass": {
+        "modelClass": "Añejo"
+      }
+    }
+  ]
+}

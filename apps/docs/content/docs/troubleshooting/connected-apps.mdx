@@ -1,0 +1,28 @@
+---
+title: Connected apps
+description: Fix MCP server sign-in loops, missing tools, and servers that fail their test.
+icon: Unplug
+---
+
+Apps connect through each vendor's official MCP server in **Settings > Marketplace > MCP servers**. See [Connected apps](/docs/connected-apps) for setup.
+
+## Sign-in finishes but the test still fails
+
+1. Return to OpenMausBot after the browser confirms the sign-in.
+2. Select **Test** on the server again. The sign-in bridge (`mcp-remote`) keeps the session on this computer, so a second test should not ask again.
+3. If the browser never opened, check that the server entry runs the bundled `mcp-remote@0.14.3` bridge with the vendor's address as its argument.
+4. If the vendor refuses the sign-in, confirm that your account has access to its MCP server. Some vendors require an administrator to allow it first.
+
+## The server is on but the agent cannot use it
+
+Start a new task after switching the server on so the engine receives a fresh tool list. Check the bot's **Tools > Access > MCP servers**: if you chose a subset for that bot, the new server is not in it until you add it.
+
+Some engines reach only some server types. A URL server that signs in with OAuth reaches every engine when it is added as a command through `mcp-remote`.
+
+## A token-based server answers 401
+
+The token is missing, expired, or in the wrong place. Put it in an `Authorization` header on the server entry, never in the address, and test again.
+
+## Apps connected before 2026-10-09 are missing
+
+The earlier connected-apps integration was removed on 2026-10-09, and its connections do not carry over. Add each service again through its official MCP server.

@@ -1,0 +1,48 @@
+---
+title: Connected apps
+description: Give bots tools for GitHub, Notion, Linear, Stripe, Pax8, and other services through each vendor's own MCP server.
+icon: PlugZap
+---
+
+Bots reach outside services through the vendor's own official MCP server. You add the server once in **Settings > Marketplace**, sign in with your account at that vendor, and every compatible bot can use its tools on its next task. OpenMausBot does not run a broker or hold your OAuth grants; the connection goes straight from this computer to the vendor.
+
+Marketplace has three tabs:
+
+| Tab | What it is for |
+| --- | --- |
+| **Discover** | Featured official servers run by the vendors themselves, plus the official connectors in your Claude account. |
+| **MCP servers** | Every server you have added. Test, switch on, switch off, or remove each one, or add any server by hand. |
+| **Add-ons** | Optional extras bundled with the app. |
+
+## Add a featured server
+
+1. Open **Settings > Marketplace > Discover**.
+2. Search for the service, such as GitHub, Notion, Linear, Atlassian, Stripe, or HubSpot.
+3. Select **Add**. OpenMausBot scans the server before saving it and saves it switched off.
+4. Open the **MCP servers** tab, select **Test**, and finish the vendor's sign-in in your browser when it opens.
+5. Switch the server on. Bots pick it up on their next task; no restart is needed.
+
+## Add a vendor's server by hand
+
+When a vendor publishes an official MCP server that is not featured, add it in **Settings > Marketplace > MCP servers > Add server**. For example, Pax8 publishes its server at `https://mcp.pax8.com/v1/mcp`.
+
+- If the server signs in with OAuth, add it as a command that runs the bundled sign-in bridge, `mcp-remote@0.14.3`, with the server's address as its argument. The bridge opens the vendor's sign-in page in your browser the first time you test the server and keeps the session on this computer.
+- If the vendor issues an API key or personal access token instead, choose **Connect to a URL**, paste the address, and add the token as an `Authorization` header. Tokens go in headers, never in the address.
+
+Only add servers published by the vendor you are connecting to. Community servers can send your data anywhere, which is why Discover does not list them.
+
+## Choose which bots use a server
+
+Open a bot's **Tools > Access > MCP servers** to narrow the enabled servers that bot can use. Bots get every enabled server until you choose a subset.
+
+## Several accounts at one vendor
+
+Add the vendor's server once per account and give each entry a clear name, such as `github-work` and `github-personal`. Each entry signs in separately, and you can limit each bot to the entry it should use.
+
+## Disconnecting
+
+Switch a server off to stop bots from using it, or remove it to delete its entry. To revoke the sign-in itself, remove the app's access in your account settings at the vendor.
+
+<Callout type="info" title="The old connected-apps service is gone">
+  The earlier third-party connected-apps integration, its managed broker, and the separate Connected apps tab were removed on 2026-10-09. Reconnect each service through its official MCP server as described above.
+</Callout>

@@ -1,0 +1,61 @@
+---
+title: Local VM
+description: Run desktop work inside an isolated Docker or Podman environment.
+icon: Box
+---
+
+The Local VM gives each bot a containerized Linux desktop on the same machine as OpenMausBot. It is useful for browser work, downloads, and repeatable automation that should not run directly on your host desktop.
+
+## Requirements
+
+- Podman on macOS; a supported Docker or Podman setup on Windows and Linux
+- Enough local memory and disk for the desktop image
+- A healthy container runtime available to the OpenMausBot process
+
+## Mac setup and recovery
+
+Open **App Settings → Local VM**. Choose **Download Podman**, finish the macOS Installer prompts, then choose **I've installed it** and **Create the computer**. Next, prepare the desktop image and create the shared or per-bot desktop using the buttons below. No Terminal commands are required. This uses the same installer as first-run setup.
+
+On Macs, Atomic uses only Podman, even if Docker, Colima or Apple container is installed and running. If Podman is stopped, choose **Create the computer** to start its existing machine. An error offers **Try again** and optional details. If you closed the installer before finishing, choose **Open the installer again**. The automatic-start switch applies to installed Podman after a Local VM has been set up; it never installs software automatically.
+
+Existing Docker and Colima containers and data are left untouched. They are not migrated or listed as Podman desktops. Keep them until their owner has checked any files they need. A new Podman desktop starts with an empty workspace in its own folder (`vm-homes/podman-shared`, or `vm-homes/podman-<id>` for a per-bot desktop) and gets its own viewer port, so an older desktop on port 6080 can keep running beside it. A machine marked running is only ready when its Podman connection answers.
+
+Apple silicon uses the current official Podman release. Intel Macs use the reviewed **5.8.10 amd64** installer, with the same published hash and Apple signature checks. Podman 6 does not support Intel Macs. The 5.8 line receives critical and security fixes through the second week of June 2027; Engineering must update the installer pin for maintenance releases and revisit Intel support before that date. See [upstream support policy](https://podman-desktop.io/blog/intel-mac-podman-6-transition).
+
+Validation note, November 18, 2026: local regression checks are separate from acceptance on the affected 256 GB Mac and an Intel Mac. Neither machine is verified by the development-host tests.
+
+On Windows, Podman is the preferred Local VM runtime. OpenMausBot checks Podman before Docker and validates the exact Windows-to-VM workspace mount before reusing a container.
+
+Before starting two desktops on Windows, confirm the Podman machine is running and has enough shared CPU, memory, and disk for both. Podman Desktop exposes that machine under **Settings → Resources**; both OpenMausBot desktops consume the same machine budget.
+
+## Run two bot desktops
+
+1. Open **App Settings → Local VM**, prepare the managed desktop image, and choose **Per bot**.
+2. Set **Maximum per-bot desktops** to `2`.
+3. Give two bots **Local VM** as their computer and create each desktop from that bot's Computer panel.
+4. Choose **Open two desktops** from either bot to watch both in one workspace.
+
+Both desktops may keep running, but only one pane can hold interactive control at a time. Switching control releases the previous pane first; opening the two-up workspace never creates or starts a VM.
+
+The equivalent source configuration is:
+
+```json
+{
+  "localVm": {
+    "mode": "per-bot",
+    "maxInstances": 2
+  }
+}
+```
+
+Local VMs always run on the same physical host as the OpenMausBot desktop process. `maxInstances: 2` does not pool one VM from a Mac and another from a Windows PC. To use Windows capacity today, run OpenMausBot on Windows with its supported Podman lane and create both per-bot desktops there. The BYO-VPS backend is limited to an x86_64 Linux Docker host; do not point it at Windows as a substitute remote Local VM. Cross-host Mac and Windows pooling is tracked in [issue #508](https://github.com/milind-soni/OpenMausBot/issues/508).
+
+## Persistence
+
+The bot's workspace and its browser profiles (Firefox, Chrome and Chromium: logins, cookies, history) live in a durable mounted directory. Recreating the desktop, including the automatic cleanup after eight idle hours, repairs stale runtime state without deleting the workspace or signing the browser out.
+
+Every hour, Atomic also copies each Local VM's browser profiles to `~/atomic_backup/local-vm/<vm>/` on the host. It keeps two copies: `latest`, replaced each hour the profiles changed, and `previous`, the copy before it. `~/atomic_backup/history.json` lists every backup taken.
+
+## Ownership and reuse
+
+Local VM ownership uses a renewable lease. OpenMausBot validates the resolved image and container safety contract before reuse instead of trusting only a mutable image tag.

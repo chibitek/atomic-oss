@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>CFBundleDisplayName</key>
+    <string>Atomic Dictation</string>
+    <key>CFBundleExecutable</key>
+    <string>atomic-dictation</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <!-- Stable forever: macOS ties the Accessibility and Input Monitoring
+         grants to this id and Atomic's configured Developer ID team. A
+         change here makes every person grant them again. -->
+    <key>CFBundleIdentifier</key>
+    <string>com.chibitek.atomic.dictation</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Atomic Dictation</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>0.0.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Watch-Along in Atomic hears the video you are watching in Atomic and turns its speech into a transcript on this Mac. It hears only Atomic's own sound, never your microphone, and keeps no audio.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Atomic Dictation listens only while you hold or press your dictation shortcut, and turns your speech into text on this Mac.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Atomic Dictation turns your speech into text on this Mac.</string>
+  </dict>
+</plist>

@@ -1,0 +1,13 @@
+# Chibitek maintainer review is required on the cloud seam, the brand and
+# tunnel code, and the licensing files. Enforced when the ruleset requires
+# code-owner review.
+/server/enterprise.ts           @erickgrau
+/server/enterprise.test.ts      @erickgrau
+/server/brand.ts                @erickgrau
+/server/tunnel.ts               @erickgrau
+/cloudflare/control-plane/      @erickgrau
+/LICENSE                        @erickgrau
+/LICENSING.md                   @erickgrau
+/NOTICE                         @erickgrau
+/MODIFICATIONS.md               @erickgrau
+/.github/                       @erickgrau

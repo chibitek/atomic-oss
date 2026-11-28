@@ -1,0 +1,37 @@
+{
+  "xai": {
+    "configured": false
+  },
+  "box": {
+    "configured": false
+  },
+  "vps": {
+    "configured": false
+  },
+  "opencodeGo": {
+    "configured": false
+  },
+  "tts": {
+    "configured": false,
+    "ready": false,
+    "voice": "",
+    "provider": "elevenlabs"
+  },
+  "imageGen": {
+    "configured": false
+  },
+  "profile": {
+    "name": "Ada Lovelace",
+    "email": "ada@example.com"
+  },
+  "rooms": {
+    "turnTimeoutMinutes": 5
+  },
+  "localVm": {
+    "mode": "shared",
+    "maxInstances": 2
+  },
+  "features": {
+    "skillAuthoring": false
+  }
+}

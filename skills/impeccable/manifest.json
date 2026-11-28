@@ -1,0 +1,18 @@
+{
+  "id": "impeccable",
+  "name": "Impeccable design check",
+  "version": "4.7.0",
+  "description": "Check a page or UI code for AI design slop with Impeccable's rule-based detector (no model, no API key), through Atomic's pinned, telemetry-off runner.",
+  "defaultEnabled": true,
+  "triggerTerms": [
+    "/impeccable",
+    "impeccable",
+    "design slop",
+    "ui slop",
+    "ai slop design",
+    "slop check",
+    "design check",
+    "design-slop"
+  ],
+  "requiredCapabilities": ["addon:impeccable"]
+}

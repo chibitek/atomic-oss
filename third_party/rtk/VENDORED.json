@@ -1,0 +1,18 @@
+{
+  "name": "rtk",
+  "upstream": "https://github.com/rtk-ai/rtk",
+  "tag": "v0.50.0",
+  "version": "0.50.0",
+  "commit": "1d87b8e719ce0a50c223cd93ca64dd16921f9aec",
+  "rustc": "1.98.1",
+  "knownUrlHosts": [
+    "github.com",
+    "www.rtk-ai.app",
+    "app.pulumi.com",
+    "docs.platformio.org",
+    "bit.ly",
+    "homebrew.bintray.com",
+    "rubygems.org"
+  ],
+  "knownUrlHostsNote": "Hosts of the URLs the built binary contains, each reviewed: RTK's own documentation links and sample tool output inside its built-in filter tests (src/filters/*.toml). None is contacted by RTK; its only network code is telemetry, which has no endpoint in this build."
+}

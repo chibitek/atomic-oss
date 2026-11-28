@@ -1,0 +1,21 @@
+{
+  "by {0}": "{0} 提供",
+  "{0}, your Chief of Staff": "{0}（あなたのチーフ・オブ・スタッフ）",
+  "Ready when you are. What are we building today?": "準備はできています。今日は何を作りましょうか？",
+  "Good to see you. Where should we start?": "お会いできてうれしいです。どこから始めましょうか？",
+  "The whole team is here. What's first?": "チーム全員そろっています。まずは何から？",
+  "Big idea or small fix, I'm all ears.": "大きなアイデアも小さな修正も、何でも聞かせてください。",
+  "Bring me the problem. We'll figure it out together.": "課題を教えてください。一緒に解決しましょう。",
+  "Let's make today a productive one. What's on your mind?": "今日もいい一日にしましょう。何から取りかかりますか？",
+  "Point me at the code and tell me the goal.": "コードとゴールを教えてください。",
+  "What's new in {0} {1}": "{0} {1} の新機能",
+  "See it in {0}": "{0} で見る",
+  "Dismiss": "閉じる",
+  "Quick tips": "ヒント",
+  "Type {0} or click the bot's name under the chat box to switch who you're talking to.": "{0} と入力するか、チャット欄の下のボット名をクリックすると、話す相手を切り替えられます。",
+  "Select code, right-click, and choose {0} to share it with your team.": "コードを選択して右クリックし、{0} を選ぶとチームに共有できます。",
+  "Press {0} in the chat box to dictate instead of typing.": "チャット欄で {0} を押すと、入力の代わりに音声で話せます。",
+  "Run {0} from the Command Palette to ask from anywhere.": "コマンドパレットから {0} を実行すると、どこからでも質問できます。",
+  "In {0}: {1} connects your apps, like Gmail, Slack and QuickBooks.": "{0} の {1} で、Gmail、Slack、QuickBooks などのアプリを接続できます。",
+  "Settings > Marketplace": "設定 > マーケットプレイス"
+}

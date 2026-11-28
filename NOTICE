@@ -1,0 +1,119 @@
+OpenMausBot
+Copyright 2026 Milind Soni and OpenMausBot contributors
+
+OpenMausBot was relicensed from the MIT License to the Apache License,
+Version 2.0, with the consent of all contributors whose copyright was
+incorporated before the transition.
+
+The Google Antigravity ACP integration adapts release, installation, profile,
+and authentication behavior from T3 Code, Copyright 2026 T3 Tools Inc., used
+under the MIT License.
+
+The secure phone credential transport uses @hpke/core and @hpke/common from
+hpke-js, Copyright 2023-2024 Ajitomi Daisuke, used under the MIT License.
+
+Selected provider icon paths are from Simple Icons, used under CC0 1.0.
+The Cohere provider icon path is from Lobe Icons, Copyright 2023 LobeHub,
+used under the MIT License.
+
+The bundled Ponytail plugin (resources/plugins/ponytail) is Ponytail v4.8.4 by
+Dietrich Gebert, Copyright 2026 DietrichGebert, used unmodified under the MIT
+License; its license text ships beside it.
+
+The bundled RTK program (built from third_party/rtk/source) is RTK v0.50.0 by
+rtk-ai, Copyright 2024 rtk-ai and rtk-ai Labs, built from source without
+modification (its telemetry endpoint is left out at build time) and used under
+the Apache License, Version 2.0; its license text ships as
+licenses/rtk-LICENSE.txt.
+
+The built-in GitHub threat review skill (skills/github-threat-recon) is
+Chibitek's own work, shipped under Atomic's license.
+
+The REA reverse engineering skill (skills/reverse-engineer-anything) is copied
+unmodified from the rea-agents npm package (morluto/rea), Copyright 2026
+morluto, used under the MIT License; its license text ships beside it as
+LICENSE-rea-agents.txt. The REA server itself is not included: Atomic launches
+the pinned npm release when the Administrator switches it on.
+
+The anti-slop copy checker's banned word and phrase lists
+(server/anti-slop/lists.ts) substantially reuse the lists in SlopMonster
+(ItsssssJack/SlopMonster), Copyright 2026 Jack Roberts, used under the MIT
+License. The checker, the copy gate and the rewrite pass are Chibitek's own
+code; no SlopMonster files are included.
+
+The Spec to Ship templates and checklists (the review rubric, the GO/NO-GO
+checklist, the first hour production checks, the build loop rules and the
+Definition of Done) are adapted in Chibitek's own words from agent-skills by
+Addy Osmani (24 skills plus a router skill), Copyright 2025 Addy Osmani, used
+under the MIT License. They live in docs/chibitek/spec-to-ship and
+server/spec-to-ship/checklists.ts. No agent-skills files are included.
+
+The UI design skills library (resources/skills/ui-library) is a reviewed
+selection of the UI skills listed by ibelick/ui-skills v0.2.4, from 38 source
+repositories, each used under the MIT License or the Apache License, Version
+2.0; every skill's license text ships beside it, and its registry.json names
+each source repository and pinned commit. Example images and fonts are left
+out.
+
+Reticle v3.3.0 (reticlehq/reticle) is not included in Atomic. When a person
+turns its add-on on, Atomic installs the official @reticlehq/server package,
+exactly that version, into its data folder; Reticle is licensed under the
+Functional Source License, Version 1.1, ALv2 Future License (FSL-1.1-ALv2).
+
+SkillSpector v2.12.0 (NVIDIA/SkillSpector, Apache License, Version 2.0) is not
+included in Atomic; Atomic's repository runs it in continuous integration to
+scan the add-ons and skills above.
+
+Impeccable v4.7.0 (pbakaus/impeccable, Copyright Paul Bakaus, Apache License,
+Version 2.0) is not included in Atomic. Its add-on (skills/impeccable) holds
+Chibitek's own skill text, runner script and a lock file pinning the official
+impeccable npm package; when a person turns the add-on on and a bot runs a
+check, Atomic installs exactly that version into its data folder.
+
+The AI company logos in public/provider-logos and ios/App/Assets.xcassets
+(ProviderLogo*) are trademarks of their owners: Claude of Anthropic PBC; the
+OpenAI Blossom and ChatGPT of OpenAI; Gemini of Google LLC; Grok of SpaceXAI LLC (xAI); Qwen of
+Alibaba Cloud; Cursor of Anysphere, Inc.; the Meta symbol of Meta Platforms, Inc.; the Mistral M and Mistral Vibe of
+Mistral AI. They are used only to name each
+company's own service a person signed in to, unchanged, and do not mean any
+of those companies endorses Atomic or Chibitek. Sources and terms are listed in
+docs/chibitek/provider-logos.md.
+
+The bundled bot browser (third_party/browser) is agent-browser 0.38.1 by Vercel
+Labs (https://github.com/vercel-labs/agent-browser), used under the Apache
+License, Version 2.0, on macOS and Linux, and a modified OpenMausBot build of
+agent-browser 0.36.0 on Windows; its license text ships beside it. The bundled
+axe-core accessibility engine is by Deque Systems, used under the Mozilla
+Public License, Version 2.0, with its license and third-party notices beside
+it.
+
+The cloudflared executable (third_party/cloudflared) is cloudflared 2026.8.2 by
+Cloudflare, used under the Apache License, Version 2.0; the license text ships
+as resources/licenses/cloudflared-LICENSE.txt.
+
+The Cua Driver runtime (third_party/cua-driver) is Cua Driver 0.19.3 by Cua AI,
+Inc., used under the MIT License; its license and notices ship beside it.
+
+The accessibility-tree snapshot sources (third_party/playwright-injected) are
+vendored unmodified from Microsoft Playwright, Copyright Microsoft Corporation,
+used under the Apache License, Version 2.0; its license text ships beside it.
+
+Atomic is a modified version of OpenMausBot, modified by Chibitek, Inc.
+
+----------------------------------------------------------------------
+
+Atomic
+Copyright 2026 Chibitek, Inc.
+
+Atomic is a modified version of OpenMausBot
+(https://github.com/milind-soni/OpenMausBot), used under the Apache
+License, Version 2.0, whose notice is kept unchanged above. Files
+inherited from OpenMausBot and changed by Chibitek, Inc. are listed in
+MODIFICATIONS.md.
+
+The harness contracts in server/contracts.ts are ported from T3 Code,
+Copyright 2026 T3 Tools Inc., used under the MIT License; its license
+text is in third_party/t3-code/LICENSE.
+
+Atomic Engine, distributed separately, is a modified version of Hermes
+Agent by Nous Research, used under the MIT License.

@@ -1,0 +1,13 @@
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "frustration": {
+      "type": "score",
+      "score": 1.05,
+      "legend": { "0": "Calm", "1": "Frustrated", "2": "Very angry" },
+      "probabilities": { "0": 0.1, "1": 0.75, "2": 0.15 },
+      "confidence": 0.62
+    }
+  },
+  "usage": { "input_tokens": 301, "output_tokens": 20 }
+}

@@ -1,0 +1,248 @@
+import { augmentedPath } from "./env-path.ts";
+import {
+  PROVIDER_CREDENTIAL_ENV,
+  stripWorkspaceCredentialEnv,
+} from "./config.ts";
+import { createLineSplitter } from "./mcp-bridge.ts";
+import { nexusAccessNotice } from "./company-mcp-tenancy.ts";
+import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
+import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "./contracts.ts";
+import { isRemoteMcpServer } from "./mcp-registry.ts";
+import { toolAnnotations, type McpToolAnnotations } from "./mcp-tool-hints.ts";
+import { killCliTree, spawnCli } from "./procs.ts";
+import { exitMeansSignInRequired } from "./mcp-remote-bridge.ts";
+
+export interface McpProbeTool {
+  name: string;
+  description?: string;
+  /** The server's own boolean hints (readOnlyHint, destructiveHint, …). */
+  annotations?: McpToolAnnotations;
+}
+
+export type McpProbeResult =
+  | { ok: true; tools: McpProbeTool[] }
+  | { ok: false; error: string; notice?: string; signInRequired?: true };
+
+const MAX_STDOUT_BYTES = 1_048_576;
+const MAX_TOOLS = 100;
+const DEFAULT_TIMEOUT_MS = 8_000;
+
+function probeEnvironment(server: StdioMcpSpec): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: augmentedPath() };
+  stripWorkspaceCredentialEnv(env);
+  for (const key of PROVIDER_CREDENTIAL_ENV) delete env[key];
+  Object.assign(env, server.env);
+  return env;
+}
+
+function publicProbeError(kind: "spawn" | "timeout" | "protocol" | "closed" | "cancelled" | "signIn"): string {
+  if (kind === "signIn") return "This server needs you to sign in again. Select Reconnect in Settings > Connected apps.";
+  if (kind === "spawn") return "Could not start this command. Check that it is installed and executable.";
+  if (kind === "timeout") return "The server did not answer in time.";
+  if (kind === "closed") return "The server stopped before the MCP handshake finished.";
+  if (kind === "cancelled") return "Connection test was cancelled.";
+  return "The command did not return a valid MCP tools list.";
+}
+
+function redactConfiguredValues(value: string, secrets: Record<string, string>): string {
+  let redacted = value;
+  for (const secret of Object.values(secrets)) {
+    if (secret) redacted = redacted.split(secret).join("[redacted]");
+  }
+  return redacted;
+}
+
+/** The bounded, redacted tool list the renderer may see. `secrets` are the
+ * configured values (env or header values) a careless server might echo. */
+function publicTools(raw: unknown[], secrets: Record<string, string>): McpProbeTool[] {
+  const tools: McpProbeTool[] = [];
+  for (const entry of raw.slice(0, MAX_TOOLS)) {
+    if (!entry || typeof entry !== "object") continue;
+    const candidate = entry as Record<string, unknown>;
+    if (typeof candidate.name !== "string" || !candidate.name.trim()) continue;
+    tools.push({
+      name: redactConfiguredValues(candidate.name, secrets).slice(0, 200),
+      ...(typeof candidate.description === "string"
+        ? { description: redactConfiguredValues(candidate.description, secrets).slice(0, 500) }
+        : {}),
+      ...(toolAnnotations(candidate.annotations) ? { annotations: toolAnnotations(candidate.annotations) } : {}),
+    });
+  }
+  return tools;
+}
+
+/** Prove the MCP handshake and list the tools of one configured server,
+ * whichever way it is reached. Neither path returns anything the renderer
+ * must not see: child stderr, environment values, header values. */
+export function probeMcpServer(
+  server: McpServerSpec & { enabled?: boolean },
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<McpProbeResult> {
+  return isRemoteMcpServer(server)
+    ? probeRemoteMcpServer(server, timeoutMs, signal)
+    : probeStdioMcpServer(server, timeoutMs, signal);
+}
+
+/** Connect to a remote server over its transport, bounded by the same
+ * timeout as a command. HTTP status codes are safe to show and are the one
+ * detail that tells a wrong token from a wrong address. */
+async function probeRemoteMcpServer(
+  server: RemoteMcpSpec,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<McpProbeResult> {
+  if (signal?.aborted) return { ok: false, error: publicProbeError("cancelled") };
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const client = new RemoteMcpClient(server);
+  try {
+    await client.initialize("Atomic", combined);
+    const result = await client.request("tools/list", {}, combined);
+    const tools = result && typeof result === "object" ? (result as { tools?: unknown }).tools : undefined;
+    if (!Array.isArray(tools)) return { ok: false, error: "The server did not return a valid MCP tools list." };
+    return { ok: true, tools: publicTools(tools, server.headers) };
+  } catch (error) {
+    if (signal?.aborted) return { ok: false, error: publicProbeError("cancelled") };
+    if (timeout.aborted) return { ok: false, error: publicProbeError("timeout") };
+    if (error instanceof McpHttpError && error.notice) return { ok: false, error: error.notice, notice: error.notice };
+    if (error instanceof McpHttpError && error.kind === "status") {
+      return { ok: false, error: `The server answered HTTP ${error.status}. Check the address and headers.` };
+    }
+    if (error instanceof McpHttpError && error.kind === "authentication") {
+      return { ok: false, error: "The server needs a valid connection credential. Check the saved credential header and its permissions." };
+    }
+    if (error instanceof McpHttpError && error.kind === "protocol") {
+      return { ok: false, error: "The server did not return a valid MCP tools list." };
+    }
+    return { ok: false, error: "Could not reach this address. Check the URL and your network." };
+  } finally {
+    await client.close().catch(() => {});
+  }
+}
+
+/** Start one stdio server long enough to prove the MCP handshake and list its
+ * tools. It is always reaped, never inherits OpenMaus credentials, and never
+ * returns child stderr or environment values to the renderer. */
+function probeStdioMcpServer(
+  server: StdioMcpSpec,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<McpProbeResult> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve({ ok: false, error: publicProbeError("cancelled") });
+      return;
+    }
+
+    let child: ReturnType<typeof spawnCli>;
+    try {
+      child = spawnCli(server.command, server.args, {
+        cwd: process.cwd(),
+        env: probeEnvironment(server),
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch {
+      resolve({ ok: false, error: publicProbeError("spawn") });
+      return;
+    }
+
+    let settled = false;
+    let stdoutBytes = 0;
+    // The last few KB of stderr, read only for a refusal's calm notice
+    // (company-mcp-tenancy.ts); never returned as such.
+    let stderrTail = "";
+    let initialized = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => finish({ ok: false, error: publicProbeError("cancelled") });
+    const finish = (outcome: McpProbeResult) => {
+      if (settled) return;
+      settled = true;
+      const notice = outcome.ok ? undefined : nexusAccessNotice(stderrTail);
+      const result: McpProbeResult = notice ? { ok: false, error: notice, notice } : outcome;
+      stderrTail = "";
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      killCliTree(child);
+      resolve(result);
+    };
+    const write = (frame: unknown) => {
+      try {
+        child.stdin.write(`${JSON.stringify(frame)}\n`);
+      } catch {
+        finish({ ok: false, error: publicProbeError("closed") });
+      }
+    };
+    const splitter = createLineSplitter((line) => {
+      if (settled || !line.trim()) return;
+      let frame: unknown;
+      try {
+        frame = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (!frame || typeof frame !== "object") return;
+      const value = frame as Record<string, unknown>;
+      if (value.id === 1 && value.result && !initialized) {
+        initialized = true;
+        write({ jsonrpc: "2.0", method: "notifications/initialized" });
+        write({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+        return;
+      }
+      // A bridge that relays the server's refusal as a JSON-RPC error.
+      const relayedError = value.error as { message?: unknown } | undefined;
+      const relayed = relayedError
+        ? nexusAccessNotice(typeof relayedError.message === "string" ? relayedError.message : JSON.stringify(relayedError))
+        : undefined;
+      if (relayed) {
+        finish({ ok: false, error: relayed, notice: relayed });
+        return;
+      }
+      if (value.id !== 2) return;
+      const result = value.result as { tools?: unknown } | undefined;
+      if (!Array.isArray(result?.tools)) {
+        finish({ ok: false, error: publicProbeError("protocol") });
+        return;
+      }
+      finish({ ok: true, tools: publicTools(result.tools, server.env) });
+    });
+
+    timer = setTimeout(() => {
+      finish({ ok: false, error: publicProbeError("timeout") });
+    }, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdoutBytes += chunk.byteLength;
+      if (stdoutBytes > MAX_STDOUT_BYTES) {
+        finish({ ok: false, error: publicProbeError("protocol") });
+        return;
+      }
+      splitter.push(chunk);
+    });
+    // Drain without retaining it. Child stderr often contains secrets or
+    // arbitrary native logs and is not part of the MCP protocol.
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderrTail = (stderrTail + chunk.toString("utf8")).slice(-16_384);
+    });
+    child.once("error", () => finish({ ok: false, error: publicProbeError("spawn") }));
+    child.once("close", (code: number | null) => finish(exitMeansSignInRequired(code, stderrTail)
+      ? { ok: false, error: publicProbeError("signIn"), signInRequired: true }
+      : { ok: false, error: publicProbeError("closed") }));
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+
+    write({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "Atomic", version: "probe" },
+      },
+    });
+  });
+}

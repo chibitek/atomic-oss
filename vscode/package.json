@@ -1,0 +1,255 @@
+{
+  "name": "atomic-vscode",
+  "displayName": "Atomic",
+  "description": "Work with your Atomic AI team from the editor: chat with Chibi and your bots, and send them code.",
+  "version": "0.3.1",
+  "publisher": "chibitek",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Chibitek, Inc.",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chibitek/atomic.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Chat"
+  ],
+  "main": "./dist/extension.js",
+  "l10n": "./l10n",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "atomic",
+          "title": "Atomic",
+          "icon": "media/atomic.svg"
+        }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "atomic-chat",
+          "title": "Atomic",
+          "icon": "media/atomic.svg"
+        }
+      ]
+    },
+    "views": {
+      "atomic": [
+        {
+          "id": "atomic.team",
+          "name": "Team"
+        }
+      ],
+      "atomic-chat": [
+        {
+          "type": "webview",
+          "id": "atomic.chatView",
+          "name": "Atomic"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "atomic.team",
+        "contents": "Connect this editor in Atomic: Settings > Connected assistants > Code editors.\n[Open Atomic](command:atomic.openAtomic)\n[Try again](command:atomic.refresh)",
+        "when": "!atomic.connected"
+      }
+    ],
+    "commands": [
+      {
+        "command": "atomic.askChibi",
+        "title": "Ask Chibi…",
+        "category": "Atomic",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "atomic.openChat",
+        "title": "Open Chat with Bot…",
+        "category": "Atomic"
+      },
+      {
+        "command": "atomic.sendSelection",
+        "title": "Send Selection to Bot…",
+        "category": "Atomic"
+      },
+      {
+        "command": "atomic.sendFile",
+        "title": "Send File to Bot…",
+        "category": "Atomic"
+      },
+      {
+        "command": "atomic.refresh",
+        "title": "Refresh",
+        "category": "Atomic",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "atomic.openAtomic",
+        "title": "Open Atomic",
+        "category": "Atomic",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "atomic.newThread",
+        "title": "New Thread",
+        "category": "Atomic",
+        "icon": "$(add)"
+      },
+      {
+        "command": "atomic.openItem",
+        "title": "Open Chat",
+        "category": "Atomic"
+      },
+      {
+        "command": "atomic.openThread",
+        "title": "Open Thread",
+        "category": "Atomic"
+      },
+      {
+        "command": "atomic.sidebar.newThread",
+        "title": "New Chat",
+        "category": "Atomic",
+        "icon": "$(add)"
+      },
+      {
+        "command": "atomic.sidebar.history",
+        "title": "Chats",
+        "category": "Atomic",
+        "icon": "$(history)"
+      },
+      {
+        "command": "atomic.dictate",
+        "title": "Dictate Message",
+        "category": "Atomic",
+        "icon": "$(mic)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "atomic.askChibi",
+          "when": "view == atomic.team",
+          "group": "navigation@1"
+        },
+        {
+          "command": "atomic.refresh",
+          "when": "view == atomic.team",
+          "group": "navigation@2"
+        },
+        {
+          "command": "atomic.openAtomic",
+          "when": "view == atomic.team",
+          "group": "navigation@3"
+        },
+        {
+          "command": "atomic.openAtomic",
+          "when": "view == atomic.chatView",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "atomic.newThread",
+          "when": "view == atomic.team && viewItem == bot",
+          "group": "inline"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "atomic.sendSelection",
+          "when": "editorHasSelection",
+          "group": "atomic@1"
+        },
+        {
+          "command": "atomic.sendFile",
+          "group": "atomic@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "atomic.sendFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "atomic@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "atomic.newThread",
+          "when": "false"
+        },
+        {
+          "command": "atomic.openItem",
+          "when": "false"
+        },
+        {
+          "command": "atomic.openThread",
+          "when": "false"
+        },
+        {
+          "command": "atomic.dictate",
+          "when": "focusedView == atomic.chatView || activeWebviewPanelId == atomic.chat"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Atomic",
+      "properties": {
+        "atomic.defaultBot": {
+          "type": "string",
+          "default": "Chibi",
+          "description": "The bot selected first when you send code or ask a question. \"Chibi\" is your team's Chief of Staff."
+        }
+      }
+    },
+    "chatParticipants": [
+      {
+        "id": "atomic.chat",
+        "name": "atomic",
+        "fullName": "Atomic",
+        "description": "Ask Chibi or any bot on your Atomic team",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "bot",
+            "description": "Talk to a specific bot: /bot Name your message"
+          },
+          {
+            "name": "new",
+            "description": "Start a fresh thread with Chibi"
+          }
+        ]
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "atomic.dictate",
+        "key": "ctrl+d",
+        "mac": "cmd+d",
+        "when": "focusedView == atomic.chatView || activeWebviewPanelId == atomic.chat"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "package": "node esbuild.mjs --production && node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.10"
+  }
+}

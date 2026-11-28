@@ -1,0 +1,1363 @@
+[
+  {
+    "version": "0.1.217",
+    "added": [
+      "Music Lab can connect to Atomic using your Chibitek sign-in and a separately revocable connection. The connection dialog explains the team, conversation and model access being granted."
+    ],
+    "fixed": [
+      "Music Lab connections stop if the approving account or local workspace changes before delivery. Failed handoffs revoke the new connection through the server that issued it.",
+      "On iPhone, a bot that stops and needs your answer now pops up over whichever conversation you are in, not just the home list. The chat already showing that question keeps it inline, and a question you dismissed stays dismissed."
+    ]
+  },
+  {
+    "version": "0.1.216",
+    "fixed": [
+      "Mac updates no longer report a failure just because preparation takes more than five minutes. Atomic keeps waiting for macOS and offers Restart when the update is ready."
+    ],
+    "improved": [
+      "Slow update preparation explains that you can keep using Atomic while it finishes."
+    ]
+  },
+  {
+    "version": "0.1.215",
+    "fixed": [
+      "Bots can help add an official custom connector you request even when it is not listed in the Marketplace. Optional token fields stay blank, and existing sign-in and access controls still apply."
+    ],
+    "added": [
+      "Suno is available in the Marketplace using its official connector."
+    ],
+    "improved": [
+      "Custom hosted connectors now start with just a name and URL. Browser sign-in is supported, with advanced connection settings available when needed."
+    ]
+  },
+  {
+    "version": "0.1.214",
+    "improved": [
+      "Existing and new bots now receive shared guidance to work in small increments, check actual results, and adapt the remaining plan as requirements and data change.",
+      "Bots are guided to continue routine work within existing authorization and ask for input at meaningful decisions. Explicit approval settings remain in effect."
+    ],
+    "fixed": [
+      "Shared instructions now treat your reported experience as evidence and distinguish it from causes that still need investigation."
+    ]
+  },
+  {
+    "version": "0.1.213",
+    "fixed": [
+      "Repeated reads or edits of the same file now reuse the approval you gave for that operation during the session.",
+      "Session approvals for a simple command in a selected directory now work across repeated calls.",
+      "The run summary now explains which commands it counts, separately from file actions and permission prompts.",
+      "Unanswered permission requests now keep waiting instead of timing out and telling the bot to skip the work.",
+      "A task can switch computers more than once, reconnecting its tools while keeping the original request."
+    ],
+    "improved": [
+      "New bots default to automatic review for routine work. Explicit manual preferences and computer-control consent are preserved."
+    ],
+    "added": [
+      "Pause and Resume for supported Claude conversations hold pending permission requests and the next request. Stop still ends the turn; Pause does not freeze a response already being generated."
+    ]
+  },
+  {
+    "version": "0.1.212",
+    "improved": [
+      "Free models now work the same as your other models. A turn that falls back to a free model keeps your full memory and context and can use the same tools, and a bot marked as handling client data can fall back to a free model like any other. The warnings on the Free models card stay, so you decide before you turn it on. Free models are still off by default and are only used after your subscriptions."
+    ]
+  },
+  {
+    "version": "0.1.211",
+    "added": [
+      "GOD MODE run: with GOD MODE on, start a run above the composer (or type /godmode) and Atomic works non stop on one goal until it is done or the time is up (2 hours by default, up to 8). It shows a countdown, a Stop button and a log of everything it approved for you.",
+      "During a run Atomic does not stop to ask: it approves every tool, keeps going on pay-per-use keys, may move a bot to another engine when its own is blocked, answers the bot's questions for you, and turns a failed attempt into the next one."
+    ],
+    "changed": [
+      "GOD MODE has hard limits it never crosses on its own: moving money or buying anything, deleting data outside the task, production deploys, force pushes, and local Postgres databases. Outside a run the card waits for you with the reason; during a run the bot is told no and finishes the rest."
+    ],
+    "fixed": [
+      "A bot no longer keeps running on a local model its engine cannot use. Atomic Engine and Hermes stop offering local models that are too small for them, and a model the engine refused is replaced once instead of warning on every turn."
+    ]
+  },
+  {
+    "version": "0.1.210",
+    "fixed": [
+      "You can add GitHub and other official servers when 20 servers are already configured. Atomic now supports up to 500 saved servers; each engine still uses its own supported number per conversation."
+    ]
+  },
+  {
+    "version": "0.1.209",
+    "fixed": [
+      "Hermes now runs only your Nous Research subscription. OpenAI Codex, OpenCode, OpenRouter, DeepInfra, Hugging Face and local Ollama models run on Atomic's own engines and are no longer routed through Hermes."
+    ]
+  },
+  {
+    "version": "0.1.208",
+    "added": [
+      "New AI providers in Settings > AI & accounts: GitHub Copilot (sign in with GitHub), OpenRouter, Hugging Face, DeepSeek, Together, Fireworks, the paid tiers of Groq and Cerebras, AWS Bedrock, Azure OpenAI and Google Vertex AI.",
+      "Pollinations, a free model that needs no key or sign-up, can be added by hand under Free. It is off by default, comes last among free models and is never used for client data, because prompts sent to it may be stored.",
+      "A workspace time zone setting: daily routines and the monthly spend cap now follow your time zone instead of the server's."
+    ],
+    "improved": [
+      "Model classes: Claude Fable 5.2 and 13 more current models are graded, and every spelling of a model (5.1 or 5-1, with or without an effort or speed setting) shares one class. A newer version of a model Atomic already knows takes that model's class until it is graded.",
+      "Model classes: scores from Artificial Analysis's newer index are converted before grading, so frontier models no longer drop a class or two. Turns now try your subscriptions first, then free models, then pay-per-use, and Settings says which order is used inside a class.",
+      "An engine that keeps failing the same way is rested for longer, up to 2 hours, so turns stop landing on it.",
+      "Slow actions such as saving keys, engine sign-in, refreshing models and the Nexus import get a longer time limit, and other requests time out after 30 seconds instead of waiting forever.",
+      "Intel Macs get their own Atomic Engine package."
+    ],
+    "fixed": [
+      "A turn no longer stops after two engines fail. Atomic keeps moving to the next engine until one answers or none is left.",
+      "A limit on one model, such as Claude's Fable limit, now rests only that model. The same account's other models keep running.",
+      "Choosing Keep going for pay-per-use keys now holds until a subscription actually answers a turn. It used to be forgotten seconds later.",
+      "Editing a ladder or a class in Settings no longer resets what happens when a connection runs out, or whether free models are allowed.",
+      "Hermes no longer fails every turn with an internal error when more than 16 MCP servers are enabled.",
+      "Atomic Engine (Auto) is no longer stopped as not responding while it is moving to its next account.",
+      "A local model on Atomic Engine now runs on your computer after a restart instead of failing.",
+      "Mistral Vibe runs when it is installed and signed in, Kimi reports its real error, and a model that only accepts text is no longer sent screenshots.",
+      "Security: the desktop app now asks for its own confirmation before GOD MODE, Full or Custom access is turned on, and before any page saves or removes a provider key. The app's pages run under a strict content security policy, and local processes need a credential to read desktop data.",
+      "Browser, phone, accounts, computer and agent tools keep working after a session's first turn.",
+      "Model gateway calls stop when you disconnect or after 3 minutes of silence, and calls over your spend cap are refused before they reach the provider.",
+      "Routines no longer freeze the scheduler when one start hangs, and a tick that arrives during a slow pass runs when it ends."
+    ]
+  },
+  {
+    "version": "0.1.207",
+    "fixed": [
+      "Account, phone and browser tools no longer fail with \"this turn's tool access has expired\" after a session's first turn: each tool connection now picks up the current turn's access token on every call.",
+      "Separate computers for separate bots: the Computer panel now shows Create when a bot is set to Local VM even while you view a conversation pinned to another computer, and App Settings no longer shows the shared podman command while in per-bot mode.",
+      "Setup failures such as a missing engine, a signed-out account or an install step no longer spend a failover try, the turn's capped stop line shows one entry per held event, and setup waits keep one log entry.",
+      "Claude's 5-hour limit wording and the Hermes gateway-unreachable error are now classified correctly and no longer force a failover."
+    ]
+  },
+  {
+    "version": "0.1.206",
+    "added": [
+      "Settings > Import has a new Command-line tools source. It reads the skill folders of Claude Code, Codex, Gemini CLI and Grok CLI and brings each skill into Atomic once, on Chibi, your Primary Bot. Nothing in those tools' folders is changed or removed, a skill found in two tools is offered a single time, and any secret inside a skill is masked on the way in.",
+      "Reverse engineering ships with Atomic: the REA skill and its vetted, pinned helper server are bundled, off by default. An Administrator switches the server on in Settings > Marketplace > MCP servers and adds it to a bot's allowed servers."
+    ],
+    "improved": [
+      "Model details name the engine that actually answered after a failover, and a turn placed on a stand-in because its pinned engine was resting, signed out or not installed now counts toward the fallback total.",
+      "iPhone and iPad: Team Rooms invite links from auth.example.invalid open in Atomic instead of Safari."
+    ],
+    "fixed": [
+      "iPhone and iPad: linking a repository to a conversation, browsing your GitHub repositories and cloning one now work through the paired Mac."
+    ]
+  },
+  {
+    "version": "0.1.205",
+    "added": [
+      "Apple account on your Mac: Settings > Accounts now offers Apple Calendar, Apple Reminders, Apple Contacts and iCloud Drive, read-only, for your Private Bot. Turn on each part you want; macOS asks for permission the first time. Needs macOS 14 or later.",
+      "Asking a bot to connect iCloud, Apple Calendar, Reminders or Apple Contacts now finds that built-in account instead of saying it is not in the Marketplace. The card, and the Marketplace page, open Settings > Accounts."
+    ],
+    "improved": [
+      "iPhone and iPad: a bot's card for an account built into Atomic says to turn it on in Settings > Accounts on your Mac, where that permission lives."
+    ]
+  },
+  {
+    "version": "0.1.204",
+    "improved": [
+      "Automatic updates now finish on their own. With Install updates automatically on, Atomic downloads a new version in the background and restarts into it once the computer has sat idle for a few minutes, so nobody has to open the app or click Restart.",
+      "iPhone and iPad: queued messages show a Steer button so you can redirect a bot that is already working, the composer stays compact while you type, and a long press on any message opens Reply, Mark as Unread, Copy and Select Text."
+    ]
+  },
+  {
+    "version": "0.1.203",
+    "improved": [
+      "Attention badges stop at 10+ on Mac, iPhone, iPad and the Home Screen widgets, and count only what needs you: waiting approvals and questions, and finished results you have not looked at. Idle conversations stay out of the bell.",
+      "Opening a thread, or replying in it, counts its finished result as reviewed, so Ready for you no longer piles up with results you have already read.",
+      "A finished result left unreviewed for 30 days is archived, never deleted; unarchive the thread to bring it back."
+    ]
+  },
+  {
+    "version": "0.1.202",
+    "added": [
+      "When Nexus offers to bring in what your AI already knows about you, Atomic shows that offer once, on Mac and on iPhone and iPad, after checking your Chibitek sign-in. Yes hands it to your Private Bot to import; Not now declines. An expired sign-in shows a single Sign in again instead."
+    ]
+  },
+  {
+    "version": "0.1.201",
+    "improved": [
+      "Signing in to Atomic with your Chibitek account now connects Nexus and Mochii for you: any that are missing are added and signed in with that same account, with no Settings step and no separate browser sign-in. Settings shows them as signed in with Chibitek."
+    ],
+    "fixed": [
+      "When Nexus or Mochii turn down an expired Chibitek sign-in, Atomic now renews it and tries again right away instead of pausing Nexus memory for up to 30 minutes."
+    ]
+  },
+  {
+    "version": "0.1.200",
+    "added": [
+      "Link repos from the conversation on Mac and iPhone: the folder chip (Mac) and Add to conversation > Repos (iPhone and iPad) offer your registered repos, git folders under ~/repos and your GitHub repos, which clone into ~/repos in the background."
+    ],
+    "improved": [
+      "Every bot now follows a pinned facts rule: it checks the PAW workspace, Nexus memory and the connected systems of record before the open web, and leaves out a fact it cannot source instead of filling the gap."
+    ],
+    "fixed": [
+      "Company bots keep their tool access for the whole conversation. The 0.1.199 notes announced this fix, but the agents proxy change was not in that build. The proxy now reads its per-turn token from a file, so pooled Atomic Engine and Hermes sessions no longer fail teammate hand-offs, Nexus memory and Mochii with \"this turn's tool access has expired\".",
+      "Mode for this bot works from an iPhone or iPad paired through the desktop app. The picker no longer greys out with \"Mode controls require an Administrator pairing\"; the paired device owns its selection and it survives a restart. On iPad the open chat is tinted in the roster.",
+      "The desktop app reopens the workspace you chose last, including This computer, instead of restoring a paired remote computer on every launch.",
+      "On iPhone, a refused Nexus or Mochii sign-in is renewed once in the background, then a single Sign in again notice is shown instead of the same error on every turn."
+    ]
+  },
+  {
+    "version": "0.1.199",
+    "fixed": [
+      "Company bots keep their tools for the whole conversation. The Atomic Engine now reconnects a server whose sign-in details changed between turns, so teammate hand-offs, Nexus memory and Mochii no longer fail with \"this turn's tool access has expired\" and the Mochii tools no longer disappear from a bot mid-session.",
+      "On iPhone, voice mode speaks replies from This iPhone again."
+    ]
+  },
+  {
+    "version": "0.1.198",
+    "improved": [
+      "Chat scrolling stays smooth in long conversations: message versions are grouped once and reused instead of rebuilt on every update.",
+      "On iPhone and iPad, Channels, invite links and multi-bot Team Rooms are available, and the Terminal keeps its output on screen while you type."
+    ],
+    "fixed": [
+      "\"Always allow this session\" on a permission card now covers every command with the same program and subcommand, such as every git status, instead of only the exact text. Commands that chain or redirect still ask one at a time.",
+      "Connected Google and Microsoft accounts now work in every company bot without a per-bot Access step. Bot Settings > Access still restricts a bot, and a Personal account stays with the Private Bot.",
+      "Cmd+Shift+V is held only while Capture clipboard history is on, so Paste and Match Style works system-wide again when capture is off.",
+      "Sidebar header menus open into the window instead of past its left edge.",
+      "Pasting more than four images into one message is refused as it happens, with the limit named, instead of failing after Send.",
+      "Relaunching Atomic revives a hung or crashed window instead of doing nothing."
+    ]
+  },
+  {
+    "version": "0.1.197",
+    "fixed": [
+      "Local VM setup on Intel and Apple silicon Macs now uses Podman, with guided installation, startup and retry controls.",
+      "New Podman desktops use separate folders and an available local port. Older Docker and Colima desktops and files stay untouched.",
+      "Desktop workspace labels, the workspace menu and Connected workspaces name the computer hosting Atomic. A paired remote host shows as remote, and the label is derived again at every startup."
+    ]
+  },
+  {
+    "version": "0.1.196",
+    "added": [
+      "Open a Terminal on a bot's computer from your paired iPhone: the Local VM, the VPS or This Mac. Turn it on per phone with Allow terminal in Settings > Remote access.",
+      "chibi terminal opens the same shell from a terminal on a chibi serve computer."
+    ],
+    "fixed": [
+      "A shell on This computer no longer closes right away for a bot that has never run."
+    ]
+  },
+  {
+    "version": "0.1.195",
+    "added": [
+      "Channels has its own sidebar tab for invited conversations with people and their primary Chibi.",
+      "Each Chibi joins with a verified identity tied to its owner and Atomic installation."
+    ],
+    "fixed": [
+      "Changing an invitation link clears the old preview before joining.",
+      "Channels keep private conversation history and capability-sharing settings out of the room."
+    ]
+  },
+  {
+    "version": "0.1.194",
+    "added": [
+      "A running or paused goal stays pinned above the composer with its status, time elapsed and turn count. Pause, resume or stop it from the bar."
+    ],
+    "fixed": [
+      "Goal updates in a chat show as a goal card instead of an empty message."
+    ]
+  },
+  {
+    "version": "0.1.193",
+    "added": [
+      "The model picker has one Atomic Engine (Auto) choice. It picks a model for each class and uses your subscriptions first.",
+      "Settings has Allow free models. Atomic asks before turning it on, and bots with client data never use free models.",
+      "Local model servers such as Ollama, LM Studio, oMLX, EXO and Unsloth join Atomic Engine's automatic chain after your subscriptions and before any pay-per-use key.",
+      "Claude Code and Codex can choose Atomic Engine with the atomic/auto model."
+    ],
+    "changed": [
+      "Chibi and new bots start on Atomic Engine (Auto). Chibi's model resets to it once after this update.",
+      "A Nous API key counts as your Nous subscription, not pay per use.",
+      "Plans with included monthly credit, such as Ollama Team's $1,000, use that credit before any overage."
+    ],
+    "fixed": [
+      "Vault no longer adds a leftover Bearer prefix to API keys that use a custom header such as xi-api-key, so ElevenLabs and similar services accept the saved key."
+    ]
+  },
+  {
+    "version": "0.1.192",
+    "fixed": [
+      "Vault shows when an API key is saved and hidden. Replace API key changes it deliberately; blank edits keep the saved key, and failed saves leave the original intact.",
+      "Vault selects the correct API key header for ElevenLabs and HeyGen automatically. Choose a custom header and prefix when a service needs different settings."
+    ]
+  },
+  {
+    "version": "0.1.191",
+    "added": [
+      "The Computer panel now has a Terminal tab. It opens a shell inside a bot's Local VM or VPS, so you can work there without leaving Atomic. Start the Local VM or VPS from the Computer tab first. You can turn the tab off in Settings > Experimental.",
+      "The Terminal tab can also open a shell on this computer, as you, in the bot's working folder. This is off until you turn on Terminal on this computer in Settings > Experimental. On Windows the terminal is a basic line console for now, without colours or arrow keys.",
+      "On iPhone and iPad, the computer screen and This Mac screen can go full screen. In full screen you keep the typing row and the shortcut keys while you are in control.",
+      "On iPhone and iPad, a two-finger tap on a computer's screen is a right-click, and a shortcut bar adds Command, Option, Control and Shift keys that stay held for the next key.",
+      "On iPhone and iPad, voice mode now follows CarPlay, Bluetooth and AirPods instead of always using the speaker.",
+      "In Settings > AI & accounts > Classes & failover, a step can now be a model on Any subscription. Atomic then uses that model through whichever of your subscriptions has it and still has usage."
+    ],
+    "changed": [
+      "The order Atomic builds for each class now puts the top-ranked models that run in a full agent app first, whichever provider they come from, and takes one model from each provider in turn. Claude and ChatGPT no longer hold the first places by default. Chibi still starts on Claude Sonnet 5.5.",
+      "There is now one skill that sets up your Personal AI Workspace (PAW). It asks what kind of work you do, offers starter shapes for common roles, and can point your other AI tools at the same folder. The older ICM workspace builder is gone, and its commands now open this one.",
+      "Chibi now hears about every time a bot's turn moves to another engine, whatever the cause, not only sign-in failures. Repeats for the same engine and cause are held back for an hour, so one bad provider is one report."
+    ],
+    "fixed": [
+      "With GOD MODE on, a chat could only use the kind of AI app it last ran on. If that one needed a sign-in, the turn stopped with an error even though your other accounts were ready. A turn can now start on, or move to, any of them.",
+      "An account that needs a sign-in, or whose key has expired, no longer uses up one of a turn's two tries. Atomic skips it and carries on with the next one.",
+      "Nexus memory no longer stays shut for half an hour after a brief network drop. Old failures are forgotten, and the message now says how long the wait is.",
+      "When Hermes Agent gives up after its retries and writes the failure as an ordinary reply, Atomic now moves the turn to the next engine instead of showing that text as the answer."
+    ]
+  },
+  {
+    "version": "0.1.190",
+    "added": [
+      "Your bots can use the logins and API keys in Settings > Vault without choosing bots for each one. New and imported items are open to all your bots, each only on its own website. One button on the Vault page opens the items you saved before, and you can still limit any item to chosen bots or keep it private.",
+      "The Vault import now takes API keys as well as logins, including keys saved under a name alone with no website. Well-known services such as ElevenLabs, OpenAI, GitHub, Vercel and Supabase get their address filled in. Any other key is saved and marked as needing an address before bots can use it.",
+      "Every bot now refuses text written for an AI that it finds in a web page, file or code, and tells you where it was and what it tried to do. Pages read with the built-in browser are also checked automatically.",
+      "Where Hermes is installed, you can sign in to your Nous Research account from Settings > AI & accounts."
+    ],
+    "changed": [
+      "Chibi now starts the same way on every computer: Automatic, in the Plata class, on Claude Sonnet 5.5. This update resets Chibi to that once, including any model you had pinned and any changes to the Orchestrator's order. Without a Claude account, Chibi uses the closest-rated model you have.",
+      "The bots Atomic makes for each AI subscription (Claude, ChatGPT, Gemini, Grok and the others) now run only their own provider's models. When that provider is out of usage the bot stops and offers a handoff, instead of continuing on another provider.",
+      "In Settings > AI & accounts > Classes & failover, a provider now uses one account unless you choose Any account for it.",
+      "A Nous Research API key now appears with the pay-per-use keys, because Nous bills keys per use. Signing in through Hermes uses your Nous subscription."
+    ]
+  },
+  {
+    "version": "0.1.189",
+    "added": [
+      "Bots can now sign in to websites with a login saved in Settings > Vault. Tick the bots allowed to use the login. In the built-in browser, Atomic types the username and password into the site's sign-in page itself, only on that login's website, so the bot never sees the password."
+    ]
+  },
+  {
+    "version": "0.1.188",
+    "added": [
+      "Settings > Vault can now hold API keys. Choose New API key, enter the key, the header it is sent in and the web addresses it may go to, then tick the bots allowed to use it. Atomic makes the request and adds the key itself, so the bot never sees it."
+    ]
+  },
+  {
+    "version": "0.1.187",
+    "fixed": [
+      "After a tool is denied or fails, the turn stays on the same engine instead of moving to another one.",
+      "A Claude account that also hosts local models is listed once in the model picker.",
+      "Desktop viewer passwords for a Local VM or VPS are no longer passed on the Docker command line.",
+      "Team room presence stays fresh after the first heartbeat, and a room message updates the chat list preview right away.",
+      "The previous-bot shortcut opens the last bot you used, and New thread in VS Code opens a fresh chat.",
+      "A calendar call keeps its next run when an edit leaves the schedule alone, and Atomic stays responsive while scripts launch."
+    ]
+  },
+  {
+    "version": "0.1.186",
+    "fixed": [
+      "A stopped Local VM now starts again with its disk and files, from the Start button in Settings or by itself the next time a bot needs it. Atomic no longer asks you to remove and recreate it."
+    ]
+  },
+  {
+    "version": "0.1.185",
+    "fixed": [
+      "Claude no longer stops with \"needs sign-in\" because of an old Anthropic command-line login left on the computer. Atomic now uses only Claude's own sign-in.",
+      "When no engine can work on this computer, the stop message also names the engines that are signed out or unavailable, so you can see which one to sign in to.",
+      "A model your plan does not include now pauses only that model, not every Claude model."
+    ]
+  },
+  {
+    "version": "0.1.184",
+    "fixed": [
+      "Workspace backup metadata limit raised to 64 MB, and disposable Antigravity tool catalogs are excluded so large workspaces back up cleanly.",
+      "Selective category restore in Settings lets you restore specific parts of your workspace without overwriting existing local data."
+    ]
+  },
+  {
+    "version": "0.1.183",
+    "fixed": [
+      "Nous Research now connects with your Nous portal API key. Setup no longer tries to install Hermes.",
+      "Z.ai GLM Coding Plan now connects with your plan key directly, without Hermes.",
+      "Workspace backups skip build output inside task folders (git history, Xcode build data and archives, dist and release folders), so large workspaces stay under the backup file limit."
+    ]
+  },
+  {
+    "version": "0.1.182",
+    "fixed": [
+      "Full backups can run while bots, approvals, sign-ins and computer actions are active. Restore still waits for work to finish before replacing workspace data.",
+      "Fixed a Mac network socket error that could interrupt backups and other requests."
+    ]
+  },
+  {
+    "version": "0.1.181",
+    "fixed": [
+      "Full workspace backups no longer stop when a file changes while it is being copied. Growing logs and replaced files are captured without cancelling the backup."
+    ],
+    "improved": [
+      "Backups record a warning when a file keeps changing or disappears before it can be captured. Encryption and restore integrity checks remain in place."
+    ]
+  },
+  {
+    "version": "0.1.180",
+    "added": [
+      "Settings > Classes & failover now has a preference for when a subscription runs out: ask before switching, move to another plan then ask before a paid key (the default), or keep going.",
+      "On iPhone Duo, a slim shortcut column fills the space below the status indicators: All chats, Needs you, Tasks, Computer for paired bots, New chat and Search."
+    ],
+    "improved": [
+      "When a plan is used up, Atomic can move the chat to the next approved connection. A brief rate-limit wait is not treated as the plan running out, so the chat stays put after the usual retries.",
+      "A new turn no longer silently uses a pay-per-use key when every subscription is resting. Atomic asks first, unless you already chose Keep going.",
+      "Wide iPhone and iPad windows show your chat list beside the open conversation. Needs you shows only items waiting for your answer or approval."
+    ]
+  },
+  {
+    "version": "0.1.179",
+    "fixed": [
+      "When an engine fails, Atomic now moves the chat to a genuinely different engine instead of retrying another copy of the same one with the same key, so a broken key no longer stops every turn.",
+      "An OpenRouter key that has been revoked or deleted is now recognized as a dead key. Atomic stops using it until you save a new one, and keeps your chats running on another engine meanwhile."
+    ]
+  },
+  {
+    "version": "0.1.178",
+    "added": [
+      "Settings > Updates has an Install updates automatically switch, on by default. Atomic downloads updates as it finds them and installs them the next time you quit. Turn it off to check only.",
+      "Settings > Vault holds up to 3,000 items, and a password manager import can take just one vault, folder or tag. Pick the file, choose what to bring in, then import.",
+      "Settings > Engines has a Free tab that lists the free models, each with a link to sign up with the provider."
+    ],
+    "improved": [
+      "Turning on free models in Auto now shows a clear warning first. Free turns are labeled in the chat header, are reported to your Chief of Staff, and never reach Nexus or PAW.",
+      "On iPhone, Home shows the device you're working in as its title. Tap it to switch devices, rename one or add a new one."
+    ],
+    "fixed": [
+      "Turning off Include free models in Auto works again.",
+      "On iPhone, tapping a bot, a pinned bot or Settings on Home opens it again.",
+      "On Linux without a system keyring, Atomic refuses to store secrets instead of saving them where other apps could read them."
+    ]
+  },
+  {
+    "version": "0.1.177",
+    "added": [
+      "You can attach any kind of file to a message, on the Mac, iPhone, iPad, Android, Windows and Linux. HTML and Markdown files go in as readable documents, and other files such as zips travel with the message as downloads."
+    ]
+  },
+  {
+    "version": "0.1.176",
+    "added": [
+      "On iPhone and iPad, the model menu in a chat now has Choose a model. It lists every provider your subscriptions and API keys give you, with each provider's models and reasoning effort, and pins your pick to that thread."
+    ],
+    "fixed": [
+      "On iPhone and iPad, the model menu in a chat no longer jumps back to the top while you scroll it. The model classes and the modes now open as their own short lists."
+    ]
+  },
+  {
+    "version": "0.1.175",
+    "added": [
+      "Settings > Vault can import the logins you export from a password manager as a CSV file. Exports from Chrome, Edge, Safari, Firefox, 1Password, Bitwarden, LastPass, Dashlane, Proton Pass, NordPass and RoboForm all work.",
+      "About me now stays in step across Atomic, your PAW workspace and Nexus. A change in one place reaches the others, and if two places disagree, Settings > About me lets you pick which version to keep."
+    ],
+    "fixed": [
+      "Dictation in the chat box works again after you use system-wide dictation. Since 0.1.174 the system-wide dictation kept the microphone in its echo-cancelling mode, so the chat box heard almost nothing.",
+      "When dictation hears nothing, Atomic now says so instead of asking you to check your Microphone and Speech Recognition permissions. A refused microphone is named as soon as dictation starts."
+    ]
+  },
+  {
+    "version": "0.1.174",
+    "added": [
+      "Bots can now read, change and cancel existing Google and Outlook calendar events: title, description, location, time, guests and room, for one occurrence, this and following, or a whole recurring series. Changes that email guests ask for your approval first."
+    ],
+    "fixed": [
+      "Claude no longer fails on every message on Macs with an older Claude Code. Atomic was passing it an option that only newer versions understand.",
+      "Dictation no longer types words you did not say. The microphone now filters out sound from your own speakers, such as Atomic reading aloud, a call or a video.",
+      "A dictation started with the shortcut now stops on its own after 20 seconds of silence, and after 10 minutes at most, so a take left running cannot pick up the room.",
+      "Words heard while you were in another app are no longer typed in a burst when you come back. They go on the clipboard, so you can paste them if they are yours.",
+      "Auto-correct can no longer add words to your dictation, and words the speech engine is unsure of are left out."
+    ]
+  },
+  {
+    "version": "0.1.173",
+    "added": [
+      "Back up and restore your whole Atomic setup to another Mac (Settings), encrypted by default.",
+      "When you control This Mac from an iPhone or iPad, taps, touch and hold, drags and scrolls now reach the Mac. This is the desktop side of phone pointer control.",
+      "Settings > Engines and tiers can include free models in Auto. It is off by default, free models are tried only after your subscriptions and keys, and a bot marked as handling client data never uses them.",
+      "On iPhone and iPad, Atomic opens on the device you used last, either the iPhone or a computer. If that computer is no longer paired, it opens on the iPhone.",
+      "On iPhone and iPad, Home shows an icon for the iPhone and each connected computer. Tap one to switch to it, or touch and hold it to rename it. Names are saved on the phone only."
+    ],
+    "fixed": [
+      "A task handed to a teammate whose working folder is busy now waits in the queue instead of failing right away.",
+      "New installs: Chibi logs every feature request you mention as a Mochii task. Existing Chibis keep their own instructions."
+    ]
+  },
+  {
+    "version": "0.1.172",
+    "added": [
+      "On iPhone and iPad, touch and hold a link in a bot's reply to open it in your default browser or copy it. A normal tap works as before.",
+      "On iPhone and iPad, touch and hold a word in a bot's reply to select just that part, drag the handles to expand it, then copy, look up or share it.",
+      "On iPhone and iPad, pinch to zoom a computer screen from 1x to 8x, drag to pan, and double-tap to zoom in or back out. It works on a bot's computer and on This Mac.",
+      "On iPhone and iPad, when you are controlling This Mac, a tap clicks instantly, touch and hold right-clicks, touch and hold then drag moves things, and swiping scrolls. The Mac must run a desktop Atomic update that includes phone pointer control.",
+      "On iPhone and iPad, type / in a bot chat and pick /goal to give the bot an objective it keeps working on until it is done. /goal status, pause, resume and stop control it."
+    ],
+    "fixed": [
+      "On iPhone and iPad, the mode menu works again: Ask, Auto edits, God Mode and Plan can be read and changed from a paired phone. Changes still need an Administrator's paired device, and every mode above Ask asks you to confirm.",
+      "On iPhone and iPad, a bot's question with three or more answers, or long ones, shows each answer as its own full-width button instead of squeezing them into one row (TestFlight build 69).",
+      "Tools from Atomic Engine no longer go missing when two copies of its tool lookup start at once.",
+      "The Linux downloads list shows a new release right away instead of an older cached copy."
+    ]
+  },
+  {
+    "version": "0.1.171",
+    "added": [
+      "On iPhone and iPad, open a bot's computer view and tap Control this Mac to watch this Mac's screen. Take control, confirmed with Face ID, lets you tap, scroll and type on the Mac while the bot's computer use is paused.",
+      "/skills and /skill commands in the composer list a bot's skills and run one on a task.",
+      "On iPhone and iPad, skills and remote MCP servers can be added, edited and removed for chats that run on the phone. Servers that need a sign-in open it in the browser, and every tool call asks for approval with Face ID or passcode.",
+      "Chat links to saved deliverables in shared folders open from any conversation you can see. Settings > General sets which folders are shared."
+    ],
+    "improved": [
+      "On iPhone and iPad, typing and streaming replies no longer redraw the whole chat, so the composer stays steady and the app feels faster.",
+      "On iPhone and iPad, AI & accounts is in Settings and works without pairing a computer. Provider sign-up links go to the right pages.",
+      "From a paired iPhone or iPad you can pin and unpin bots and rooms and add Marketplace apps. A phone can only change the pin on a bot or room, nothing else."
+    ],
+    "fixed": [
+      "Subscription bots fall back to the next model in the same class when the top model is resting after a usage limit, instead of reporting nothing ready.",
+      "On iPhone and iPad, mode controls reload after a reconnect, offer a retry, and say why they are unavailable.",
+      "On iPhone and iPad, the workspace opens even when one saved item cannot be read, and its + menu offers New thread."
+    ]
+  },
+  {
+    "version": "0.1.170",
+    "added": [
+      "Plan mode keeps a bot to reading and planning until you approve the plan. It is enforced for Claude, Atomic Engine and the shared chat tools, and it holds through reconnects.",
+      "On iPhone and iPad, you can choose each bot's work mode from the model picker."
+    ],
+    "improved": [
+      "The Most Current button takes you to the newest message in a conversation.",
+      "The bot list on iPhone and iPad loads faster."
+    ],
+    "fixed": [
+      "Unread indicators clear when an open conversation is restored after a reload or reconnect. Pending approvals still require your response.",
+      "On iPhone and iPad, every approval prompt asks for Face ID or Touch ID before your answer is sent."
+    ]
+  },
+  {
+    "version": "0.1.169",
+    "improved": [
+      "Desktop conversations show the active approval mode as a readable label beside its icon. Select the label to review or change the conversation’s permission level."
+    ]
+  },
+  {
+    "version": "0.1.168",
+    "added": [
+      "Offline Atomic handbook with platform differences, setup, dictation, backups and troubleshooting. Open Help Center or About on desktop, or Settings on mobile."
+    ],
+    "improved": [
+      "Desktop update safeguards retain dictation preferences and refuse to overwrite unreadable settings. Stopped Local VM disks are kept; existing images still require manual recovery before recreation.",
+      "Desktop clipboard picker shows a compact recent list and a full preview before pasting. Settings below the list opens Clipboard in the main Settings popup."
+    ],
+    "fixed": [
+      "Desktop dictation Names and words no longer loses unsaved text when status refreshes. Failed saves keep your draft for retry."
+    ]
+  },
+  {
+    "version": "0.1.167",
+    "fixed": [
+      "Windows: the helper that lets bots use your computer is now signed by Chibitek Inc. too, so every program Atomic installs carries Chibitek's or its maker's signature. 0.1.164 to 0.1.166 were never released."
+    ]
+  },
+  {
+    "version": "0.1.166",
+    "added": [
+      "Early access: Atomic can connect to Addigy's hosted MCP server. When a bot asks Addigy to change something, you get a card to confirm or decline first. Signing in to Addigy this way has not been verified yet."
+    ]
+  },
+  {
+    "version": "0.1.165",
+    "fixed": [
+      "Windows: the uninstaller is signed by Chibitek Inc. again. 0.1.164 was never released."
+    ],
+    "improved": [
+      "iPhone and iPad build 57: the on-device model can stay loaded between messages, with a setting for where it runs. Speed gains have not been measured on an iPhone yet.",
+      "iPhone and iPad build 56: desktop conversation updates are grouped into 50 ms batches to reduce redraws. Notification pictures no longer hold up streaming replies.",
+      "The desktop companion compresses startup snapshots with gzip. This requires a desktop build containing the latency fix; the iPhone update alone does not enable compression."
+    ]
+  },
+  {
+    "version": "0.1.164",
+    "added": [
+      "Early access: bots can ask you to enter a key for a secure MCP connection, such as Addigy, on a protected card. The key is saved in Atomic's encrypted store and never appears in chat. Signing in to Addigy this way has not been verified yet."
+    ],
+    "fixed": [
+      "The Vault opens again after you restart Atomic.",
+      "Windows: every program in the installer, including the one that builds the uninstaller, is signed by Chibitek Inc. before it runs."
+    ],
+    "improved": [
+      "Setup welcomes you by name with your company's logo when you sign in with Chibitek.",
+      "Bots on different teams now message each other through their team's Chief of Staff."
+    ]
+  },
+  {
+    "version": "0.1.163",
+    "fixed": [
+      "Dictation on iPhone, iPad and Mac keeps earlier sentences and avoids repeating completed phrases. On iPhone and iPad, listening continues when the recognizer starts a new session. Please test a two-minute dictation with pauses and intentional repeated phrases."
+    ],
+    "improved": [
+      "Windows: Qwen is turned off for now while its installer is unreliable from here. It still works on macOS and Linux, and any Qwen setup you saved is kept."
+    ]
+  },
+  {
+    "version": "0.1.162",
+    "added": [
+      "Clipboard history on macOS and Windows.",
+      "Setup asks what you do and suggests starter bots that fit your work.",
+      "Each routine now has a private Mochii task that stays in sync."
+    ],
+    "fixed": [
+      "Mac dictation keeps earlier lines instead of starting over, and stops listening when you send."
+    ]
+  },
+  {
+    "version": "0.1.161",
+    "fixed": [
+      "Recover from an Antigravity checkpoint error on your next message while keeping your conversation history. Failed requests are not automatically repeated."
+    ]
+  },
+  {
+    "version": "0.1.160",
+    "added": [
+      "Model details shows which model actually answered each turn, with history and counts."
+    ],
+    "improved": [
+      "Attachments no longer stop at 512 MB. Uploads are refused only when your disk is nearly full, and nothing is deleted automatically."
+    ]
+  },
+  {
+    "version": "0.1.159",
+    "added": [
+      "React to messages on iPhone with emoji, including skin-tone choices.",
+      "Choose the Panes mascot body."
+    ],
+    "improved": [
+      "Expand the iPhone message composer into a half-height sheet.",
+      "Generate bot avatars with an eligible signed-in Codex subscription, without entering an API key.",
+      "API image generation is an explicit choice. A failed subscription never silently switches to API billing."
+    ]
+  },
+  {
+    "version": "0.1.158",
+    "added": [
+      "When a company subscription bot's provider can't answer, that one conversation keeps going on the same class from another provider for up to 50 turns, with a handoff you can download or pass to another bot.",
+      "Vault in Settings keeps saved logins, cards and contacts encrypted on this computer, with search, categories and add, edit and remove.",
+      "Dictate into Brain dump.",
+      "A quiet banner says when a turn switched engines and when the first one resets. You can turn it off in Settings."
+    ],
+    "improved": [
+      "A turn tries at most two engines, then stops with one plain line saying what to fix.",
+      "Local VM uses only Colima on the Mac and never opens Docker Desktop."
+    ],
+    "fixed": [
+      "The terminal app picks a free port when its usual one is busy."
+    ]
+  },
+  {
+    "version": "0.1.157",
+    "added": [
+      "Personal goals with pause, resume, completion criteria and token limits, available in chat and the chibi CLI.",
+      "Open-model setup on Windows and Linux, with Ollama Cloud models in the picker.",
+      "iPhone shows what changed after an update.",
+      "Import a Markdown skill file with the file picker, then review and enable it."
+    ],
+    "fixed": [
+      "Waiting bots no longer look selected when another conversation is open.",
+      "Expired Claude sign-ins use an eligible fallback instead of stopping at the final error."
+    ]
+  },
+  {
+    "version": "0.1.156",
+    "added": [
+      "Brain dump: paste a list of tasks, press Sort into tasks, and each line gets a suggested bot from your own roster. Nothing is sent until you press Send on a row.",
+      "Personal goals: type /goal followed by an objective in a one-to-one chat and the bot keeps working across turns until it's done, needs you, or hits a limit. /goal status, pause, resume and stop control it; the same commands work from the terminal."
+    ],
+    "improved": [
+      "Default model ladders and class floors are tuned for better results out of the box.",
+      "The Settings dialog can be resized and remembers its size. View > Zoom now scales just the Settings dialog while it's open, and the whole window otherwise.",
+      "An approval request now goes to whichever device you're actually using (desktop or phone), and Face ID or your passcode is required to approve it on iPhone and iPad, so work doesn't stall waiting for a Mac you've stepped away from."
+    ],
+    "fixed": [
+      "The sidebar no longer highlights the wrong bot's conversation."
+    ]
+  },
+  {
+    "version": "0.1.155",
+    "improved": [
+      "A bot keeps working when one of its tools is down. If a tool server (an MCP server) will not start, times out or stops during a turn, Atomic leaves only that server's tools out, tells the bot in one line which server is missing, and tries it again on a later turn. The rest of the turn runs as normal.",
+      "When a tool server fails, Chibi gets one quiet Team incident naming the server, the same way a model fallback is reported. Raw startup errors never reach your chat."
+    ],
+    "fixed": [
+      "On the Codex engine, a custom tool server that tried to set a protected environment variable used to end the whole turn. Atomic now skips just that server and logs it once."
+    ]
+  },
+  {
+    "version": "0.1.154",
+    "added": [
+      "Pinned bots can be put in any order: drag them in the sidebar (or use Alt with the arrow keys, or Move left / Move right in a tile's menu). On iPhone and iPad 1.0.1 (50), long-press a pinned bot to move it.",
+      "Connect one Atomic desktop to another over Tailscale. On the other computer, open Settings > Devices & remote access > Remote access > Pair over Tailscale and copy the link; paste it on this computer under Connect to another computer."
+    ],
+    "improved": [
+      "Accounts marked Personal and your subscriptions can now be used by company bots as well as your Private Bot. Company or Personal only says who owns the account.",
+      "Your Private Bot works through Chibi: it hands work for other bots to Chibi and never creates bots itself.",
+      "Atomic's bots use only Chibitek Nexus, PAW and Omi for memory. Other memory add-ons for Hermes stay switched off."
+    ],
+    "fixed": [
+      "Claude accounts that have no sign-in of their own no longer show as signed in. They used to borrow an old, expired Anthropic login, which made bots answer \"Login expired\". Sign in to each account you want to use.",
+      "When Hermes answers \"Login expired\", the turn now moves to the next engine in the bot's class.",
+      "A chat pinned to an Ollama model no longer jumps to another Claude account when one account hits its limit.",
+      "The Private Bot's subscription list no longer says \"None yet\" when you have subscriptions."
+    ]
+  },
+  {
+    "version": "0.1.153",
+    "added": [
+      "Team Rooms are on. Sign in with Chibitek in Settings > General > Basics, then open Tools > Team Rooms to start a room or join one with a link."
+    ],
+    "improved": [
+      "One broken MCP server no longer stops a bot. Atomic sets that server aside for a while and the bot keeps working with its other tools; Settings shows which server is failing."
+    ],
+    "fixed": [
+      "When Claude says \"Login expired\", or answers with a connection error, the turn now moves to the next engine in the bot's class instead of showing that message as the reply.",
+      "When a provider cannot be reached, API engines, Muse Code and Apple Intelligence now hand the turn to the next engine instead of stopping.",
+      "Marking a \"Ready for you\" result as reviewed now works from the iPhone app. Before, the phone showed a \"no route\" error.",
+      "Bots that Atomic runs now use only Atomic's own memory, not memory left over from other tools on the same Mac.",
+      "Pairing help in Settings now points to Remote access instead of a command that could not be installed."
+    ]
+  },
+  {
+    "version": "0.1.152",
+    "added": [
+      "Sign in with Chibitek in Settings > General > Basics. It signs you in through your browser with your Chibitek Google or Microsoft account, and Team Rooms use it to know who you are."
+    ],
+    "fixed": [
+      "\"Always allow this session\" on a Claude bot now really lasts for the session. Atomic remembers it and stops asking again for the same tool, instead of showing the same permission card on the next request."
+    ]
+  },
+  {
+    "version": "0.1.151",
+    "added": [
+      "Mistral Vibe is now a subscription. Le Chat Pro and Team are now Mistral's Vibe Pro and Team plans. In Settings > AI & accounts > Subscriptions, install Mistral Vibe and choose Sign in with Mistral to approve on Mistral's own page. A Mistral bot is created that uses only your Vibe plan, and Mistral Vibe joins your failover ladders. It works on Mac and Linux; on Windows, install Vibe with Mistral's instructions first.",
+      "The MiniMax M Plan (formerly the Coding Plan) is now a subscription. Paste your M Plan key (it starts with sk-cp-) on the MiniMax card in Settings > AI & accounts > Subscriptions. A MiniMax bot is created, MiniMax M3.1 Flash is added, and your plan joins your failover ladders as a subscription instead of a pay-per-use key.",
+      "The Z.ai GLM Coding Plan is now a subscription, through Hermes Agent. Z.ai lets the plan run only in the tools it lists, and Hermes is one of them. Run Hermes setup, choose Z.AI / GLM and paste your plan key. A Z.ai GLM bot is created that uses only GLM 5.3 and GLM 5.3 Flash, and those models count as part of your plan, not pay per use."
+    ],
+    "improved": [
+      "The Perplexity card now says plainly why Pro and Max cannot be used here: they include no API credits, and the Perplexity API is billed separately.",
+      "Mistral now shows Mistral's own full-colour logo.",
+      "Atomic on ARM Linux (such as the NVIDIA DGX Spark) now gets updates from Settings > Updates. Download the update, then run the install command Atomic opens a terminal for."
+    ]
+  },
+  {
+    "version": "0.1.150",
+    "added": [
+      "Watch-Along: watch a YouTube video inside Atomic with Chibi commenting as it plays. Paste a single YouTube link in a message box and choose Watch along, or use Watch a video in the sidebar's compose menu or the command palette. For now it is offered only on computers enrolled in Chibitek's organization."
+    ],
+    "improved": [
+      "Bots in a team room now switch engines quietly when one fails. A resting or signed-out engine is skipped, and a provider error (such as an expired API key) moves the turn to the next engine instead of showing in the room."
+    ],
+    "fixed": [
+      "On Windows, Atomic no longer jumps back to the front after you minimize it. A tool that started Atomic's program to run a script was being treated as a second launch of Atomic, which brought the window forward and stopped the script from running.",
+      "iPhone and iPad 1.0.1 (47): when a DNS filter or DNS profile (Scout DNS, for example) looks up your computer's Tailscale name through public DNS, Atomic now says so and tells you which domain to forward to Tailscale, instead of saying Phone access looks off."
+    ]
+  },
+  {
+    "version": "0.1.149",
+    "improved": [
+      "The Development pack's Chibitek Developer Playbook is updated to v2026.10.23.1, with current guidance on build runners and releases."
+    ],
+    "fixed": [
+      "Windows release checks now include the Meta Muse Code command-line tool, so Windows builds that ship Muse Code pass their checks."
+    ]
+  },
+  {
+    "version": "0.1.148",
+    "added": [
+      "Meta Muse Code is now a subscription. In Settings > AI & accounts > Subscriptions, install Muse Code with Meta's installer and choose Sign in with Meta to approve with your own Meta account. A Muse Code bot is created, and Muse Code joins your failover ladders after Claude and ChatGPT. It works on Mac, Windows and Linux; on iPhone and iPad you can see its status and start the sign-in on your paired computer. Meta's use of your content for training is turned off.",
+      "Meta Muse Code and the Meta Muse API key now show Meta's official logo."
+    ]
+  },
+  {
+    "version": "0.1.147",
+    "fixed": [
+      "A Hermes signed in to Nous Portal now shows as signed in under Settings > AI & accounts > Subscriptions even when another provider is your Hermes default. Atomic reads Hermes's own sign-in record instead of only its default provider."
+    ],
+    "improved": [
+      "The Nous Research bot can use any model on your Nous Portal plan, not only Nous's own Hermes models. It starts on your Hermes default when that runs through Nous, and its model menu lists only Nous models."
+    ]
+  },
+  {
+    "version": "0.1.146",
+    "improved": [
+      "MCP server secrets (API keys, tokens and Authorization headers) are now kept in your computer's secure store, the Keychain on Mac and Windows' built-in encryption on Windows, instead of in plain text in Atomic's settings file. Each server gets its secrets only when it starts. Secrets already in your settings move over automatically when you update. If a server had a token typed into its command, Settings > Marketplace > MCP servers asks which setting name it reads, then passes the token that way."
+    ]
+  },
+  {
+    "version": "0.1.145",
+    "added": [
+      "Nous Research is now its own subscription. A Hermes signed in to Nous Portal shows as Nous Research in Settings > AI & accounts > Subscriptions, and gets its own bot that uses only Nous's models."
+    ],
+    "improved": [
+      "Provider menus are organized into Subscriptions, Flat plans, API keys, On this computer and Atomic, with plain names and no duplicates. Two accounts of one provider are labelled Company and Personal, and Atomic asks you to name them when there are more. Each provider's model menu now lists only the models that provider hosts.",
+      "Bots now put all your AI subscriptions to work. In Settings > AI & accounts > Classes & failover, each tier's automatic ladder keeps Claude or ChatGPT in the first two places (Chibi still starts on Claude), then takes one model from each of your other plans in turn (Gemini, Grok, Kimi, Qwen, Cursor, Ollama Cloud, OpenCode Go and the rest) before more Claude or ChatGPT models. Pay-per-use API keys stay last, and a ladder you edited yourself is kept as you set it."
+    ]
+  },
+  {
+    "version": "0.1.144",
+    "added": [
+      "Ready for you lists conversations across your bots on desktop and iPhone. Waiting decisions and new completed responses appear first. Opening a completed response saves its review status across paired devices without clearing a newer response or an unanswered approval."
+    ],
+    "improved": [
+      "Chibi check-ins now show short, actionable cards with large Open and Dismiss buttons on iPhone and desktop. Three items appear first, with Show more for the rest. Internal bot failures stay with the Chief of Staff; unfinished work reaches you only after two failed retries. Quiet hours and delivery history prevent repeated interruptions."
+    ]
+  },
+  {
+    "version": "0.1.143",
+    "improved": [
+      "iPhone and iPad 1.0.1 (38): local model downloads show received-byte progress during each file transfer, with the active download and Cancel control above the model list. Keep Atomic open until completion; cancelling restarts the download next time."
+    ],
+    "added": [
+      "Claude Sonnet 5.5 and Haiku 5.5 are now available when choosing a Claude bot model, including Chief of Staff team setup."
+    ],
+    "fixed": [
+      "A model the engine no longer offers (for example Grok 4.6 after the grok CLI retired it) no longer stops the run. The turn continues on the engine's default model, the thread shows one quiet line saying so, and your Chief of Staff gets an incident asking you to change the model setting. The Grok picker now lists what the installed CLI offers.",
+      "Any bot can now hand work or a question up to Chibi, and to the Chief of Staff that manages its team, from its own conversation, even across sections. Before, the roster listed Chibi but the handoff was refused with \"Room work cannot cross the sender's section boundary\". Handoffs between specialists keep their section rules, and rooms keep theirs."
+    ]
+  },
+  {
+    "version": "0.1.142",
+    "added": [
+      "Windows: dictate into any app with Ctrl+D (rebindable in Settings > General > Dictation), the same as Cmd+D on the Mac.",
+      "iPhone and iPad: Atomic's dictation now comes to the mobile app."
+    ],
+    "fixed": [
+      "Settings has a Voice tab again, under General. It opens on Chibi's spoken-reply voice, and you can switch to any other bot. Each bot's own settings still have the same picker under Voice & alerts."
+    ]
+  },
+  {
+    "version": "0.1.141",
+    "improved": [
+      "Settings > AI & accounts now opens on Subscriptions, with a card and a Sign in button for every AI plan: Claude, ChatGPT, Google Gemini, Grok, Cursor, Kimi, Qwen, OpenCode Go, Ollama Cloud (including Team) and Factory Droid. Microsoft Copilot, GitHub Copilot, Meta AI, Mistral Le Chat, Perplexity, MiniMax and Z.ai GLM are listed too, each with a plain reason it cannot be used yet.",
+      "You can add more than one account for a plan and mark each one Company or Personal, for example your company Google Workspace and your personal Google account for Gemini. Each account gets its own bot, and Personal accounts are used only by your Private Bot."
+    ],
+    "fixed": [
+      "Stopping dictation in the chat box now waits for the final recognized words instead of cancelling them. Escape still cancels recording. Known issue: live-microphone dictation can listen without producing words; a fix is planned for 0.1.142.",
+      "Google sign-in now requests Gmail, Calendar and Drive together. Permissions you approve turn on automatically, without a second Turn on step. After updating, reconnect your Google account once in Settings > Accounts.",
+      "Bots use Google and Microsoft through Atomic Accounts, with your account-access settings respected. Bots without access explain what is missing. Settings refreshes when you return and shows sign-in status separately from mail, calendar and file permissions.",
+      "Signing in to Gemini with a Google account is now easy to find: it is the Google Gemini card under Subscriptions, not hidden inside the Antigravity engine. Connecting Gmail, Calendar and Drive stays under Google & Microsoft, and each place links to the other."
+    ]
+  },
+  {
+    "version": "0.1.140",
+    "added": [
+      "Chibi can now reach and manage every company bot in every team, including bots you add later, as if it were each team's Chief: it can hand them work, fix their setup, manage their rooms and retry their stuck work. Your Private Bot, personal subscription bots and bots hidden from you stay out of its reach.",
+      "When you approve something in Chibi's conversation, the bots Chibi hands that work to can do the same thing without asking you again, for a limited time. Questions, credentials, spending and destructive actions still always ask you, and a bot saying you approved something never counts."
+    ],
+    "fixed": [
+      "On Windows, Claude bots no longer stop with \"Failed to refresh OAuth token\" when several of them renew their sign-in at once, a Claude engine that fails to start is tried again before it is reported, and Chibi's check-ins say what went wrong in plain words.",
+      "Chibi no longer fails every message with \"Internal error: Bad Request\". Your own messages in Chibi's Primary Bot sweeps conversation now run on the model you picked (Plata by default) instead of the cheapest free one, connected apps such as Vercel and this computer no longer make Gemini refuse the whole request, and if a model refuses a request without saying why, the message moves to the next model."
+    ]
+  },
+  {
+    "version": "0.1.139",
+    "improved": [
+      "Opening a bot now takes you back to the conversation you used most recently with it, on your iPhone and on the desktop.",
+      "Atomic now starts Colima or Docker Desktop for your Local VM when it is installed but stopped, and a Local VM that simply stopped is replaced on its next use without asking."
+    ],
+    "fixed": [
+      "Auto conversations no longer stop with \"Start docker first\" when the Local VM they last used is unavailable. They continue on the next available place and say where they moved.",
+      "Codex no longer fails with \"invalid transport\" because of MCP servers in your own Codex settings.",
+      "On iPhone, the model class menu and the pay-per-use choices work again."
+    ]
+  },
+  {
+    "version": "0.1.138",
+    "improved": [
+      "Atomic for Windows is now signed by Chibitek Inc., so Windows no longer blocks the download or the installer."
+    ],
+    "fixed": [
+      "On Windows, Kimi, Grok, Cursor and Qwen no longer show as not installed right after Atomic installs them, while Windows is still scanning the new program."
+    ]
+  },
+  {
+    "version": "0.1.137",
+    "improved": [
+      "Chibi now runs on Claude by default, at the Plata class. It uses another provider only when every Claude account is busy or out of usage."
+    ],
+    "fixed": [
+      "A click on the model chip at the top of a chat now always offers the model classes, even when the current model has no class.",
+      "The specific-model picker now shows the latest suggested models immediately. Search still refines the list, while update, effort and local-model controls follow after the model choices instead of hiding them."
+    ]
+  },
+  {
+    "version": "0.1.136",
+    "improved": [
+      "Settings > Classes & failover now lets you drag providers into order or jump one directly to any position. Provider and model choices are separate, every configured provider remains available, and Save order confirms when the change is stored.",
+      "The Orchestrator now defaults to the latest Sonnet model on the company Claude subscription, with the usual automatic fallback when Claude is unavailable."
+    ],
+    "fixed": [
+      "iPhone and iPad now load the model-class menu even when the current model has not been graded on the phone yet, so class choices can be changed and saved from mobile.",
+      "When a bot's model needs you to sign in again or runs out of usage, Atomic now moves it only to a model that can work on the bot's computer, instead of failing every message. If none is free, the message says which models were skipped and why."
+    ]
+  },
+  {
+    "version": "0.1.135",
+    "improved": [
+      "Pick a model class for a bot, or for one thread, right from the model chip at the top of a chat. A click offers Automatic and the four classes, Mezcal, Plata, Reposado and Añejo, each with the model it would run on now. Atomic then picks the best ready model in that class and falls back as usual.",
+      "To choose a specific provider and model, Command-click the chip on a Mac (Ctrl-click on Windows), or choose Choose a specific model at the bottom of the class menu. That view now has Save as default, which makes the thread's model the bot's default, and Reset to default, which puts the thread and the bot back on Automatic."
+    ]
+  },
+  {
+    "version": "0.1.134",
+    "added": [
+      "Settings > Marketplace > MCP servers lists 53 more apps, each connecting through the vendor's own MCP server, including QuickBooks, HubSpot, Stripe, Atlassian, Notion, Canva, Monday.com and Zapier."
+    ],
+    "improved": [
+      "Composio has been removed. Connect apps with the vendor's own MCP server in Settings, Marketplace, MCP servers.",
+      "Settings > Marketplace now has three tabs: Discover, MCP servers and Add-ons. The Connected apps tab is gone, and bots that need an app point you to the vendor's own MCP server."
+    ]
+  },
+  {
+    "version": "0.1.133",
+    "added": [
+      "Your Private Bot and Chibi can now talk to each other. Ask your Private Bot to check something with Chibi, or ask Chibi to ask your Private Bot. Chibi never sees your private chats or memories: your Private Bot decides what to tell it. No other bot can reach your Private Bot.",
+      "Settings > Private Bot has a new switch, Let my Private Bot and Chibi talk. It is on by default; turn it off to keep them apart as before. Your organization can also keep them apart on its Macs."
+    ]
+  },
+  {
+    "version": "0.1.132",
+    "fixed": [
+      "When you ask your Private Bot to share a chat with Chibi, it now points you to Share with Chibi in the chat's menu instead of searching for a Chief of Staff it cannot reach."
+    ]
+  },
+  {
+    "version": "0.1.131",
+    "added": [
+      "Share with Chibi: open the menu on any of your Private Bot's threads and choose Share with Chibi. Chibi gets a new thread with a readable copy of that one conversation. The original stays private, and so do your other private chats and your private memory."
+    ]
+  },
+  {
+    "version": "0.1.130",
+    "added": [
+      "Atomic now opens on your Chief of Staff: the first time you open it, in every new window, and when the bot or room you had open is deleted. New conversation lists the Chief of Staff first."
+    ],
+    "fixed": [
+      "On a Mac, the Local VM keeps its saved workspace after Docker Desktop restarts, instead of asking you to recreate it on every message."
+    ]
+  },
+  {
+    "version": "0.1.129",
+    "added": [
+      "Dictate in any app on your Mac: press Command+D and talk, and Atomic types into the app in front. Turn it on in Settings > General > Dictation. You can pick another shortcut, and Settings tells you when another app already uses it.",
+      "Apps that use Command+D in their own menus, such as Bookmark in Safari or Duplicate in Finder, are listed under the shortcut with a switch for each. Switch an app off and its own Command+D works there while dictation stays on everywhere else.",
+      "New subscription bots start on each company's newest flagship model at medium effort when your account offers it: Claude Opus 5.5, ChatGPT GPT-6 Astra, Gemini 3.8 Flash, Grok 4.7 and Kimi K3. Your own model choices are never replaced.",
+      "iPhone and iPad: Settings > Frontier models shows each AI's default model, whether it is signed in on your computer, and what each company allows on a phone. Settings > PAW lets you check your PAW, edit About me, run the setup interview and suggest changes through your paired computer.",
+      "Mochii and Nexus are now on by default on Mac, Windows and Linux, signed in through Chibitek. If you removed one before, it stays removed.",
+      "Spec to Ship and the house writing check now run as part of Atomic's own checks, so specs, plans and reviews are held to the same rules every time."
+    ],
+    "improved": [
+      "Settings > AI & accounts: the Open button now takes you straight to the right key field. Key-only AI cards now have a masked key field with Save and Test, and keys are kept in Atomic's secure store, backed by the Keychain on a Mac. Choose Company or Personal and each key is saved separately.",
+      "Atomic finds each AI's command line tool on its own, and you can point it at another copy if you need to.",
+      "On a Mac, Open install in Terminal now opens Terminal and runs the install command for you. Ollama Cloud has a key field and a Get a key link instead of a Terminal button."
+    ],
+    "fixed": [
+      "Messages that pointed to Settings > AI providers now name the real place: Settings > AI & accounts > Subscriptions or API keys.",
+      "The model picker returns to the official model list once it loads, instead of staying on the placeholder list."
+    ]
+  },
+  {
+    "version": "0.1.128",
+    "added": [
+      "iPhone and iPad: local chat, downloadable models, model selection, and download and removal controls on supported devices.",
+      "Provider bots use their official logos on desktop, iPhone and iPad."
+    ],
+    "improved": [
+      "Private Bots can use company models when personal accounts are unavailable, with confirmation before premium model costs.",
+      "Nexus work summaries retain safe task and output links while excluding credential-bearing links."
+    ],
+    "fixed": [
+      "Windows setup now selects the declared automatic installers for Grok, Cursor, Kimi and Qwen, without relying on the wording of a terminal command.",
+      "Supported Windows provider installers run in the background with progress in Atomic. Setup checks availability after installation; sign-in remains interactive when needed."
+    ]
+  },
+  {
+    "version": "0.1.127",
+    "added": [
+      "A bot for every AI account you sign in to: sign in to Claude, ChatGPT, Gemini, Grok, Kimi, Qwen or Cursor (in setup or Settings > AI & accounts) and Atomic adds a bot named after it, such as \"Claude\", \"Claude (Personal)\" or \"ChatGPT\", wearing that company's icon. It uses only that account and that company's models, picking the best one for the job unless you choose another. Two accounts of the same AI get two bots. Rename, hide or delete them like any bot; a deleted one is not made again.",
+      "When a subscription bot's account is out of usage, it moves to your other account of the same AI without a word. If none is free, it says when it will be back and offers to hand your request to Chibi. It never switches to a different AI on its own.",
+      "Bots made from a Personal account follow the Private Bot's rules: they run only on your own account, stay off Chibi's team and never see company connections. Your organization can turn off making these bots with the SubscriptionBots setting.",
+      "A bot's Access settings now list the apps turned on in its Claude account, each marked Connected via Claude, with an On/Off for that bot. Bots on another AI say why they have none.",
+      "Chibi says hello in your code editor and your terminal. The Atomic panel in VS Code (and Cursor, Windsurf and Antigravity) opens with Chibi, a short greeting, a What's new card for the latest release that you can close, and quick tips such as /bot to switch bots and Send Selection to Bot. In the terminal, chibi start, setup and login show Chibi with your version, who you are signed in as and a tip. Add --quiet to skip it; it never shows when the output goes to a file or another program, and NO_COLOR shows it in plain text.",
+      "The window Atomic shows while it opens now has Chibi's animated mark on Windows, Mac and Linux, and the iPhone app shows it while your workspace first loads. With Reduce Motion on, Chibi stays still.",
+      "Your Personal Bot is now your Private Bot. In the sidebar it reads Create your Private Bot; hold the pointer over it to see what that means: your company can't read it, and nothing you say there is shared with your work bots.",
+      "Private Bot chats stay private. Chibi, your work bots, connected assistants and Administrators never see its conversations, memories or files, and they are never mentioned anywhere else. Usage, activity and exports that others can see leave it out, and backups kept by your company do not include it.",
+      "Your Private Bot can read your work memories to help you, read only. Turn this off in Settings > Private Bot.",
+      "If you attach or paste something into your Private Bot that looks like a company document (from a company drive or shared folder, Mochii or Nexus, marked confidential, or with your company's name), Chibi asks first: keep it private, move it to Chibi or another work bot, or cancel. This check runs on your computer; nothing is sent anywhere to decide.",
+      "Your Private Bot now saves to your Nexus as private memory: only it can read it, and every save and lookup is signed with a key that stays on your computer. Chibi, your work bots, your company and Administrators never see it.",
+      "New bots set themselves up: + New bot, Create your Private Bot, and asking Chibi for a new bot all open a short interview. It asks one simple question at a time (what it should help with, its name, which clients or projects, which connected tools, when to check in with a morning brief, wrap-up or weekly review, and how it should talk), then shows a plain summary with Create and Change. Atomic writes the bot's instructions, picks its icon and AI, connects its tools and creates its routines, then opens it. Nothing to fill in or paste into Settings. Every question can be skipped, and an interview closed halfway picks up where you left off.",
+      "Chibi no longer answers \"set up a bot for me\" with instructions to copy. It shows a Set up your new bot card in the chat, already filled in with what you told it."
+    ],
+    "fixed": [
+      "Fixed: the Reticle web-app testing connection could fail before starting because Atomic supplied an environment setting reserved for its own runtime.",
+      "Fixed: setup could leave you stuck when Google refused the sign-in (for example \"Atomic has not completed the Google verification process\") or the browser was closed. The Google and Accounts steps now always have Continue without it, and a refused sign-in says plainly that you can continue and connect it later.",
+      "Fixed: Mochii and Nexus connect as you, so they show your own company's tasks and memory, and when Nexus is not turned on for your company yet, Settings and the new-bot interview show its own calm note (your organization's memory space is being set up) instead of an error, and bots stop trying to reach it until it is ready.",
+      "Fixed: Chibi no longer passes on technical messages such as a tool that timed out on connect. It mentions a tool only when your request needs it, in one plain sentence, and offers to try again or help you connect it."
+    ],
+    "improved": [
+      "Subscription bots now wear each company's official logo (Claude, ChatGPT, Gemini, Grok, Qwen and Cursor) inside a Chibitek ring: a particle drifts round it while the bot rests, three race round while it thinks, and the ring pulses while it replies. The logo itself never moves or changes colour. With Reduce Motion on, the ring stays still. Kimi shows a plain K, because Moonshot allows its logo only in editorial and non-commercial use. The same logos appear in setup and Settings, on the Mac, on Windows and on iPhone.",
+      "Mac dictation now types as you talk: each sentence or phrase is typed when you finish it or pause for about a second, instead of everything at the end. If you talk without stopping, Atomic types what it has every 15 to 20 seconds.",
+      "While you talk, the words being recognized show in a small bubble next to your cursor. They are only typed once they are final and cleaned up, and a sentence that has been typed is never changed again.",
+      "Auto-correct now looks at the one or two sentences before each new one, so a phrase is corrected as part of its sentence.",
+      "Press Command+Z while dictating, or right after, to remove just the last sentence. Saying \"scratch that\" on its own does the same.",
+      "If you switch to another app while dictating, Atomic pauses typing and says so. Go back and it carries on; nothing is ever typed into the wrong app.",
+      "Connected apps no longer take new apps. Apps you connected before keep working, and you can sign one in again if it expires or disconnect it, under Settings > Marketplace > Connected apps. New apps connect in the Marketplace through each company's official connector, and bots point you there instead of offering a connection card."
+    ]
+  },
+  {
+    "version": "0.1.126",
+    "added": [
+      "Team Rooms (coming soon; off until Chibitek sign-in arrives in Atomic): share a bot conversation or start a New Team Room, then invite people from your company or other companies with a link (7 days and 10 uses by default; only the room owner makes links and can turn them off). Everyone brings their own bots with Add my bot, except their Private Bot. A bot answers only when someone @mentions it, runs on its owner's computer and subscriptions, and asks its owner before anything that commits them. A room with other companies shows a banner, and each bot shares nothing from its owner's memories, accounts or files there unless the owner turns it on for that room. Your iPhone reads and replies in rooms through your computer.",
+      "Ask any bot to connect an app, like \"connect my QuickBooks\", and it now checks the Marketplace for you. If the app is there, it gives you a Connect button that opens Settings > Marketplace with that app selected. If it isn't there yet, it says so and offers a button to send it to Chibitek as an idea. Bots no longer suggest building a connection themselves.",
+      "Marketplace: \"Recommended for your business\" lists the apps most companies connect first and that you can connect today (QuickBooks, Granola, Gmail, Google Calendar and Drive, Microsoft 365, Slack, Zoom, Docusign, HubSpot, Stripe, Canva, Notion and Asana), each with the best way to connect it.",
+      "The Marketplace now lists only official connections: servers run by the company behind each app, and their official connectors in your Claude account. Servers made by other people or independent developers are no longer offered, and bots never suggest them, because Atomic can't tell where they send your data. You can still add a server you trust by hand under MCP servers.",
+      "Marketplace: \"Through your Claude account\" shows the apps you turned on at claude.ai (such as QuickBooks, which only connects that way) and marks them Connected via Claude. Turn on \"Also use my Claude Code MCP servers\" there and your bots on Claude can use them.",
+      "Marketplace: Granola and Dropbox are now featured, using their official servers.",
+      "Atomic Engine, Chibitek's own AI engine, now installs from Atomic on Windows and on Macs, Apple silicon and Intel: one click in setup or in Settings > Engines. Atomic downloads it, checks it against its published checksum, and starts it once before using it. No terminal needed.",
+      "Mac: dictate in any app. Turn it on in Settings > General > Dictation, then press Control+Option+Space in Mail, Slack, your browser or any other app, talk, and press it again. Your words are typed where your cursor is. You can also hold Right Option while you talk instead.",
+      "Dictation turns your voice into text on your Mac only: Apple's speech recognition on macOS 26 and later, or Parakeet on macOS 14 and 15. It removes \"um\" and \"uh\", understands \"comma\" and \"new line\", and Auto-correct fixes spelling and grammar with Apple Intelligence on your Mac without changing your words. Using your AI subscriptions for Auto-correct is optional and off by default.",
+      "Settings > General > Dictation explains each permission (Microphone, Accessibility, and Input Monitoring only for Right Option), lets you change the shortcut, download the speech model, add names Atomic should spell your way, and switch dictation off for single apps.",
+      "HIPAA mode: an Administrator can turn it on for the whole workspace in Settings > General > Dictation, and organizations can set it with the HipaaMode MDM key. In HIPAA mode nothing you dictate or type leaves your Mac.",
+      "Setup: when a step fails, Save diagnostics sits next to Get help. The file now includes what setup did on this computer: every AI app check that failed or was slow, each install with its output, and each sign-in, with passwords and keys removed. Settings > General > Export Diagnostics saves the same file.",
+      "Atomic now saves your work to Nexus, so Chibi remembers you on every device and in every Chibitek app. After every bot reply it saves a short summary: what you asked, what was done, decisions, next steps, and links to pull requests and Mochii tasks.",
+      "Handoffs, reports and briefs your bots write are saved to Nexus too, and so are the images, audio and video your bots make or you attach.",
+      "Every saved item says where it came from: the app (Mac, Windows, iPhone, VS Code, the command line or Slack), the bot, the conversation and the time.",
+      "When you start a conversation, your bot gets a short note of your recent work and files from Nexus. Bots can also search Nexus and open a saved file when you ask about earlier work.",
+      "Settings > Memory: Always save to Nexus is on by default. Choose whether to save media and the largest file to save, see what Nexus remembers, and forget any item.",
+      "Your Personal Bot never saves to or reads from the company's Nexus. Its memory stays on your computer, unless you mark your own Nexus connection Personal.",
+      "Company-managed computers: your organization can keep Always save to Nexus on, and can turn on HIPAA mode so nothing marked as patient data is saved.",
+      "A bot's Memory settings are new. Memory saved to Nexus shows who you are connected as and what the bot remembers about you and your work, with search, edit and forget. When a bot's memory can't go to Nexus (not connected, HIPAA, or your Personal Bot), it says plainly that it is kept on this computer.",
+      "Workspace knowledge (PAW) in a bot's Memory settings shows which layers it reads (your organization, your department and you) and how fresh they are, with Open PAW and Suggest a change. A suggestion goes to the file's owner for approval in Mochii."
+    ],
+    "improved": [
+      "Windows: Atomic now follows Early updates unless you or your organisation chose otherwise, so Windows computers keep getting updates before the first stable Windows release.",
+      "Signing in with Google now shares only your name and email. Gmail, Calendar and Drive each stay off until you turn them on in Settings > Accounts, and Google asks about each one on its own, with a plain note on what it lets bots do. Reading mail and writing drafts are separate, and Atomic no longer asks for permission to change or delete email. Accounts you already connected keep working.",
+      "Setup: the Google step can always be skipped. If Google shows an error page or you choose not to allow something, Atomic carries on and you can connect later.",
+      "Setup: installing an AI app shows what it is doing: the download with its size for Gemini, then unpacking and the first start, and npm's latest lines under Show details.",
+      "Checking which AI apps are installed can no longer hold up the list. Each app gets a time limit; one that does not answer shows as not ready, with the reason, while the others carry on.",
+      "When an AI app is installed but does not start, setup says what Atomic ran and what happened (not found, the exit code with its error, or no answer in time), instead of \"CLI not found\".",
+      "Nothing that looks like a password or key is ever uploaded: a file that contains one stays on your computer, and a summary has it hidden.",
+      "If you are offline or Nexus can't be reached, saves wait on your computer and are sent when it is back, each one exactly once.",
+      "A bot's notes file on this computer is now its offline copy and is saved to Nexus too. The file, its size meter and Open in Obsidian moved under Advanced, so you no longer see folder paths unless you look for them."
+    ],
+    "fixed": [
+      "Fixed: on Windows, installing a new Atomic could leave the old one installed beside it (one \"for everyone\", one \"only for me\"). The installer now updates the copy that is already there, and removes any other copy of Atomic it finds, keeping your workspace and settings.",
+      "Fixed: on Windows, Atomic flashed a console window when it started, and another when the computer-control helper was checked.",
+      "Fixed: on Windows, installing Gemini (Antigravity) could fail at the end with \"EPERM: operation not permitted, rename\". Atomic now moves the download into place before starting it for the first time, waits out the antivirus scan, and never leaves a half-installed copy. Atomic Engine installs the same way.",
+      "Fixed: when a bot was set to an AI that is not installed on this computer, its next chat now runs on your next AI that is ready instead of failing. An AI that is set up wrongly still says so, instead of being swapped silently.",
+      "Fixed: on Windows, setup could stay on ChatGPT (Codex) without ever finishing its check, and installing it could fail with no useful message. A check that does not answer now stops the whole program it started, including the codex.exe helper that kept running and blocked the next install, and the install checks that Codex really starts before saying it is done.",
+      "Fixed: on Windows, installing Gemini or ChatGPT flashed black console windows. Programs that AI apps start through Atomic's own Node.js are now started hidden.",
+      "Fixed: setup could spin forever if Atomic restarted or stopped answering during an install. It now says so and offers Try again."
+    ]
+  },
+  {
+    "version": "0.1.125",
+    "added": [
+      "Send feedback from inside Atomic: Help > Send Feedback or Report a Bug, Settings > General > Basics, the profile menu, or the small Feedback button next to the version in the sidebar. Pick Bug or Idea, describe it, and choose whether to attach a screenshot of the window and diagnostics (passwords, keys and tokens are removed first). It goes straight to the Chibitek team; a person reviews every bug before it is fixed. On iPhone: Settings > Send Feedback.",
+      "Windows: Grok can now be installed on Windows. Setup shows its Windows install line for PowerShell.",
+      "Press Command-D (Ctrl+D on Windows) to dictate into the chat box, like in Claude and ChatGPT. Press it again or Esc to stop; your words stay in the box to edit or send. The mic button shows it is listening the whole time.",
+      "Settings > General > Basics > Dictation shortcut lets you pick a different shortcut: click it, press the keys you want, or reset to Command-D. Atomic refuses shortcuts the system or Atomic already uses."
+    ],
+    "improved": [
+      "Your iPhone reconnects to your Mac by itself as soon as its network changes, for example when you leave Wi-Fi, switch to cellular, or Tailscale on the iPhone turns back on. It no longer waits out a retry timer first.",
+      "When your iPhone can't reach your Mac, it now says why: Tailscale on this iPhone isn't connected (open Tailscale and turn it on), your Mac isn't answering over Tailscale (asleep, offline, or Atomic isn't running), or this iPhone needs to be paired again.",
+      "Settings > Remote access on the Mac shows, under Tailscale pairing: this Mac's Tailscale name and IP, whether it answers on its Tailscale name, and when your phone was last seen.",
+      "Windows: setup now says PowerShell and Enter, not Terminal and Return, and says when an AI is not available on Windows yet instead of offering an install that cannot work.",
+      "Windows: Atomic finds Cursor, Kimi, Qwen and Hermes right after you install them, without restarting Atomic.",
+      "Windows: Atomic Engine is not available on Windows yet, so Windows no longer offers it in setup or picks it for Chibi.",
+      "Settings is simpler: eight items with tabs instead of a long list. Marketplace is now in Settings, second from the top, with everything you can add in one place: featured tools, the MCP Registry search, connected apps, MCP servers and add-ons. Tools > Marketplace opens it.",
+      "Settings > General now has Basics, Appearance, Bots & threads, and Setup, so you can rerun setup steps from there. AI providers, Accounts and Connected assistants are together under AI & accounts; Remote access and Computers under Devices & remote access; Repos, Connected workspaces and Backups under Workspaces & repos.",
+      "Searching Settings also finds settings inside tabs, and lists the matching tabs under each item.",
+      "When dictation is missing Microphone or Speech Recognition access, the message now has an Open System Settings button that goes straight to the right privacy page."
+    ],
+    "fixed": [
+      "Fixed: renaming your Mac in Tailscale broke remote access from your iPhone until Atomic was restarted. Atomic now notices the new name within a minute, and the iPhone finds the Mac under its new name by itself.",
+      "Fixed: on Windows, connecting ChatGPT (Codex) failed with \"spawn EINVAL\". Atomic now starts every AI and tool it installs on Windows the right way, including on a PC without Node.js: Claude Code, Codex, OpenCode, Pi, MiniMax, Gemini, Grok, Cursor, Kimi, Qwen, Droid and Hermes.",
+      "Fixed: on Windows, connecting Claude Code to Atomic and MCP servers started with npx could fail the same way.",
+      "Fixed: a chat could fail with \"`atomic acp` isn't installed\" when its bot was set to an AI that is not on this computer. The turn now runs on your next AI that is ready, such as Claude, and the bot keeps its setting for when that AI is installed."
+    ]
+  },
+  {
+    "version": "0.1.124",
+    "added": [
+      "PAW (Personal AI Workspace): Atomic now creates one folder for your AI context by itself, in your home folder under workspace/PAW (on Mac and Windows). Your company's files, your department's files and your own notes live there, and every bot reads only what a job needs.",
+      "Setup asks a few plain questions about you (your role, department, company, goals and how you like to work) and saves them as your About me in PAW. Chibitek staff join their department: Service Desk, Development, Back Office, Creative, or Sales and Marketing.",
+      "Settings > General > PAW shows where your PAW is, your department, how many files each layer has, when it last synced, and has Edit about me.",
+      "Company and department files are locked. If you or a bot change one, Atomic puts the original back and sends the change to its owner as a PAW change request in Mochii.",
+      "Chibi's regular check now tells the owner about company files nobody has reviewed in 90 days. This check is free.",
+      "Your Personal Bot reads only your own personal notes in PAW; company bots never see them."
+    ],
+    "improved": [
+      "The old \"Set up your AI context\" form is gone. You never pick a folder or build one by hand. An existing ICM folder still works and bots still read it, after PAW.",
+      "Company-managed computers: your organization can choose the PAW template new installs start from."
+    ],
+    "fixed": [
+      "Fixed: when one of your AI subscriptions runs out partway through a turn, even when the provider calls it a rate limit, the bot now finishes the turn on your next subscription without showing an error, and goes back to its usual AI as soon as that subscription has room again."
+    ]
+  },
+  {
+    "version": "0.1.123",
+    "fixed": [
+      "Fixed: setup could not install Claude, Codex or OpenCode on a computer without Node.js (the copy of npm inside Atomic was incomplete). Atomic now ships npm as one checked archive and unpacks it on first use.",
+      "Fixed: Check for updates no longer says the update files are missing when there is simply nothing newer yet."
+    ]
+  },
+  {
+    "version": "0.1.122",
+    "added": [
+      "The animated Chibi logo now also appears on the Mac while Atomic starts, on the first setup screen, and while Chibi is thinking.",
+      "Atomic for Windows, for Chibitek in-house testing. It is not signed yet, so Windows asks before the first install: choose More info, then Run anyway.",
+      "The Windows installer asks who Atomic is for: Only for me (no administrator needed) or Anyone who uses this computer. IT can also install it for everyone on a PC with Datto RMM.",
+      "Windows has the same update rings as the Mac: Early updates (internal testers) in Settings > General > Updates gets new Windows builds first. Your organization can set the ring, or manage updates for you, the same way it can on a Mac.",
+      "Your Personal Bot: one bot that is only yours. Create it from the sidebar or Settings > Personal Bot, and give it its own name, persona and icon, including a picture. You can change them any time.",
+      "Every AI account in Settings > AI providers is now marked Company or Personal. Accounts you already had stay Company, so nothing changes for your company bots. Mark an account you pay for yourself as Personal.",
+      "Your Personal Bot runs only on your Personal accounts and never on company AI. Company bots never use your Personal accounts.",
+      "When your personal subscriptions are resting, your Personal Bot stops and tells you when they are back. It can use free local AI on this Mac if you turn that on, and your own pay-per-use key only after you say yes.",
+      "Your Personal Bot starts with no company connections. Mark your own Google or Microsoft accounts and MCP servers as Personal to give them to it; company bots can't see or use them.",
+      "Chibi and company bots can't hand your Personal Bot work, and it can't hand them work. It carries a small Personal badge, and so do its conversations. Your iPhone shows it with the badge too; create it on your Mac.",
+      "The setup wizard asks once whether a plan you connect is your own. Chibitek company plans are always Company.",
+      "Company-managed Macs: your organization can turn the Personal Bot off. An existing one is then hidden, not deleted."
+    ],
+    "improved": [
+      "On Windows, setup only shows what applies there: free local AI points you to ollama.com to install Ollama, and the Mac-only steps (macOS permissions and the Podman computer) are left out.",
+      "On Windows, Settings > Add-ons says RTK is not on Windows yet, instead of saying this copy is missing it. Apple Intelligence and dictation stay Mac-only and do not appear on Windows.",
+      "Usage reports can leave out your Personal Bot's usage, so company reports show only company work."
+    ]
+  },
+  {
+    "version": "0.1.121",
+    "added": [
+      "Chibi is now your Primary Bot. It works on its own: it checks your team every 30 minutes, when Atomic starts and when your Mac wakes, and fixes what it can, like retrying a run that crashed or a routine that failed.",
+      "Chibi checks in only when it needs you: one short message in its main conversation, with links to the threads waiting on you. It never repeats itself about the same thing and stays quiet from 10 PM to 7 AM.",
+      "The check is free. Chibi only uses a model when something needs unblocking, and then on your cheapest plan, never pay-per-use unless you chose Keep going.",
+      "Settings > General > Primary Bot (Chibi): turn it on or off, choose how often it checks, set quiet hours, run a check now, and see what recent checks found and cost.",
+      "Move into Chibi: a bot you used as your go-to can move into Chibi from its menu. Its instructions, memory, skills, routines and conversations come along, Chibi keeps its own name and look, and the old bot is archived, not deleted. Importing from Grok Bot does the same for its Primary Bot.",
+      "Company-managed Macs: your organization can decide how Atomic updates through its device management (Addigy). When it manages updates, Atomic stops updating itself and Settings > Updates says \"Updates are managed by your organization\". It can also set your update channel, shown as Managed by your organization.",
+      "Settings > General > Updates shows your version and update channel, and has a new Early updates (internal testers) switch. It is off for everyone; testers who turn it on get new versions before they reach the rest of Chibitek.",
+      "A new setup wizard walks you through everything Atomic needs, one step at a time, with no Terminal: your name, which AI plans you have, connecting each one, free local AI, API keys, Google and Microsoft accounts, a computer for your bots, permissions, your iPhone, and meeting Chibi.",
+      "Atomic now installs Claude Code, Codex and OpenCode for you with one click, even on a Mac that has never had Node.js.",
+      "Grok, Cursor, Kimi and Qwen install from inside Atomic, and Grok, Cursor and Kimi sign in from inside Atomic: the sign-in page opens in your browser, with the code to type when there is one.",
+      "Free local AI: Atomic can install Ollama for you and recommends one model sized to your Mac, Gemma 4 on Apple silicon Macs with 16 GB or more, with the size shown before it downloads.",
+      "A computer for your bots: Atomic can download Podman's official installer, open it for you, and start the separate computer, with no command line.",
+      "Settings > Setup lists every setup step as done, skipped or not done, with Continue to pick up where you left off.",
+      "Chibi says hello in your first chat with three easy things to try."
+    ],
+    "improved": [
+      "If you already use Atomic, a small Finish setting up Atomic card offers the new setup instead of a full-screen welcome.",
+      "The Ollama Cloud and Mistral setup cards now say they only need an API key and take you to AI providers, instead of showing a command."
+    ],
+    "fixed": [
+      "Fixed: on a brand-new install, What's new no longer opens on top of the welcome.",
+      "Fixed: while Atomic starts, the window now says Starting Atomic instead of a developer command.",
+      "Fixed: the guided tour no longer waits invisibly when no AI plan is set up; it offers to set one up."
+    ]
+  },
+  {
+    "version": "0.1.120",
+    "fixed": [
+      "Fixed: phone pairing over Tailscale now recovers automatically if Tailscale wasn't fully signed in when the app started, and refreshes when the Mac wakes from sleep."
+    ]
+  },
+  {
+    "version": "0.1.118",
+    "added": [
+      "Settings > AI providers > Local models now lists the models Ollama has on this computer, with their size and which bots use them, and can give a model to a bot.",
+      "Get models suggests local models that can use tools, says which fit your computer's memory, and downloads any model with a progress bar you can cancel. Remove deletes one you no longer need.",
+      "New add-on: RTK shortens long command output (tests, builds, git, logs) before a bot reads it, so bots use fewer tokens. It is on for Engineering bots, and approvals still show the exact command the bot wrote.",
+      "New add-on: GitHub threat review. Before Atomic installs a skill, an MCP server or an add-on, it scans the code for backdoors, hidden instructions and supply-chain tricks, and stops the install when it finds clear signs of harm. You see what it found and can still go ahead. The scan runs inside Atomic and uses no AI tokens.",
+      "Bots have a new threat_scan tool that checks a folder, a GitHub repository or an npm package before they install or run it. A bot reads the full threat review only when a scan finds something worth a closer look, or when you ask for a deep review.",
+      "When a Claude bot clones a repository, Atomic scans it right away and tells the bot only if something turned up.",
+      "New add-on: Reticle lets bots check that a web or Electron app they changed really works. It is off until you turn it on, and Atomic installs it on your Mac the first time.",
+      "New add-on: a reviewed library of UI design skills bots can load for design and front-end work, following Apple's design guidelines and Liquid Glass first. Off until you turn it on.",
+      "Settings > Add-ons has a new option, Scan skills before install (SkillSpector). It is off, and scanning itself arrives in a later update.",
+      "When every subscription has hit its limit, Atomic keeps your bots working on your pay-per-use API keys and tells you once, with when a subscription is back. You can keep going, use your local models for free, or pause pay-per-use until then.",
+      "Settings > Engines and tiers now shows when each engine hit its limit, the reset time the provider gave in your own time zone, and when it came back."
+    ],
+    "improved": [
+      "Greyed-out switches in a bot's Access settings now say why, with a link to fix it.",
+      "\"Connected apps\" is now \"More apps\"; Gmail, Calendar, Drive and Outlook come from Google and Microsoft accounts.",
+      "Chibi is always your Chief of Staff; its name and look are fixed so Atomic stays recognizable.",
+      "The MCP Marketplace is back in plain sight: Tools > Marketplace in the sidebar always opens it, and Settings > Add-ons links to it.",
+      "Ollama Cloud and OpenCode Go keys now appear once, as the Main key inside each provider's card, instead of a second row further down.",
+      "Atomic now uses your flat-price plans before anything billed per use: Claude, ChatGPT, Grok and Cursor first, then Ollama Cloud, then other plans like the Qwen Coding Plan, Kimi and OpenCode Go.",
+      "Switching a bot to another engine when one runs out now happens quietly, with no message in the chat.",
+      "An engine that runs out is not tried again until the time its provider said it resets.",
+      "Local models from Ollama can be given to any bot in Settings. When a bot cannot use one, it is shown greyed out with the reason."
+    ],
+    "fixed": [
+      "Fixed: a bot could fail to save to its memory with an \"unauthorized\" error after its settings changed mid-conversation.",
+      "The Plugins window no longer reopens on MCP servers after you visited that tab, which hid the Marketplace.",
+      "Fixed: when a provider was out of credits, a bot could post the provider's billing error as its reply. The turn now finishes on the next engine instead.",
+      "Fixed: a model billed per use (like DeepInfra through Atomic Engine) could be picked ahead of a flat-price plan that offers the same model.",
+      "Fixed: Atomic Engine showed None for local models even when Ollama had models installed."
+    ]
+  },
+  {
+    "version": "0.1.117",
+    "added": [
+      "In the iPhone app, a new animated Chibi logo plays while the app connects to your computer."
+    ]
+  },
+  {
+    "version": "0.1.116",
+    "added": [
+      "Add-ons like Ponytail now work with every AI engine, not just Claude, and you can switch each one on or off (Settings > Add-ons), for all bots or per bot.",
+      "Settings > Add-ons tells you when a newer version of an add-on is out. Atomic includes it in a later update after it has been reviewed; nothing installs by itself."
+    ],
+    "improved": [
+      "Every AI provider in Settings now links to where you get it: Get a subscription for Claude, ChatGPT and Grok, and Get an API key or See plans for the others.",
+      "Settings > AI providers now separates Subscriptions (flat monthly plans, including plans that use a key like the Qwen Coding Plan) from API keys (billed per use).",
+      "Each bot now shows a short summary of what it can do.",
+      "Opening a bot takes you straight to its latest conversation; older ones are under History."
+    ]
+  },
+  {
+    "version": "0.1.115",
+    "added": [
+      "Add your Qwen Coding Plan as an AI provider account (Settings > Engines > AI provider accounts). Bots can then run on its flat-price models, like Qwen 3.7 Plus, GLM-5 and Kimi K2.5."
+    ]
+  },
+  {
+    "version": "0.1.114",
+    "added": [
+      "Local models can use less memory in long chats. Turn on \"Use less memory for long chats\" in Settings > AI providers, then quit Ollama and open it again. Long conversations fit on your Mac with answers that stay practically the same."
+    ]
+  },
+  {
+    "version": "0.1.113",
+    "added": [
+      "Connect Xcode as a code editor (Settings > Connected assistants > Code editors), so Xcode's Claude, Codex and Gemini agents can work with your Atomic team."
+    ],
+    "fixed": [
+      "Saving a backup no longer fails on project folders your bots worked in. Reinstallable folders like node_modules are left out; reinstall them in each project after restoring."
+    ],
+    "improved": [
+      "The Atomic iPhone app now shows this computer by its own name, so two computers are easy to tell apart."
+    ]
+  },
+  {
+    "version": "0.1.112",
+    "added": [
+      "Google's Antigravity IDE is now a code editor you can connect (Settings > Connected assistants > Code editors), separate from the older Antigravity app."
+    ],
+    "fixed": [
+      "Each code editor row now says which editor to restart, instead of always naming Claude Code."
+    ]
+  },
+  {
+    "version": "0.1.111",
+    "added": [
+      "Stop a bot from your code editor: the Atomic extension for VS Code and Cursor shows a Stop button while a bot works, and stops only that chat.",
+      "Send images from your code editor and see the images in its chats: paste, drop or pick up to 4 per message."
+    ],
+    "improved": [
+      "Every bot's past conversations are one click away: a History button in the chat header, and an empty chat now lists recent conversations, including work Chibi handed over.",
+      "Chats started from a code editor are recognized in your history, so the editor lists them as its own."
+    ]
+  },
+  {
+    "version": "0.1.110",
+    "added": [
+      "Connect as many Google and Microsoft accounts as you like (Settings > Accounts). Bots can read and draft email, check and add calendar events, and find files in Gmail, Google Calendar, Drive, Outlook and OneDrive, only for the accounts you tick in each bot's Access settings.",
+      "Add more than one account per AI provider (Settings > Engines): two Perplexity keys, a second ChatGPT or Grok sign-in, and so on. Each account is its own engine, so a bot can use a specific one, and work moves to your other account when one runs out.",
+      "Perplexity is now an AI provider."
+    ],
+    "fixed": [
+      "An extra Claude subscription account no longer switches to pay-as-you-go billing when an Anthropic API key is also saved."
+    ]
+  },
+  {
+    "version": "0.1.109",
+    "fixed": [
+      "Apple Intelligence now actually ships in the Mac app. Earlier updates left out the small helper it needs, so it showed as unavailable."
+    ]
+  },
+  {
+    "version": "0.1.108",
+    "added": [
+      "Import your Hermes agents: each Hermes profile becomes an Atomic bot with its instructions, memory, skills, scheduled jobs and MCP servers (Team library > Import)."
+    ]
+  },
+  {
+    "version": "0.1.107",
+    "added": [
+      "Apple Intelligence runs on this Mac as a free, private Añejo engine, and writes thread titles without using your subscriptions.",
+      "Each bot now opens to one ongoing conversation, like Grok Bot. When the model starts a fresh session, a quiet divider marks it and earlier messages stay above. Separate threads are still there in the ⋯ menu."
+    ]
+  },
+  {
+    "version": "0.1.106",
+    "improved": [
+      "Bots named after an engine run on it by default: Codex on ChatGPT models, Grok on Grok, Claude on Claude, and so on. Existing Codex and Grok bots were moved once; change them any time."
+    ]
+  },
+  {
+    "version": "0.1.105",
+    "added": [
+      "Connect Atomic to VS Code, Cursor, Windsurf, Antigravity and OpenCode in one click (Settings > Connected assistants > Code editors). Each editor's AI chat can then ask Chibi or any bot for work, and each editor gets its own access you can disconnect."
+    ],
+    "fixed": [
+      "Notifications on your iPhone now show the bot's avatar, or Chibi's mascot when the bot has no avatar, instead of the generic system icon."
+    ]
+  },
+  {
+    "version": "0.1.104",
+    "added": [
+      "This \"What's new\" window, shown the first time you open Atomic after an update.",
+      "When an update is available, closing its pop-up leaves an \"Update available\" button in the bottom-left corner until you install it."
+    ],
+    "fixed": [
+      "The iPhone pairing screen shows your computer's name with spaces instead of plus signs."
+    ]
+  },
+  {
+    "version": "0.1.103",
+    "added": [
+      "Chibi's assignments now count as real work orders for the rest of the team.",
+      "For high-stakes steps (deploys, merges to main, new cloud resources, secrets), Chibi can attach your own message, and Atomic shows it to the specialist stamped as verified."
+    ],
+    "improved": [
+      "Every bot can report back and escalate to the Chief of Staff that manages its team.",
+      "After an update, the Local VM's desktop image rebuilds itself instead of asking you to prepare it again."
+    ],
+    "fixed": [
+      "Specialists no longer refuse work you already approved in your conversation with Chibi."
+    ]
+  },
+  {
+    "version": "0.1.102",
+    "added": [
+      "A free Marketplace in Plugins: 16 featured services with their own icons, and search across the public MCP Registry. No paid key needed.",
+      "Saved backups in Settings > Backups: everything in ~/atomic_backup with Show in Finder, and Import for full backups.",
+      "Settings > AI providers brings subscriptions, API keys, and classes and failover together in one place."
+    ],
+    "improved": [
+      "Settings > Computers now holds cloud computers and your own servers next to the Local VM.",
+      "Remote access sends you to Tailscale pairing when this computer has no public web address."
+    ],
+    "fixed": [
+      "Downloading an update no longer crashes the app on networks that block the newer web protocol (QUIC)."
+    ]
+  },
+  {
+    "version": "0.1.101",
+    "improved": [
+      "The Local VM keeps Firefox signed in with its history when its desktop is replaced.",
+      "Browser logins and history on each Local VM are backed up every hour to ~/atomic_backup, keeping the two latest copies."
+    ],
+    "fixed": [
+      "The macOS menu says Settings…, matching the window it opens."
+    ]
+  },
+  {
+    "version": "0.1.100",
+    "improved": [
+      "Every model your engines offer now gets a class (Mezcal, Plata, Reposado or Añejo), so the chat header never shows a model name."
+    ]
+  },
+  {
+    "version": "0.1.99",
+    "added": [
+      "A new sidebar with one row per bot, and its threads inside the chat."
+    ],
+    "improved": [
+      "The model chip shows only the class and effort, such as \"Mezcal (Med)\". Click it to see the model."
+    ]
+  }
+]

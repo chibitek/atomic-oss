@@ -1,0 +1,14 @@
+#!/bin/sh
+# Atomic PKG preinstall. Atomic Engineering, 2026-10-29.
+# Installer invokes this as root; defer safely while Atomic is running.
+/usr/bin/pgrep -x Atomic >/dev/null
+status=$?
+if [ "$status" -eq 0 ]; then
+  echo 'Quit Atomic before installing this update. Addigy can retry after the app closes.' >&2
+  exit 1
+fi
+if [ "$status" -ne 1 ]; then
+  echo 'Unable to check whether Atomic is running; installation deferred.' >&2
+  exit 1
+fi
+exit 0

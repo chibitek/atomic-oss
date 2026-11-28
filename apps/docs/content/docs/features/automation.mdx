@@ -1,0 +1,56 @@
+---
+title: Routines and webhooks
+description: Run agents on a schedule, collect their reports in one thread, or trigger work from an external event.
+icon: CalendarClock
+---
+
+## Routines
+
+A routine runs once, at a repeating interval, or on selected weekdays. Each run starts a fresh execution using the selected bot's model, permissions, tools, and computer configuration.
+
+<ProductScreenshot name="docs-automations" alt="An empty OpenMausBot automations calendar ready for its first schedule" caption="Review work across a day, three-day, or week view and filter by bot." />
+
+Run receipts distinguish queued, active, waiting, completed, missed, failed, and cancelled work. OpenMausBot must be running when a local routine becomes due.
+
+### Keep reports in one thread
+
+In a routine's editor, use **Post results to** to choose an existing thread or **Create a dedicated results thread**. You can move that results thread into a folder, such as **OMB management**, just like any other thread.
+
+Each run gets its own execution context, while dated reports collect in the chosen thread. Background execution threads stay out of the normal sidebar and mobile thread pickers. Use **Open run** on a report for its conversation and any approvals, then **Back to results** to return. **Run logs** keeps the execution history, including failures and waiting runs.
+
+Routines created in chat keep reporting to that conversation unless you choose a different destination. Changing the destination affects future runs, not the report links for older runs. If you delete a results thread, its hidden execution threads become visible so you can still inspect their work and respond to approvals.
+
+### Clear a folder's unread dots
+
+Right-click a folder or open its **…** menu, then choose **Mark folder as read**. This clears unread dots without opening each thread. It does not answer approvals, dismiss questions, or stop any running work.
+
+## Chibi check-ins
+
+Chibi sends one short check-in when a decision is waiting or finished work needs your attention. Each card explains what happened and what to do. Tap **Open** to go directly to the conversation on iPhone or desktop, or **Dismiss** to hide the card from the current view. The first three items appear immediately; **Show more** reveals the rest.
+
+Internal bot failures remain in Team incidents for the Chief of Staff. Unfinished work is included only after two actual retries have failed, with an outcome instead of an error message. Chibi's own failed turns and maintenance sweeps are not sent to you. Check-ins respect your quiet hours and do not send the same item again after restarting Atomic.
+
+## Webhook triggers
+
+Webhooks start the same queued task executor from an external HTTP request. They are independent from schedules and use a dedicated receiver on `127.0.0.1:8800` by default.
+
+The receiver exposes only health and secret hook routes. It does not expose the broader OpenMausBot API.
+
+Bearer authentication is preferred because it keeps the secret out of URLs and most access logs. A capability URL is available for senders that cannot set headers.
+
+## Reaching a local webhook
+
+To accept events from the public internet, proxy only the webhook receiver through a narrowly configured relay or tunnel. Do not expose the main harness port.
+
+<Callout type="warn" title="OpenMausBot must remain running">
+  Local routines and webhook deliveries are not hosted jobs. Closing the desktop app stops the local executor and receiver.
+</Callout>
+
+
+## Ready for you
+
+Open **Ready for you** from the desktop sidebar or iPhone home to browse conversations across bots. Waiting questions and approvals appear first, followed by new completed responses, working threads and other conversations. Tap a row to open its exact thread and give the next instruction.
+
+Opening a completed response saves which response you reviewed on the connected computer. Other paired devices share that state. A newer response returns to the top; opening a question does not answer it. Completed means the bot finished its response, not that the deliverable has been independently verified. Internal incident and sweep threads and detached routine executions stay out of this list.
+
+Finished-work check-in cards share the same review state. Older check-in cards without a result identifier retain their original local dismissal behavior. Quiet hours continue to control check-in delivery, while you can open the queue at any time.

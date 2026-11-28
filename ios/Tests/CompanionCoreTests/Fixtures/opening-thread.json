@@ -1,0 +1,85 @@
+{
+  "about": "Where opening a bot lands. shared/opening-thread.ts and Bot.openingThreadId in CompanionCore must agree on every case; both test suites read this file.",
+  "cases": [
+    {
+      "name": "the newest use wins over newer activity",
+      "tasks": [
+        { "threadId": "busy", "title": "Busy", "createdAt": 3, "updatedAt": 900, "usedAt": 100 },
+        { "threadId": "used", "title": "Used", "createdAt": 2, "updatedAt": 400, "usedAt": 300 },
+        { "threadId": "never", "title": "Never opened", "createdAt": 1, "updatedAt": 950 }
+      ],
+      "expected": "used"
+    },
+    {
+      "name": "a thread another bot opened counts once the person used it",
+      "tasks": [
+        { "threadId": "from-chibi", "title": "From Chibi", "createdAt": 3, "updatedAt": 500, "usedAt": 500, "openedBy": { "botId": "chibi", "name": "Chibi", "at": 3 } },
+        { "threadId": "side", "title": "Side", "createdAt": 2, "updatedAt": 300, "usedAt": 300 }
+      ],
+      "expected": "from-chibi"
+    },
+    {
+      "name": "a sweep or handoff the person never opened does not count",
+      "tasks": [
+        { "threadId": "sweeps", "title": "Primary Bot sweeps", "createdAt": 3, "updatedAt": 999, "openedBy": { "botId": "chibi", "name": "Chibi", "at": 3 } },
+        { "threadId": "side", "title": "Side", "createdAt": 2, "updatedAt": 20, "usedAt": 10 }
+      ],
+      "expected": "side"
+    },
+    {
+      "name": "archived threads and routine runs never count, even when used",
+      "tasks": [
+        { "threadId": "archived", "title": "Archived", "createdAt": 4, "updatedAt": 900, "usedAt": 900, "archivedAt": 950 },
+        { "threadId": "routine", "title": "Routine run", "createdAt": 3, "updatedAt": 800, "usedAt": 800, "routineRunId": "run-1" },
+        { "threadId": "side", "title": "Side", "createdAt": 2, "updatedAt": 100, "usedAt": 100 }
+      ],
+      "expected": "side"
+    },
+    {
+      "name": "an older computer: the newest conversation the person started",
+      "tasks": [
+        { "threadId": "from-chibi", "title": "From Chibi", "createdAt": 3, "updatedAt": 500, "openedBy": { "botId": "chibi", "name": "Chibi", "at": 3 } },
+        { "threadId": "side", "title": "Side", "createdAt": 2, "updatedAt": 300 },
+        { "threadId": "first", "title": "First", "createdAt": 1, "updatedAt": 100 }
+      ],
+      "expected": "side"
+    },
+    {
+      "name": "creation time stands in for a missing update time",
+      "tasks": [
+        { "threadId": "first", "title": "First", "createdAt": 1 },
+        { "threadId": "newer", "title": "Newer", "createdAt": 7 }
+      ],
+      "expected": "newer"
+    },
+    {
+      "name": "when the only used thread is archived, the newest conversation the person started",
+      "tasks": [
+        { "threadId": "put-away", "title": "Put away", "createdAt": 3, "updatedAt": 600, "usedAt": 500, "archivedAt": 700 },
+        { "threadId": "side", "title": "Side", "createdAt": 2, "updatedAt": 50 }
+      ],
+      "expected": "side"
+    },
+    {
+      "name": "a tie keeps the newer thread, which comes first",
+      "tasks": [
+        { "threadId": "newer", "title": "Newer", "createdAt": 2, "usedAt": 40 },
+        { "threadId": "older", "title": "Older", "createdAt": 1, "usedAt": 40 }
+      ],
+      "expected": "newer"
+    },
+    {
+      "name": "nothing qualifies",
+      "tasks": [
+        { "threadId": "routine", "title": "Routine run", "createdAt": 2, "routineRunId": "run-1" },
+        { "threadId": "handoff", "title": "Handoff", "createdAt": 1, "openedBy": { "botId": "chibi", "name": "Chibi", "at": 1 } }
+      ],
+      "expected": null
+    },
+    {
+      "name": "no threads",
+      "tasks": [],
+      "expected": null
+    }
+  ]
+}

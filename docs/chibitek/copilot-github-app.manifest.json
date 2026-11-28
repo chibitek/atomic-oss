@@ -1,0 +1,12 @@
+{
+  "name": "Chibitek Atomic",
+  "url": "https://example.invalid",
+  "description": "Atomic by Chibitek: use your own GitHub Copilot plan from the Atomic desktop app. Signs in with a device code; asks for no repository access.",
+  "public": true,
+  "hook_attributes": { "active": false, "url": "https://example.invalid" },
+  "callback_urls": ["https://example.invalid/atomic/github/callback"],
+  "request_oauth_on_install": false,
+  "setup_on_update": false,
+  "default_permissions": {},
+  "default_events": []
+}

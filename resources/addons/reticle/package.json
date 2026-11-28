@@ -1,0 +1,9 @@
+{
+  "name": "atomic-reticle-addon",
+  "private": true,
+  "description": "Pinned install of the official Reticle MCP server for Atomic's Reticle add-on.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@reticlehq/server": "3.3.0"
+  }
+}

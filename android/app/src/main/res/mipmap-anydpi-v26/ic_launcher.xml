@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive icon: Chibi's current transparent mark (public/avatars/
+  chibi-orchestrator.png, the one the desktop app and iOS draw in-app) on
+  black, inset so the launcher mask never clips the character.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

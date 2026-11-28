@@ -1,0 +1,7 @@
+Atomic 1.0.1 (38)
+
+Local model downloads now show received-byte progress while each file transfers. The active download and Cancel control appear above the model list, including after leaving and returning to the screen.
+
+In This iPhone, open Settings > On-device models. Start a download, watch progress, leave and return to the screen, then try Cancel. A new download should become available after cancellation finishes. Model files are still verified before becoming ready for offline chat.
+
+Keep Atomic open until the download finishes. Downloads do not continue reliably in the background and cancelled downloads restart from the beginning. This build does not change subscription access or add background downloading. It includes build 37's fix for opening the phone workspace without resetting saved conversations.

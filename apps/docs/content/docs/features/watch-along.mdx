@@ -1,0 +1,69 @@
+---
+title: Watch-Along
+description: Watch a YouTube video inside Atomic with Chibi commenting as it plays.
+icon: Clapperboard
+---
+
+Watch-Along plays a YouTube video inside Atomic and lets Chibi watch it with you. The video plays at the top, Chibi's comments appear under it as the video goes, and your message box sits at the bottom. Every comment is tied to the moment of the video it is about.
+
+<Callout type="info" title="Who sees it">
+  For now Watch-Along is offered only on computers enrolled in Chibitek's organization, and to people signed in with a Chibitek account once that sign-in is available in Atomic. Anyone else does not see it in menus or Settings.
+</Callout>
+
+## Start a session
+
+Any of these opens the video as a new Watch-Along conversation with Chibi:
+
+- **Paste a link in a message box.** When the whole message is one YouTube video link, Atomic offers **Watch along** above the box. Choose it instead of sending the link.
+- **The compose menu.** In the sidebar, open the compose button and choose **Watch a video**, then paste the link.
+- **The command palette.** Press <kbd>⌘K</kbd> and paste the link to open it straight away, or type "watch" and choose **Watch a video**.
+
+Most link shapes work, including `youtu.be` links, links with a start time such as `&t=90`, live links, embed links and mobile links. A playlist link is refused with a note to open one video from it.
+
+The conversation shows in the sidebar, search and export like any other.
+
+## The player
+
+The video plays in YouTube's own embedded player, with its controls, captions button and branding as YouTube shows them. Under the player, one line says where the transcript came from and the lens Chibi is watching through. The Learner lens is the only one for now; more lenses come later.
+
+## Where the transcript comes from
+
+Chibi's comments are only as good as the transcript, so Atomic looks for one in this order and says which it used:
+
+1. **Transcript from the YouTube page.** The transcript the video's own YouTube page shows. It is not an official YouTube service, so it can stop working without notice.
+2. **Transcript from speech recognition on this Mac.** When the page has none, or it is switched off, Atomic listens to the video's sound as it plays and writes the transcript on your Mac.
+3. **No transcript.** Chibi still has the title, description and chapters, and says once that comments are limited.
+
+### Speech recognition on this Mac
+
+Atomic Dictation does the listening, with the same speech engines it uses for dictation. It hears only the sound Atomic itself plays, never your microphone, and it keeps no audio.
+
+- **The first time**, the note under the player explains this and offers **Start listening**. macOS then asks once to let Atomic Dictation record audio from apps. Choose **Allow**.
+- **If Atomic is not hearing the video** after it has played for a while, the note says so. Check that the player's sound is on, then allow **Atomic Dictation** in **System Settings > Privacy & Security > Screen & System Audio Recording** and choose **Try again**.
+- **If no speech model is downloaded**, the note says so and **Open Dictation settings** takes you to **Settings > Dictation**, where you can download one.
+
+It needs a Mac with Apple silicon and macOS 14.2 or later. On an Intel Mac, on Windows (until its local speech engine ships) and in a web browser, a video with no page transcript runs without a transcript, and the note under the player says so.
+
+## Settings
+
+**Settings > General > Watch-Along** has a switch for each transcript source. Everyone with Watch-Along can see them; only an Administrator can change them.
+
+| Switch | What it does |
+|---|---|
+| **Transcript from the YouTube page** | Reads the transcript the YouTube page shows. Off means Atomic never asks the page. |
+| **YouTube app transcript path** | Part of the page transcript that asks YouTube the way its Android app does. On only for Chibitek until a legal review. |
+| **Speech recognition on this Mac** | Lets Atomic Dictation listen to the video when there is no page transcript. |
+
+An organization can set the same switches through its device management profile with `WatchAlongPublicTranscript`, `WatchAlongAppClient` and `WatchAlongOnDeviceSpeech` (`on` or `off`). A switch set there shows **Managed by your organization** and cannot be changed in Atomic. Chibitek can also turn a source off for everyone without an update. Off from any of these wins.
+
+In HIPAA mode Atomic never reads the YouTube page, and speech recognition still runs only on the Mac.
+
+## Privacy
+
+- The video plays through YouTube's embedded player. Atomic never downloads or stores the video or its sound.
+- The full transcript stays on your Mac for the session and is not uploaded.
+- No transcript text and nothing you type in a session is written to Atomic's logs.
+
+## On iPhone
+
+A Watch-Along conversation opens in the Atomic app on iPhone with the player above the chat, full width. Typing pauses the video, and while the keyboard is up the player shrinks to a strip. Comments and answers come from your paired Mac, as with any other conversation.

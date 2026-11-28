@@ -1,0 +1,27 @@
+{
+  "id": "build-paw",
+  "name": "Build PAW",
+  "version": "1.1.0",
+  "description": "Interview the person and fill their Personal AI Workspace (PAW) when it is missing, empty or sparse, then keep it updated as they share lasting facts.",
+  "defaultEnabled": true,
+  "triggerTerms": [
+    "build-paw",
+    "/build-paw",
+    "set up paw",
+    "setup paw",
+    "set up my paw",
+    "fill my paw",
+    "personal ai workspace",
+    "paw interview",
+    "build my paw",
+    "paw-workspace-builder",
+    "/paw-workspace-builder",
+    "paw workspace",
+    "set up my ai context",
+    "set up your ai context",
+    "icm-workspace-builder",
+    "/icm-workspace-builder",
+    "icm workspace"
+  ],
+  "requiredCapabilities": []
+}

@@ -1,0 +1,302 @@
+{
+  "providers": [
+    {
+      "id": "anthropic",
+      "label": "Anthropic API",
+      "billing": "payPerUse",
+      "keyURL": "https://platform.claude.com/settings/keys",
+      "driver": "claudeAgent",
+      "baseURL": "https://api.anthropic.com/v1",
+      "format": "messages",
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI API",
+      "billing": "payPerUse",
+      "keyURL": "https://platform.openai.com/api-keys",
+      "driver": "openai-compat",
+      "baseURL": "https://api.openai.com/v1",
+      "format": "chat",
+      "model": "gpt-5"
+    },
+    {
+      "id": "meta",
+      "label": "Meta Muse API",
+      "billing": "payPerUse",
+      "keyURL": "https://dev.meta.ai/",
+      "signupURL": "https://dev.meta.ai/docs/overview",
+      "driver": "openai-compat",
+      "baseURL": "https://api.meta.ai/v1",
+      "format": "chat",
+      "model": "muse-wonder-1.0"
+    },
+    {
+      "id": "perplexity",
+      "label": "Perplexity API",
+      "billing": "payPerUse",
+      "keyURL": "https://console.perplexity.ai/project/keys",
+      "driver": "openai-compat",
+      "baseURL": "https://api.perplexity.ai",
+      "format": "chat",
+      "model": "sonar-pro"
+    },
+    {
+      "id": "qwenCodingPlan",
+      "label": "Qwen Coding Plan",
+      "billing": "subscription",
+      "keyURL": "https://modelstudio.console.alibabacloud.com/ap-southeast-1/subscription/coding-plan",
+      "signupURL": "https://www.alibabacloud.com/help/en/model-studio/coding-plan",
+      "driver": "openai-compat",
+      "baseURL": "https://coding-intl.dashscope.aliyuncs.com/v1",
+      "format": "chat",
+      "model": "qwen3.7-plus"
+    },
+    {
+      "id": "minimaxPlan",
+      "label": "MiniMax M Plan",
+      "billing": "subscription",
+      "keyURL": "https://platform.minimax.io/console/plan",
+      "signupURL": "https://www.minimax.io/m-plan",
+      "driver": "minimax",
+      "baseURL": "https://api.minimax.io/v1",
+      "format": "chat",
+      "model": "MiniMax-M3.1-Flash"
+    },
+    {
+      "id": "zai",
+      "label": "Z.ai GLM Coding Plan",
+      "billing": "subscription",
+      "keyURL": "https://z.ai/manage-apikey/apikey-list",
+      "signupURL": "https://z.ai/subscribe",
+      "driver": "openai-compat",
+      "baseURL": "https://api.z.ai/api/coding/paas/v4",
+      "format": "chat",
+      "model": "glm-5.3"
+    },
+    {
+      "id": "xai",
+      "label": "xAI API",
+      "billing": "payPerUse",
+      "keyURL": "https://console.x.ai",
+      "driver": "grok",
+      "baseURL": "https://api.x.ai/v1",
+      "format": "chat",
+      "model": "grok-4.7"
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral API",
+      "billing": "payPerUse",
+      "keyURL": "https://console.mistral.ai/api-keys",
+      "driver": "mistral",
+      "baseURL": "https://api.mistral.ai/v1",
+      "format": "chat",
+      "model": "mistral-large-latest"
+    },
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "billing": "payPerUse",
+      "keyURL": "https://openrouter.ai/settings/keys",
+      "signupURL": "https://openrouter.ai/",
+      "driver": "openai-compat",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "format": "chat",
+      "model": "openrouter/auto"
+    },
+    {
+      "id": "huggingface",
+      "label": "Hugging Face",
+      "billing": "payPerUse",
+      "keyURL": "https://huggingface.co/settings/tokens/new?tokenType=fineGrained",
+      "signupURL": "https://huggingface.co/docs/inference-providers",
+      "driver": "openai-compat",
+      "baseURL": "https://router.huggingface.co/v1",
+      "format": "chat",
+      "model": "openai/gpt-oss-120b"
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "billing": "payPerUse",
+      "keyURL": "https://platform.deepseek.com/api_keys",
+      "driver": "openai-compat",
+      "baseURL": "https://api.deepseek.com",
+      "format": "chat",
+      "model": "deepseek-flash"
+    },
+    {
+      "id": "together",
+      "label": "Together AI",
+      "billing": "payPerUse",
+      "keyURL": "https://api.together.ai/settings/api-keys",
+      "driver": "openai-compat",
+      "baseURL": "https://api.together.xyz/v1",
+      "format": "chat",
+      "model": "openai/gpt-oss-120b"
+    },
+    {
+      "id": "fireworks",
+      "label": "Fireworks AI",
+      "billing": "payPerUse",
+      "keyURL": "https://app.fireworks.ai/settings/users/api-keys",
+      "driver": "openai-compat",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "format": "chat",
+      "model": "accounts/fireworks/models/gpt-oss-120b"
+    },
+    {
+      "id": "groq",
+      "label": "Groq",
+      "billing": "payPerUse",
+      "keyURL": "https://console.groq.com/keys",
+      "signupURL": "https://console.groq.com/settings/billing",
+      "driver": "openai-compat",
+      "baseURL": "https://api.groq.com/openai/v1",
+      "format": "chat",
+      "model": "openai/gpt-oss-120b"
+    },
+    {
+      "id": "cerebras",
+      "label": "Cerebras",
+      "billing": "payPerUse",
+      "keyURL": "https://cloud.cerebras.ai/platform/apikeys",
+      "signupURL": "https://cloud.cerebras.ai/",
+      "driver": "openai-compat",
+      "baseURL": "https://api.cerebras.ai/v1",
+      "format": "chat",
+      "model": "gpt-oss-120b"
+    },
+    {
+      "id": "ollamaCloud",
+      "label": "Ollama Cloud",
+      "billing": "subscription",
+      "keyURL": "https://ollama.com/settings/keys",
+      "signupURL": "https://ollama.com/pricing",
+      "driver": "ollamaCloud",
+      "baseURL": "https://ollama.com",
+      "format": "ollama",
+      "model": "kimi-k3:cloud"
+    },
+    {
+      "id": "nous",
+      "label": "Nous Research",
+      "billing": "subscription",
+      "keyURL": "https://portal.nousresearch.com/",
+      "signupURL": "https://portal.nousresearch.com/",
+      "driver": "openai-compat",
+      "baseURL": "https://inference-api.nousresearch.com/v1",
+      "format": "chat",
+      "model": "Hermes-4-405B"
+    },
+    {
+      "id": "opencodeGo",
+      "label": "OpenCode Go",
+      "billing": "subscription",
+      "keyURL": "https://opencode.ai/go",
+      "signupURL": "https://opencode.ai/go",
+      "driver": "opencodeGo",
+      "baseURL": "https://opencode.ai/zen/go/v1",
+      "format": "chat",
+      "model": "kimi-k3"
+    }
+  ],
+  "subscriptions": [
+    {
+      "id": "claude",
+      "label": "Claude",
+      "plansURL": "https://claude.ai/upgrade"
+    },
+    {
+      "id": "chatgpt",
+      "label": "ChatGPT",
+      "plansURL": "https://chatgpt.com/pricing"
+    },
+    {
+      "id": "gemini",
+      "label": "Google Gemini",
+      "plansURL": "https://gemini.google/subscriptions/"
+    },
+    {
+      "id": "grok",
+      "label": "Grok",
+      "plansURL": "https://grok.com/plans"
+    },
+    {
+      "id": "microsoftCopilot",
+      "label": "Microsoft Copilot",
+      "plansURL": "https://www.microsoft.com/microsoft-365/copilot"
+    },
+    {
+      "id": "githubCopilot",
+      "label": "GitHub Copilot",
+      "plansURL": "https://github.com/features/copilot/plans"
+    },
+    {
+      "id": "meta",
+      "label": "Meta Muse Code",
+      "plansURL": "https://dev.meta.ai/docs/muse-code/subscriptions"
+    },
+    {
+      "id": "cursor",
+      "label": "Cursor",
+      "plansURL": "https://cursor.com/pricing"
+    },
+    {
+      "id": "kimi",
+      "label": "Kimi",
+      "plansURL": "https://www.kimi.com/code"
+    },
+    {
+      "id": "qwen",
+      "label": "Qwen",
+      "plansURL": "https://www.alibabacloud.com/help/en/model-studio/coding-plan",
+      "apiProviderID": "qwenCodingPlan"
+    },
+    {
+      "id": "nous",
+      "label": "Nous Research",
+      "plansURL": "https://portal.nousresearch.com/",
+      "apiProviderID": "nous"
+    },
+    {
+      "id": "opencode",
+      "label": "OpenCode Go",
+      "plansURL": "https://opencode.ai/go",
+      "apiProviderID": "opencodeGo"
+    },
+    {
+      "id": "ollama",
+      "label": "Ollama Cloud",
+      "plansURL": "https://ollama.com/pricing",
+      "apiProviderID": "ollamaCloud"
+    },
+    {
+      "id": "droid",
+      "label": "Factory Droid",
+      "plansURL": "https://factory.com/pricing"
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral Vibe",
+      "plansURL": "https://mistral.ai/pricing"
+    },
+    {
+      "id": "perplexity",
+      "label": "Perplexity"
+    },
+    {
+      "id": "minimax",
+      "label": "MiniMax M Plan",
+      "plansURL": "https://www.minimax.io/m-plan",
+      "apiProviderID": "minimaxPlan"
+    },
+    {
+      "id": "zai",
+      "label": "Z.ai GLM Coding Plan",
+      "plansURL": "https://z.ai/subscribe",
+      "apiProviderID": "zai"
+    }
+  ]
+}

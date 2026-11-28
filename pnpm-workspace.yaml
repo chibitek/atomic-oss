@@ -1,0 +1,32 @@
+# pnpm 11 reads allowBuilds, pnpm 10 reads onlyBuiltDependencies — keep both
+# so either version runs the postinstalls this project actually needs.
+# A packages list is required for `pnpm list` (electron-builder's collector).
+packages:
+  - "."
+  - "apps/docs"
+  - "cloudflare/control-plane"
+  - "vscode"
+# Packaging fetches optional binaries for both desktop CPU targets. This lived
+# in package.json's "pnpm" field, which pnpm 10.33 ignores — it printed a
+# warning on every command and, more to the point, silently was not applied.
+supportedArchitectures:
+  cpu:
+    - arm64
+    - x64
+allowBuilds:
+  electron: true # postinstall downloads the Electron dist
+  esbuild: true # postinstall validates the platform binary
+  electron-winstaller: false # unused — Windows builds ship NSIS
+onlyBuiltDependencies:
+  - electron
+  - esbuild
+# Security floors for transitive deps shipped in the desktop app (pnpm audit
+# --prod): fast-uri via ajv, lodash-es via mermaid > chevrotain.
+overrides:
+  fast-uri@<3.1.6: ^3.1.6
+  lodash-es@<4.18.0: ^4.18.1
+# Sign the NSIS uninstaller generator before electron-builder runs it, so a
+# Windows build host with Smart App Control on (like a normal user's PC) does
+# not block it ("spawn UNKNOWN"). docs/chibitek/windows.md, section 6.
+patchedDependencies:
+  app-builder-lib@26.15.3: patches/app-builder-lib@26.15.3.patch

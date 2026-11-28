@@ -1,0 +1,1149 @@
+{
+ "status": 200,
+ "prompt_options": {
+  "parallel_queries": 1,
+  "prompt_length": 1000
+ },
+ "data": [
+  {
+   "id": "2f3c4dc9-a450-4303-8697-0237257cf08f",
+   "name": "Claude Opus 5.5 (Adaptive Reasoning, Max Effort, Default Fallback)",
+   "slug": "claude-opus-5-5",
+   "release_date": "2026-09-22",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 57.6,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.614,
+    "livecodebench": null,
+    "scicode": 0.669,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.846666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 8,
+    "price_1m_input_tokens": 4,
+    "price_1m_output_tokens": 20
+   },
+   "median_output_tokens_per_second": 98.588,
+   "median_time_to_first_token_seconds": 232.884,
+   "median_time_to_first_answer_token": 232.884
+  },
+  {
+   "id": "df5bf99d-d228-4715-b41b-19ca86118777",
+   "name": "Claude Opus 5.5 (Adaptive Reasoning, Xhigh Effort, Default Fallback)",
+   "slug": "claude-opus-5-5-xhigh",
+   "release_date": "2026-09-22",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 56,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.575,
+    "livecodebench": null,
+    "scicode": 0.65,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.846666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 8,
+    "price_1m_input_tokens": 4,
+    "price_1m_output_tokens": 20
+   },
+   "median_output_tokens_per_second": 84.65,
+   "median_time_to_first_token_seconds": 64.379,
+   "median_time_to_first_answer_token": 64.379
+  },
+  {
+   "id": "f314eade-2232-44bf-a3ab-9b326bc67de6",
+   "name": "Claude Opus 5.5 (Adaptive Reasoning, High Effort, Default Fallback)",
+   "slug": "claude-opus-5-5-high",
+   "release_date": "2026-09-22",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 53.6,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.556,
+    "livecodebench": null,
+    "scicode": 0.604,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.826666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 8,
+    "price_1m_input_tokens": 4,
+    "price_1m_output_tokens": 20
+   },
+   "median_output_tokens_per_second": 79.016,
+   "median_time_to_first_token_seconds": 19.741,
+   "median_time_to_first_answer_token": 19.741
+  },
+  {
+   "id": "2f339a97-9a0d-499a-9cb5-e0db665bfa25",
+   "name": "GPT-6 Astra (max)",
+   "slug": "gpt-6-astra",
+   "release_date": "2026-09-03",
+   "model_creator": {
+    "id": "e67e56e3-15cd-43db-b679-da4660a69f41",
+    "name": "OpenAI",
+    "slug": "openai"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 52.7,
+    "artificial_analysis_coding_index": 76.9,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.961,
+    "hle": 0.547,
+    "livecodebench": null,
+    "scicode": 0.565,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.806666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.883895131086142,
+    "tau2": null,
+    "tau_banking": 0.414432989690722
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 20,
+    "price_1m_input_tokens": 10,
+    "price_1m_output_tokens": 50
+   },
+   "median_output_tokens_per_second": 55.258,
+   "median_time_to_first_token_seconds": 211.403,
+   "median_time_to_first_answer_token": 211.403
+  },
+  {
+   "id": "1f541ef3-913f-4eb2-9d07-0e93c7a9a5e3",
+   "name": "GPT-6 Astra (xhigh)",
+   "slug": "gpt-6-astra-xhigh",
+   "release_date": "2026-09-03",
+   "model_creator": {
+    "id": "e67e56e3-15cd-43db-b679-da4660a69f41",
+    "name": "OpenAI",
+    "slug": "openai"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 52.4,
+    "artificial_analysis_coding_index": 75.9,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.963,
+    "hle": 0.546,
+    "livecodebench": null,
+    "scicode": 0.557,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.8,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.891385767790262,
+    "tau2": null,
+    "tau_banking": 0.430927835051546
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 20,
+    "price_1m_input_tokens": 10,
+    "price_1m_output_tokens": 50
+   },
+   "median_output_tokens_per_second": 53.185,
+   "median_time_to_first_token_seconds": 69.787,
+   "median_time_to_first_answer_token": 69.787
+  },
+  {
+   "id": "ea9e0da6-169f-43c6-92f5-730a10d6ff8d",
+   "name": "Claude Opus 5.5 (Adaptive Reasoning, Medium Effort, Default Fallback)",
+   "slug": "claude-opus-5-5-medium",
+   "release_date": "2026-09-22",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 51.2,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.547,
+    "livecodebench": null,
+    "scicode": 0.593,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.843333333333333,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 8,
+    "price_1m_input_tokens": 4,
+    "price_1m_output_tokens": 20
+   },
+   "median_output_tokens_per_second": 75.506,
+   "median_time_to_first_token_seconds": 11.076,
+   "median_time_to_first_answer_token": 11.076
+  },
+  {
+   "id": "e05a4828-0536-4876-870d-a235023f992b",
+   "name": "GPT-6 Astra (high)",
+   "slug": "gpt-6-astra-high",
+   "release_date": "2026-09-03",
+   "model_creator": {
+    "id": "e67e56e3-15cd-43db-b679-da4660a69f41",
+    "name": "OpenAI",
+    "slug": "openai"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 50.9,
+    "artificial_analysis_coding_index": 77.1,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.949,
+    "hle": 0.531,
+    "livecodebench": null,
+    "scicode": 0.554,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.8,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.898876404494382,
+    "tau2": null,
+    "tau_banking": 0.4
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 20,
+    "price_1m_input_tokens": 10,
+    "price_1m_output_tokens": 50
+   },
+   "median_output_tokens_per_second": 46.862,
+   "median_time_to_first_token_seconds": 21.659,
+   "median_time_to_first_answer_token": 21.659
+  },
+  {
+   "id": "e97a4ef5-e817-480e-9595-12f81dc4974f",
+   "name": "GPT-6 Astra (medium)",
+   "slug": "gpt-6-astra-medium",
+   "release_date": "2026-09-03",
+   "model_creator": {
+    "id": "e67e56e3-15cd-43db-b679-da4660a69f41",
+    "name": "OpenAI",
+    "slug": "openai"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 49.6,
+    "artificial_analysis_coding_index": 76.7,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.939,
+    "hle": 0.527,
+    "livecodebench": null,
+    "scicode": 0.542,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.796666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.895131086142322,
+    "tau2": null,
+    "tau_banking": 0.354639175257732
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 20,
+    "price_1m_input_tokens": 10,
+    "price_1m_output_tokens": 50
+   },
+   "median_output_tokens_per_second": 44.301,
+   "median_time_to_first_token_seconds": 4.954,
+   "median_time_to_first_answer_token": 4.954
+  },
+  {
+   "id": "9999672c-b687-4026-9c15-5cef02ff53bb",
+   "name": "Muse Spark 1.3 (max)",
+   "slug": "muse-spark-1-3",
+   "release_date": "2026-09-02",
+   "model_creator": {
+    "id": "e1694725-0192-4e54-b1b8-c97e816c6cbe",
+    "name": "Meta",
+    "slug": "meta"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 48.1,
+    "artificial_analysis_coding_index": 75.8,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.935,
+    "hle": 0.487,
+    "livecodebench": null,
+    "scicode": 0.588,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.83,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.842696629213483,
+    "tau2": null,
+    "tau_banking": 0.505154639175258
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 2,
+    "price_1m_input_tokens": 1.25,
+    "price_1m_output_tokens": 4.25
+   },
+   "median_output_tokens_per_second": 190.797,
+   "median_time_to_first_token_seconds": 20.362,
+   "median_time_to_first_answer_token": 30.845
+  },
+  {
+   "id": "59627802-1546-422c-9a65-65b61c022d36",
+   "name": "Grok 4.7 (xhigh)",
+   "slug": "grok-4-7",
+   "release_date": "2026-09-21",
+   "model_creator": {
+    "id": "a1e3ddcf-d3e4-44a5-9e8f-029a69850875",
+    "name": "SpaceXAI",
+    "slug": "xai"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 46.4,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.431,
+    "livecodebench": null,
+    "scicode": 0.574,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.766666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 3,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 6
+   },
+   "median_output_tokens_per_second": 59.032,
+   "median_time_to_first_token_seconds": 0.873,
+   "median_time_to_first_answer_token": 0.873
+  },
+  {
+   "id": "272f5f03-aea9-4675-a244-2b753b618cdf",
+   "name": "Grok 4.7 (high)",
+   "slug": "grok-4-7-high",
+   "release_date": "2026-09-21",
+   "model_creator": {
+    "id": "a1e3ddcf-d3e4-44a5-9e8f-029a69850875",
+    "name": "SpaceXAI",
+    "slug": "xai"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 46.3,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.423,
+    "livecodebench": null,
+    "scicode": 0.578,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.77,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 3,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 6
+   },
+   "median_output_tokens_per_second": 58.091,
+   "median_time_to_first_token_seconds": 2.545,
+   "median_time_to_first_answer_token": 2.545
+  },
+  {
+   "id": "24d8fdfe-6241-424e-b7b7-1b6efb06e4fb",
+   "name": "MiMo-V2.6-Pro",
+   "slug": "mimo-v2-6-pro",
+   "release_date": "2026-09-21",
+   "model_creator": {
+    "id": "5147c8b4-61d5-4070-9324-8adf8aa144c2",
+    "name": "Xiaomi",
+    "slug": "xiaomi"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 46.3,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.494,
+    "livecodebench": null,
+    "scicode": 0.609,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.863333333333333,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 0.544,
+    "price_1m_input_tokens": 0.435,
+    "price_1m_output_tokens": 0.87
+   },
+   "median_output_tokens_per_second": 37.891,
+   "median_time_to_first_token_seconds": 2.554,
+   "median_time_to_first_answer_token": 55.337
+  },
+  {
+   "id": "a3f8100d-e38f-408b-b0fa-0085dae18dc1",
+   "name": "GPT-6 Astra (low)",
+   "slug": "gpt-6-astra-low",
+   "release_date": "2026-09-03",
+   "model_creator": {
+    "id": "e67e56e3-15cd-43db-b679-da4660a69f41",
+    "name": "OpenAI",
+    "slug": "openai"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 45.8,
+    "artificial_analysis_coding_index": 75.7,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.931,
+    "hle": 0.492,
+    "livecodebench": null,
+    "scicode": 0.541,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.8,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.880149812734082,
+    "tau2": null,
+    "tau_banking": 0.319587628865979
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 20,
+    "price_1m_input_tokens": 10,
+    "price_1m_output_tokens": 50
+   },
+   "median_output_tokens_per_second": 45.446,
+   "median_time_to_first_token_seconds": 1.707,
+   "median_time_to_first_answer_token": 1.707
+  },
+  {
+   "id": "b112af07-3bd5-4647-b09f-b23204361bb2",
+   "name": "Qwen3.8 Max (0902)",
+   "slug": "qwen3-8-max",
+   "release_date": "2026-09-02",
+   "model_creator": {
+    "id": "d874d370-74d3-4fa0-ba00-5272f92f946b",
+    "name": "Alibaba",
+    "slug": "alibaba"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 45.4,
+    "artificial_analysis_coding_index": 76.2,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.928,
+    "hle": 0.431,
+    "livecodebench": null,
+    "scicode": 0.521,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.803333333333333,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.887640449438202,
+    "tau2": null,
+    "tau_banking": 0.478350515463918
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 3,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 6
+   },
+   "median_output_tokens_per_second": 37.279,
+   "median_time_to_first_token_seconds": 1.956,
+   "median_time_to_first_answer_token": 55.605
+  },
+  {
+   "id": "d5170215-69be-4129-849b-26d8d8825bfc",
+   "name": "Muse Spark 1.3 (xhigh)",
+   "slug": "muse-spark-1-3-xhigh",
+   "release_date": "2026-09-02",
+   "model_creator": {
+    "id": "e1694725-0192-4e54-b1b8-c97e816c6cbe",
+    "name": "Meta",
+    "slug": "meta"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 45.1,
+    "artificial_analysis_coding_index": 76.5,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.941,
+    "hle": 0.475,
+    "livecodebench": null,
+    "scicode": 0.597,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.83,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.853932584269663,
+    "tau2": null,
+    "tau_banking": 0.472164948453608
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 2,
+    "price_1m_input_tokens": 1.25,
+    "price_1m_output_tokens": 4.25
+   },
+   "median_output_tokens_per_second": 241.326,
+   "median_time_to_first_token_seconds": 19.829,
+   "median_time_to_first_answer_token": 28.116
+  },
+  {
+   "id": "f7d2fc3e-1f7b-405f-818c-07952a4af78f",
+   "name": "Kimi K3 (max)",
+   "slug": "kimi-k3",
+   "release_date": "2026-07-16",
+   "model_creator": {
+    "id": "0a177021-87dd-4250-9a37-f01df196bfe0",
+    "name": "Kimi",
+    "slug": "kimi"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 43.6,
+    "artificial_analysis_coding_index": 76.2,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.935,
+    "hle": 0.469,
+    "livecodebench": null,
+    "scicode": 0.595,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.886666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.850187265917603,
+    "tau2": null,
+    "tau_banking": 0.45979381443299
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 6,
+    "price_1m_input_tokens": 3,
+    "price_1m_output_tokens": 15
+   },
+   "median_output_tokens_per_second": 36.808,
+   "median_time_to_first_token_seconds": 3.483,
+   "median_time_to_first_answer_token": 57.82
+  },
+  {
+   "id": "4416ca93-fde6-4b7b-abbc-3a6be109cc3d",
+   "name": "Claude Opus 5.5 (Adaptive Reasoning, Low Effort, Default Fallback)",
+   "slug": "claude-opus-5-5-low",
+   "release_date": "2026-09-22",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 42.3,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.483,
+    "livecodebench": null,
+    "scicode": 0.586,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.806666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 8,
+    "price_1m_input_tokens": 4,
+    "price_1m_output_tokens": 20
+   },
+   "median_output_tokens_per_second": 72.172,
+   "median_time_to_first_token_seconds": 3.031,
+   "median_time_to_first_answer_token": 3.031
+  },
+  {
+   "id": "8a999846-4c1d-4ce7-a8b7-1310a7166fd7",
+   "name": "Gemini 3.8 Flash (high)",
+   "slug": "gemini-3-8-flash",
+   "release_date": "2026-09-02",
+   "model_creator": {
+    "id": "faddc6d9-2c14-445f-9b28-56726f59c793",
+    "name": "Google",
+    "slug": "google"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 40.9,
+    "artificial_analysis_coding_index": 76.3,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.953,
+    "hle": 0.478,
+    "livecodebench": null,
+    "scicode": 0.566,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.813333333333333,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.876404494382023,
+    "tau2": null,
+    "tau_banking": 0.449484536082474
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 1.5,
+    "price_1m_input_tokens": 0.75,
+    "price_1m_output_tokens": 3.75
+   },
+   "median_output_tokens_per_second": 277.514,
+   "median_time_to_first_token_seconds": 8.773,
+   "median_time_to_first_answer_token": 8.773
+  },
+  {
+   "id": "744fa3c1-42a7-4995-b138-fb6be11f463c",
+   "name": "Gemini 3.8 Flash (medium)",
+   "slug": "gemini-3-8-flash-medium",
+   "release_date": "2026-09-02",
+   "model_creator": {
+    "id": "faddc6d9-2c14-445f-9b28-56726f59c793",
+    "name": "Google",
+    "slug": "google"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 39.8,
+    "artificial_analysis_coding_index": 74.1,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.935,
+    "hle": 0.421,
+    "livecodebench": null,
+    "scicode": 0.551,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.84,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.838951310861423,
+    "tau2": null,
+    "tau_banking": 0.457731958762887
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 1.5,
+    "price_1m_input_tokens": 0.75,
+    "price_1m_output_tokens": 3.75
+   },
+   "median_output_tokens_per_second": 0,
+   "median_time_to_first_token_seconds": 0,
+   "median_time_to_first_answer_token": 0
+  },
+  {
+   "id": "dbe7c625-3100-4463-b479-a228c41f75dd",
+   "name": "DeepSeek V4.1 Flash (Reasoning, Max Effort)",
+   "slug": "deepseek-v4-1-flash",
+   "release_date": "2026-09-10",
+   "model_creator": {
+    "id": "58b835bf-4c87-4f87-a846-df4b692c6e7d",
+    "name": "DeepSeek",
+    "slug": "deepseek"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 39.5,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.392,
+    "livecodebench": null,
+    "scicode": 0.519,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.84,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 0.525,
+    "price_1m_input_tokens": 0.3,
+    "price_1m_output_tokens": 1.2
+   },
+   "median_output_tokens_per_second": 225.054,
+   "median_time_to_first_token_seconds": 0.848,
+   "median_time_to_first_answer_token": 9.735
+  },
+  {
+   "id": "23c86e4a-c769-43c0-a056-79e3cd15834f",
+   "name": "Claude Sonnet 5 (Adaptive Reasoning, Max Effort)",
+   "slug": "claude-sonnet-5",
+   "release_date": "2026-06-30",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 38.2,
+    "artificial_analysis_coding_index": 71.5,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.911,
+    "hle": 0.413,
+    "livecodebench": null,
+    "scicode": 0.543,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.82,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.805243445692884,
+    "tau2": null,
+    "tau_banking": 0.37319587628866
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 4,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 10
+   },
+   "median_output_tokens_per_second": 86.276,
+   "median_time_to_first_token_seconds": 138.497,
+   "median_time_to_first_answer_token": 138.497
+  },
+  {
+   "id": "512d17ef-13d2-4f65-bf9b-154b0dec7e8d",
+   "name": "Kimi K3 (low)",
+   "slug": "kimi-k3-low",
+   "release_date": "2026-07-16",
+   "model_creator": {
+    "id": "0a177021-87dd-4250-9a37-f01df196bfe0",
+    "name": "Kimi",
+    "slug": "kimi"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 34.5,
+    "artificial_analysis_coding_index": 72,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.842,
+    "hle": 0.25,
+    "livecodebench": null,
+    "scicode": 0.527,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.793333333333333,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.823970037453184,
+    "tau2": null,
+    "tau_banking": 0.416494845360825
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 6,
+    "price_1m_input_tokens": 3,
+    "price_1m_output_tokens": 15
+   },
+   "median_output_tokens_per_second": 33.651,
+   "median_time_to_first_token_seconds": 3.102,
+   "median_time_to_first_answer_token": 62.535
+  },
+  {
+   "id": "99f376bf-cbcb-4124-bf3e-6b0a4e6e9bea",
+   "name": "Claude Sonnet 5 (Adaptive Reasoning, Xhigh Effort)",
+   "slug": "claude-sonnet-5-xhigh",
+   "release_date": "2026-06-30",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 34.4,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.39,
+    "livecodebench": null,
+    "scicode": 0.541,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.766666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 4,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 10
+   },
+   "median_output_tokens_per_second": 69.598,
+   "median_time_to_first_token_seconds": 13.929,
+   "median_time_to_first_answer_token": 13.929
+  },
+  {
+   "id": "f6db039b-0f3b-485c-9d7f-982988e44f26",
+   "name": "Gemini 3.8 Flash (low)",
+   "slug": "gemini-3-8-flash-low",
+   "release_date": "2026-09-02",
+   "model_creator": {
+    "id": "faddc6d9-2c14-445f-9b28-56726f59c793",
+    "name": "Google",
+    "slug": "google"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 33.5,
+    "artificial_analysis_coding_index": 73.5,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.92,
+    "hle": 0.371,
+    "livecodebench": null,
+    "scicode": 0.55,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.806666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.831460674157303,
+    "tau2": null,
+    "tau_banking": 0.331958762886598
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 1.5,
+    "price_1m_input_tokens": 0.75,
+    "price_1m_output_tokens": 3.75
+   },
+   "median_output_tokens_per_second": 0,
+   "median_time_to_first_token_seconds": 0,
+   "median_time_to_first_answer_token": 0
+  },
+  {
+   "id": "ba0224cf-0351-4f56-8508-b3f1a740ae4a",
+   "name": "Claude Sonnet 5 (Adaptive Reasoning, High Effort)",
+   "slug": "claude-sonnet-5-high",
+   "release_date": "2026-06-30",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 31.7,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.357,
+    "livecodebench": null,
+    "scicode": 0.543,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.766666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 4,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 10
+   },
+   "median_output_tokens_per_second": 64.772,
+   "median_time_to_first_token_seconds": 2.197,
+   "median_time_to_first_answer_token": 2.197
+  },
+  {
+   "id": "effcd151-7c31-4437-af3d-e88daeae9385",
+   "name": "Claude Sonnet 5 (Adaptive Reasoning, Medium Effort)",
+   "slug": "claude-sonnet-5-medium",
+   "release_date": "2026-06-30",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 28.1,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.3,
+    "livecodebench": null,
+    "scicode": 0.516,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.736666666666667,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 4,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 10
+   },
+   "median_output_tokens_per_second": 62.598,
+   "median_time_to_first_token_seconds": 1.592,
+   "median_time_to_first_answer_token": 1.592
+  },
+  {
+   "id": "73c96f99-0de3-4668-a4bd-b106a0fe18f2",
+   "name": "DeepSeek V4.1 Flash (Non-Reasoning)",
+   "slug": "deepseek-v4-1-flash-non-reasoning",
+   "release_date": "2026-09-10",
+   "model_creator": {
+    "id": "58b835bf-4c87-4f87-a846-df4b692c6e7d",
+    "name": "DeepSeek",
+    "slug": "deepseek"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 24.7,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.108,
+    "livecodebench": null,
+    "scicode": 0.355,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.553333333333333,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 0.525,
+    "price_1m_input_tokens": 0.3,
+    "price_1m_output_tokens": 1.2
+   },
+   "median_output_tokens_per_second": 203.209,
+   "median_time_to_first_token_seconds": 0.844,
+   "median_time_to_first_answer_token": 0.844
+  },
+  {
+   "id": "142b93bf-09c4-42dc-9c3a-50b1a222cbd4",
+   "name": "Claude Sonnet 5 (Adaptive Reasoning, Low Effort)",
+   "slug": "claude-sonnet-5-low",
+   "release_date": "2026-06-30",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 24.3,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": 0.219,
+    "livecodebench": null,
+    "scicode": 0.501,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.673333333333333,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 4,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 10
+   },
+   "median_output_tokens_per_second": 61.235,
+   "median_time_to_first_token_seconds": 1.298,
+   "median_time_to_first_answer_token": 1.298
+  },
+  {
+   "id": "d58b9ada-fd9d-4fff-a086-242034657963",
+   "name": "Claude Sonnet 5 (Non-reasoning, High Effort)",
+   "slug": "claude-sonnet-5-non-reasoning",
+   "release_date": "2026-06-30",
+   "model_creator": {
+    "id": "f0aa413f-e8ae-4fcd-9c48-0e049f4f3128",
+    "name": "Anthropic",
+    "slug": "anthropic"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": 23.2,
+    "artificial_analysis_coding_index": 66.4,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": 0.8,
+    "hle": 0.19,
+    "livecodebench": null,
+    "scicode": null,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": 0.7,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": 0.752808988764045,
+    "tau2": null,
+    "tau_banking": 0.156701030927835
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 4,
+    "price_1m_input_tokens": 2,
+    "price_1m_output_tokens": 10
+   },
+   "median_output_tokens_per_second": 58.219,
+   "median_time_to_first_token_seconds": 1.135,
+   "median_time_to_first_answer_token": 1.135
+  },
+  {
+   "id": "e3396f8f-7994-4df5-bdab-43745681ef0a",
+   "name": "GPT-5.5 Pro (xhigh)",
+   "slug": "gpt-5-5-pro",
+   "release_date": "2026-04-23",
+   "model_creator": {
+    "id": "e67e56e3-15cd-43db-b679-da4660a69f41",
+    "name": "OpenAI",
+    "slug": "openai"
+   },
+   "evaluations": {
+    "artificial_analysis_intelligence_index": null,
+    "artificial_analysis_coding_index": null,
+    "artificial_analysis_math_index": null,
+    "mmlu_pro": null,
+    "gpqa": null,
+    "hle": null,
+    "livecodebench": null,
+    "scicode": null,
+    "math_500": null,
+    "aime": null,
+    "aime_25": null,
+    "ifbench": null,
+    "lcr": null,
+    "terminalbench_hard": null,
+    "terminalbench_v2_1": null,
+    "tau2": null,
+    "tau_banking": null
+   },
+   "pricing": {
+    "price_1m_blended_3_to_1": 0,
+    "price_1m_input_tokens": 0,
+    "price_1m_output_tokens": 0
+   },
+   "median_output_tokens_per_second": 0,
+   "median_time_to_first_token_seconds": 0,
+   "median_time_to_first_answer_token": 0
+  }
+ ]
+}

@@ -1,0 +1,390 @@
+[
+  {
+    "id": "LiquidAI/LFM2.5-2.6B-MLX-4bit",
+    "label": "LFM 2.5 2.6B",
+    "revision": "04efa23776ce61ec34ec95ec34c859854c89542b",
+    "files": [
+      {
+        "name": "LICENSE",
+        "bytes": 10574,
+        "sha256": "4d28ca14dedc0b3d0fcc2b3339f0e79931faa33874f3d24f522183a8fc70068c"
+      },
+      {
+        "name": "chat_template.jinja",
+        "bytes": 5496,
+        "sha256": "aadd425edb1d42fe9288e5de3624c21c1c03099129b9cfea5978f1bc67222c0a"
+      },
+      {
+        "name": "config.json",
+        "bytes": 2202,
+        "sha256": "6ab5ad71687f6ca8d3811b9290ac06291f78e1e0f4f3ec504e6644032d58342b"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 1583152892,
+        "sha256": "ef350b75815752f8bff8c064c9fc8bd8b5709577d72943436852013d2bcd4691"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 41983,
+        "sha256": "620f8efaf53e826757324852e999f6ba9a5d974e193589470a70951fd17a1543"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 17905598,
+        "sha256": "695be7802a0e4b8a81048f0ff5ebb7fc811a0ba5a6be63dbb24deb5a81096f41"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 363,
+        "sha256": "11f1de897317b489dd09199284528382eeb17f566398b16e2039bb2266d26b09"
+      }
+    ]
+  },
+  {
+    "id": "lmstudio-community/gemma-4-E4B-it-MLX-4bit",
+    "label": "Gemma 4 E4B",
+    "revision": "ce713a0013bb7090305edfb8e3773a07ccae35c1",
+    "files": [
+      {
+        "name": "model-00001-of-00002.safetensors",
+        "bytes": 4280494809,
+        "sha256": "e58e5ed66324cdc0ce22f51d4d71a9b2db8c24f666278d1b71c3440a18c0f163"
+      },
+      {
+        "name": "model-00002-of-00002.safetensors",
+        "bytes": 2548805689,
+        "sha256": "5ae9ab6d6e86dd4d8f7eb6957eb7ad151121431df3855516e89c185824d640cf"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 32169626,
+        "sha256": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+      },
+      {
+        "name": "chat_template.jinja",
+        "bytes": 16317,
+        "sha256": "781d10940fbc44be40064b5d43a056fc486c84ceaa55538226368b57314132bf"
+      },
+      {
+        "name": "config.json",
+        "bytes": 36493,
+        "sha256": "8b2b956fab049146585c693a08d1cd625cef8c84d8eb7ea556cf826d0565b92a"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 295363,
+        "sha256": "edfcf22ac78bded1b0518358c2672596f9267d361c433fad7e593f7238bc15cb"
+      },
+      {
+        "name": "processor_config.json",
+        "bytes": 902,
+        "sha256": "1bd0d00776284f369c1eff5fb631e865dfcdca861e0b7d60dbef27fcf37436a8"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 21700,
+        "sha256": "16f4a5a617a11af24b4bf474109800989e7d2b5b1ca22f73a561ec2398308e8d"
+      }
+    ]
+  },
+  {
+    "id": "LiquidAI/LFM2.5-8B-A1B-MLX-4bit",
+    "label": "LFM 2.5 8B-A1B",
+    "revision": "2e92b640a63d47ad4dcf81a19a366b902356b3bc",
+    "files": [
+      {
+        "name": "LICENSE",
+        "bytes": 10574,
+        "sha256": "4d28ca14dedc0b3d0fcc2b3339f0e79931faa33874f3d24f522183a8fc70068c"
+      },
+      {
+        "name": "chat_template.jinja",
+        "bytes": 4674,
+        "sha256": "f434e8c96e6c0a63a022a3ad0a299bb94e58aa90e3c9ebe65034f8e8c6188aa9"
+      },
+      {
+        "name": "config.json",
+        "bytes": 1858,
+        "sha256": "d84a36881f9cb75105ad4810945668d5a2f6911dce85011d181af928cb955e59"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 4834029941,
+        "sha256": "3cc15631acc1894b3584ac11fb4122beee50b604e1a0be575da686cee87aa3a4"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 40148,
+        "sha256": "c6453667bbe2ef15b95e93d69b091e1eaa853796ce9efde88f9c92133ae92d2b"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 17905598,
+        "sha256": "695be7802a0e4b8a81048f0ff5ebb7fc811a0ba5a6be63dbb24deb5a81096f41"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 315,
+        "sha256": "b53c3caceb7fa0de424e1aa67b3cc5008cd2f8b8d2426a8fa221ef3cf1a949d5"
+      }
+    ]
+  },
+  {
+    "id": "mlx-community/gemma-4-E2B-it-qat-4bit",
+    "label": "Gemma 4 E2B",
+    "revision": "42f62737af7a9fd8c1d55d79666c1a217be4e2e2",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "bytes": 16804,
+        "sha256": "33204f1acb5bd0002713e16a593847f24ceeafe711ed88bda2a352dc996a3373"
+      },
+      {
+        "name": "config.json",
+        "bytes": 31198,
+        "sha256": "e996bc6f3887d18d1176438680b17c24e988576d5c15a43ccf3a482a737a8f7e"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 4329240325,
+        "sha256": "d52e64b9cb669c65da88c1597fe12ab90e63ab9f79cc1b053eb1fa8bb06c493f"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 218323,
+        "sha256": "8ee3112362c6dfa13a26df2da4592c0a9aa541013918469accd86d7e8a54b11a"
+      },
+      {
+        "name": "processor_config.json",
+        "bytes": 902,
+        "sha256": "1bd0d00776284f369c1eff5fb631e865dfcdca861e0b7d60dbef27fcf37436a8"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 32169626,
+        "sha256": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 2740,
+        "sha256": "080d9e1aff284e2f6043889cd05367966f7c7b80e025fbc0b06745e218158656"
+      }
+    ]
+  },
+  {
+    "id": "mlx-community/gemma-4-E4B-it-qat-mobile",
+    "label": "Gemma 4 Mobile E4B",
+    "revision": "659820526b0c35dc548eca973741b3efe8ae8a35",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "bytes": 18569,
+        "sha256": "0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5"
+      },
+      {
+        "name": "config.json",
+        "bytes": 7848,
+        "sha256": "1e9f1a8ee636f9d327de524c3721d7ae318cd671284753b4c1c022d8c0409697"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 3455955670,
+        "sha256": "21f9454498531e6bae2d4960ea8fb653628f35ac9e1e7f2f575db00a8b0a3572"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 288914,
+        "sha256": "4263f921e23fe7705f512cf4cde65b865ca9f591b8165a44fdc0a207a0e69a9a"
+      },
+      {
+        "name": "processor_config.json",
+        "bytes": 1689,
+        "sha256": "32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 32169626,
+        "sha256": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 3728,
+        "sha256": "b8045a4576903e86903291d5cbdd4adfc8859e9ce3c98621bdbd957f73ed394b"
+      }
+    ]
+  },
+  {
+    "id": "mlx-community/gemma-4-E2B-it-qat-mobile",
+    "label": "Gemma 4 Mobile E2B",
+    "revision": "0548ff6ddfb85b478bbb7d3294545e8974d47f1c",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "bytes": 18569,
+        "sha256": "0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5"
+      },
+      {
+        "name": "config.json",
+        "bytes": 7725,
+        "sha256": "1a76f46095383dceced13f1552d4d2d6e069fdea244c1e2da7a9f7ecac3d0b27"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 2398140572,
+        "sha256": "5d22f208758cc75d7909d598aa1ce65eac70dd8e9c50ef9e5b1a98567a3a4ab3"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 259403,
+        "sha256": "59f62490d89583ef03b1604baded14f3b86b2485e7eb963cf3a7afd96124acd1"
+      },
+      {
+        "name": "processor_config.json",
+        "bytes": 1689,
+        "sha256": "32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 32169626,
+        "sha256": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 3728,
+        "sha256": "b8045a4576903e86903291d5cbdd4adfc8859e9ce3c98621bdbd957f73ed394b"
+      }
+    ]
+  },
+  {
+    "id": "lmstudio-community/LFM2.5-1.2B-Instruct-MLX-4bit",
+    "label": "LFM 2.5 1.2B",
+    "revision": "273d9c018a22efd2fca5f1d7fd73a79d3833cd8d",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "bytes": 3695,
+        "sha256": "6f0f155d014662a4c3eef76d6e8add75293d25ae87817b556e6e07c10c007fba"
+      },
+      {
+        "name": "config.json",
+        "bytes": 1572,
+        "sha256": "3201758c1b68e92a8102583626b0d76f70ff4c6fc2e2b99d32e96cdbe6788cea"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 658540248,
+        "sha256": "b9dc31e3598f06a4152cee41ee377f9e56a9c719f2deb7441f4d267930082361"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 23414,
+        "sha256": "3074009e9be56358bf8edc25354572cbca2b5a625e02f8a2c2789a656f51f5a1"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 4733383,
+        "sha256": "2221c71b5dce048a8abae62843b92bd7deec13cc153f95fa6e3327a47b79a7da"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 4564,
+        "sha256": "d511168753c052d39b5562d6d615fb5fb1a65638d81b5fff0c9cd99fbc87da67"
+      }
+    ]
+  },
+  {
+    "id": "mlx-community/Qwen3-1.7B-4bit",
+    "label": "Qwen 3 1.7B",
+    "revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+    "files": [
+      {
+        "name": "added_tokens.json",
+        "bytes": 707,
+        "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680"
+      },
+      {
+        "name": "config.json",
+        "bytes": 937,
+        "sha256": "507a6701220524eb8b283425bf0856a9ae4f21f4052e563896ddd668994b1dc7"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 968080210,
+        "sha256": "0e86d9677e519323849eac1bc272caae88567a481ff188c431f70be543d9995f"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 49731,
+        "sha256": "1e3058d4ba4b04e4de35b74467725cbef90ff022198404218e48f21adc9cfa15"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 613,
+        "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 9706,
+        "sha256": "253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ]
+  },
+  {
+    "id": "mlx-community/Qwen3-0.6B-4bit",
+    "label": "Qwen 3 0.6B",
+    "revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
+    "files": [
+      {
+        "name": "added_tokens.json",
+        "bytes": 707,
+        "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680"
+      },
+      {
+        "name": "config.json",
+        "bytes": 937,
+        "sha256": "15d3ac26c043ae477273ed5802ee0f0b33bb14f18c9d3dd70910c02d906e3f1f"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 335450584,
+        "sha256": "392e8d466d56100ada00eb82031fb854297fc9e389b7d303eba3af114e87bce2"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 49731,
+        "sha256": "7b294141456f6904936db03c00bca50fb5f6198f652fe8483f9cd2a1018accfb"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 613,
+        "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 9706,
+        "sha256": "253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ]
+  }
+]
