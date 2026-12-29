@@ -116,6 +116,7 @@ export interface SendTurnInput {
    * context, while a fresh replay retains the visible attachment marker. */
   images?: TurnImageInput[];
   model?: string;
+  engineClass?: import("../shared/engine-tiers.ts").ModelClass; // the class this turn asks for: Atomic Engine (Auto) starts there
   effort?: EffortLevel;
   variant?: string;
   resumeCursor?: unknown;
@@ -374,6 +375,12 @@ export interface ProviderAdapter {
    *   may already be running, and replaying them would execute them twice. */
   steer?(threadId: ThreadId, text: string): Promise<SteerOutcome>;
   hasSession(threadId: ThreadId): boolean;
+  /** End an idle provider process kept alive for this thread between turns,
+   * resolving once it has exited. Called before Atomic deletes the thread's
+   * working folder: Windows refuses to delete a live process's cwd. A
+   * running turn is left alone. Optional: drivers without such processes
+   * have nothing to release. */
+  releaseThread?(threadId: ThreadId): Promise<void>;
   stopAll(): Promise<void>;
   onEvent(listener: RuntimeEventListener): () => void;
 }
@@ -391,6 +398,9 @@ export interface ProviderSnapshot {
    * login, or the workspace API key. */
   account?: { email?: string; organization?: string; method?: "login" | "api-key" };
   version?: string | null;
+  /** Where the engine's program was found on this computer, so setup can say
+   * "found at ..." instead of leaving the person to guess which copy runs. */
+  location?: string;
   /** A non-blocking provider update that unlocks newer capabilities. The
    * engine remains usable; renderer surfaces the exact terminal command. */
   update?: {

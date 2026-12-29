@@ -29,6 +29,7 @@ it.each(["already busy", "became busy during approval"])(
         expect(response.ok, `${method} ${path}: ${JSON.stringify(value)}`).toBe(true);
         return value;
       };
+      await api("PATCH", "/api/config", { features: { allBotCollaboration: true } });
       const source = (await control("new-bot", "--name", "External gateway")).bot;
       const peer = (await control("new-bot", "--name", "Occupied peer")).bot;
       const sourceThread = source.activeTaskId;

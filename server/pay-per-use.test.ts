@@ -79,6 +79,24 @@ describe("PayPerUseEpisodes", () => {
     expect(store.history()[0]).toMatchObject({ localUntil: now, endedAt: now });
   });
 
+  it("asks the Private Bot again for the other payer's key, and once an unanswered pause is over", () => {
+    const store = new PayPerUseEpisodes(dir, (episode) => announced.push(episode), () => now, { scope: "personal" });
+    store.keyBandUsed(undefined);
+    store.keepGoing();
+    now += MINUTE;
+    store.keyBandUsed(undefined, undefined, true);
+    expect(store.current()).toMatchObject({ company: true });
+    expect(store.current()?.keptGoingAt).toBeUndefined();
+    store.pause();
+    const paused = store.current()!.id;
+    store.keyBandUsed(undefined, undefined, true);
+    expect(store.current()!.id).toBe(paused);
+    now += DEFAULT_PAUSE_MS + MINUTE;
+    store.keyBandUsed(undefined, undefined, true);
+    expect(store.current()!.id).not.toBe(paused);
+    expect(store.pausedUntil()).toBeUndefined();
+  });
+
   it("records \"Keep going\" on the open episode only, once, across a restart", () => {
     const store = episodes();
     expect(store.keepGoing()).toBeUndefined();
@@ -95,7 +113,7 @@ describe("PayPerUseEpisodes", () => {
   it("survives a restart, in a private file, and drops malformed episodes", () => {
     episodes().keyBandUsed(now + 30 * MINUTE);
     const file = join(dir, PAY_PER_USE_FILE);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(episodes().current()).toMatchObject({ resumesAt: now + 30 * MINUTE });
     expect(JSON.parse(readFileSync(file, "utf8")).version).toBe(1);
     writeFileSync(file, JSON.stringify({ version: 1, episodes: [{ id: "a", startedAt: now }, { id: 3 }, { id: "b", startedAt: "x" }] }));

@@ -40,8 +40,12 @@ function fakeRtk(dir: string): string {
   return path;
 }
 
+// RTK is not offered on Windows (rtkBinary returns null there, see the
+// per-platform block below), and its launcher and fake binary are sh scripts.
+const posixIt = it.skipIf(process.platform === "win32");
+
 describe("RTK rewrite", () => {
-  it("puts Atomic's launcher, by absolute path, where RTK put rtk", () => {
+  posixIt("puts Atomic's launcher, by absolute path, where RTK put rtk", () => {
     const launcher = fakeRtk(scratch());
     expect(rtkRewrite(launcher, "git status")).toBe(`${shellQuote(launcher)} git status`);
     expect(rtkRewrite(launcher, "cd src && git log -5")).toBe(`cd src && ${shellQuote(launcher)} git log -5`);
@@ -77,7 +81,7 @@ describe("RTK rewrite", () => {
 });
 
 describe("RTK launcher", () => {
-  it("keeps RTK's files in Atomic's folder and turns telemetry off", () => {
+  posixIt("keeps RTK's files in Atomic's folder and turns telemetry off", () => {
     const script = rtkLauncherScript("/Applications/Atomic.app/Contents/Resources/rtk/rtk", "/Users/x/.atomic-app/rtk");
     expect(script).toContain("unset RTK_TRUST_PROJECT_FILTERS RTK_TELEMETRY_URL RTK_TELEMETRY_TOKEN");
     expect(script).toContain("RTK_TELEMETRY_DISABLED=1");
@@ -87,7 +91,7 @@ describe("RTK launcher", () => {
     expect(script.trim().split("\n").at(-1)).toBe(`exec '/Applications/Atomic.app/Contents/Resources/rtk/rtk' "$@"`);
   });
 
-  it("is written only when this build has the RTK program", () => {
+  posixIt("is written only when this build has the RTK program", () => {
     const dir = scratch();
     expect(rtkBinary({ OMB_RTK_BINARY: join(dir, "missing") }, join(dir, "server"))).toBeNull();
     const binary = fakeRtk(dir);
@@ -109,7 +113,7 @@ describe("RTK launcher", () => {
 });
 
 describe("RTK approvals see the original command", () => {
-  it("rewrites only an allowed shell command, after the approval", () => {
+  posixIt("rewrites only an allowed shell command, after the approval", () => {
     const launcher = fakeRtk(scratch());
     const ask = { tool: "Bash", input: { command: "git push origin main", description: "push" } };
     expect(rtkInputOnAllow(ask, { command: launcher }, undefined)).toEqual({ command: `${shellQuote(launcher)} git push origin main`, description: "push" });
@@ -162,6 +166,26 @@ describe("RTK approvals see the original command", () => {
   });
 });
 
+describe("GOD MODE hook helper", () => {
+  const ask = (input: string) => spawnSync(process.execPath, [SPAWNED_PROXIES.godModeHook], {
+    input, encoding: "utf8", env: { ...process.env, OMB_GOD_MODE_WORKSPACE: "/Users/user/repos/app" },
+  });
+  const bash = (command: string) => JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } });
+
+  it("asks for a stop, and for a call it cannot read", () => {
+    for (const input of [bash("rm -rf ~/Documents"), "not json", "{}"]) {
+      const result = ask(input);
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout).hookSpecificOutput).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "ask" });
+    }
+  });
+  it("says nothing about everything else", () => {
+    for (const command of ["vercel --prod", "rm -rf /Users/user/repos/app/dist", "cd a && gh pr view 1 2>&1 | head"]) {
+      expect(ask(bash(command))).toMatchObject({ status: 0, stdout: "" });
+    }
+  });
+});
+
 describe("RTK hook helper", () => {
   const hook = (payload: unknown, launcher: string) => spawnSync(process.execPath, [SPAWNED_PROXIES.rtkHook], {
     input: JSON.stringify(payload),
@@ -169,7 +193,7 @@ describe("RTK hook helper", () => {
     env: { ...process.env, OMB_RTK_COMMAND: launcher },
   });
 
-  it("hands Claude the RTK form of a Bash command, and no permission decision", () => {
+  posixIt("hands Claude the RTK form of a Bash command, and no permission decision", () => {
     const dir = scratch();
     const launcher = fakeRtk(dir);
     const result = hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "cargo test", timeout: 5 }, cwd: dir }, launcher);

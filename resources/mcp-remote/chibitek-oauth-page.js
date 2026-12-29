@@ -31,11 +31,11 @@ function escapeHtml(value) {
 
 function page({ brand, failed = false, detail = "" }) {
   const product = productFor(brand);
-  const title = failed ? "Connection needs attention" : "You’re connected";
+  const title = failed ? "Connection needs attention" : "Sign-in received";
   const safeDetail = failed
     ? escapeHtml(detail || "The secure sign-in could not be completed. Return to Atomic and try again.")
-    : `${product.name} is securely connected to Atomic and ready to work.`;
-  const status = failed ? "Connection incomplete" : "Secure connection complete";
+    : "Return to Atomic to check whether the connection completed. Receiving this sign-in does not confirm the connection yet.";
+  const status = failed ? "Connection incomplete" : "Check connection in Atomic";
 
   return `<!doctype html>
 <html lang="en">
@@ -197,7 +197,6 @@ function page({ brand, failed = false, detail = "" }) {
       </div>
     </section>
   </main>
-  ${failed ? "" : "<script>setTimeout(() => window.close(), 1400);</script>"}
 </body>
 </html>`;
 }

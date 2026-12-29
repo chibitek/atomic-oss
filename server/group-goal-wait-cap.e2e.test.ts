@@ -66,6 +66,7 @@ beforeAll(async () => {
   writeFileSync(join(staticDir, "index.html"), "<!doctype html><title>Goal wait cap test</title>");
   writeFileSync(join(staticDir, "assets", "smoke.css"), "body{}");
   writeFileSync(join(data, "config.json"), JSON.stringify({
+    features: { allBotCollaboration: true },
     instances: {
       reassignLead: fixture("Reassigning lead", {
         FAKE_CLAUDE_MODE: "happy",

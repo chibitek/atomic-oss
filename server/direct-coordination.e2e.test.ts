@@ -14,6 +14,7 @@ async function fixture(test: (f: any) => Promise<void>, fakeEnv: NodeJS.ProcessE
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   try {
+    await api("/api/config", { features: { allBotCollaboration: true } }, "PATCH");
     const chief = (await cli("new-bot", "--name", "Clive", "--section", "Leadership")).bot;
     const lead = (await cli("new-bot", "--name", "Engineering lead", "--section", "Engineering")).bot;
     const specialist = (await cli("new-bot", "--name", "Reviewer", "--section", "Engineering")).bot;
@@ -59,7 +60,7 @@ it("lets a specialist hand work up to its supervising Chief one to one, and no o
   // the other team's Chief never receives the work itself.
   expect(response.result.isError).toBe(false);
   const relayed = JSON.parse(response.result.content[0].text);
-  expect(relayed.relayed).toContain("on another team");
+  expect(relayed.relayed).toContain("cannot be contacted directly");
   expect(relayed.relayed).toContain("to route");
   expect(relayed.accepted[0].botId).not.toBe(f.chief.id);
   expect(f.nodes().filter((node: any) => node.botId === f.chief.id)).toHaveLength(1);
@@ -557,7 +558,8 @@ it("queues a recipient at capacity, preserving its existing task and resuming on
 // the work: the new turn runs now, the assignments stay out, and it is told
 // which ones — otherwise the model assumes its fan-out died and resends it.
 it("runs a message sent while a teammate works, keeps the assignment, and names it in that turn", () => fixture(async f => {
-  f.plan[f.lead.id] = { delayMs: 4000, reply: "CSV export implemented" };
+  const childGate = join(f.session.info.dataDir, "child-ready");
+  f.plan[f.lead.id] = { gateFile: childGate, reply: "CSV export implemented" };
   f.plan[f.chief.id] = { turns: [
     { steps: structuredClone(f.plan[f.chief.id].steps), reply: "Assigned to Engineering" },
     { reply: "Noted; Engineering is still working on it" },
@@ -567,6 +569,8 @@ it("runs a message sent while a teammate works, keeps the assignment, and names 
   await expect.poll(() => f.nodes().find((node: any) => node.parentId)?.status, { timeout: 15_000 }).toBe("running");
   const assignment = f.nodes().find((node: any) => node.parentId);
 
+  // Wait for the delegating turn to settle before testing a new user turn.
+  await expect.poll(async () => (await f.api("/api/bots?messages=0")).bots.find((bot: { id: string; busy: boolean }) => bot.id === f.chief.id).busy, { timeout: 15_000 }).toBe(false);
   const receipt = await f.api(`/api/bots/${f.chief.id}/messages`, { text: "Also make sure the export is UTF-8.", threadId: f.chief.activeTaskId });
   // It ran; it was not held behind the outstanding work.
   expect(receipt.queued).toBeUndefined();
@@ -585,6 +589,7 @@ it("runs a message sent while a teammate works, keeps the assignment, and names 
   expect(steered.system).not.toContain("Assignments you already sent are still outstanding");
   // The teammate was never touched: it finishes and still returns here.
   expect(f.nodes().find((node: any) => node.id === assignment.id).status).not.toBe("cancelled");
+  writeFileSync(childGate, "complete the fixture teammate");
   expect((await f.wait()).status).toBe("settled");
   expect(f.nodes().every((node: any) => node.status === "completed")).toBe(true);
   expect((await f.messages(f.chief.activeTaskId)).some((message: any) => message.tool?.name === "Engineering lead replied")).toBe(true);
@@ -712,6 +717,9 @@ it("stops a waiting source without reaching into the teammate already working", 
   await expect.poll(() => f.nodes().find((node: any) => node.parentId)?.status, { timeout: 20_000 }).toBe("completed");
   expect(f.nodes().find((node: any) => node.parentId).result).toContain("Finished after the source was stopped");
   await expect.poll(async () => (await f.messages(f.chief.activeTaskId)).some((message: any) => message.tool?.name === "Engineering lead replied")).toBe(true);
+  // The chip carries the report, so a phone can show it without the thread.
+  const replied = (await f.messages(f.chief.activeTaskId)).find((message: { tool?: { name?: string } }) => message.tool?.name === "Engineering lead replied");
+  expect(replied.tool.output).toContain("Finished after the source was stopped");
   // ...but nothing resumes the conversation the person stopped.
   expect(f.evidence().filter((turn: any) => turn.botId === f.chief.id)).toHaveLength(1);
   expect((await f.messages(f.chief.activeTaskId)).some((message: any) => message.text === "The requested CSV export is implemented and verified")).toBe(false);

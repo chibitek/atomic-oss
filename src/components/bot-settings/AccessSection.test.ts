@@ -95,6 +95,15 @@ function render(bot: Bot, derived = makeDerived()) {
 }
 
 describe("AccessSection always-allowed list", () => {
+  it("shows a long MCP server name in full, wrapping instead of truncating", () => {
+    fixture.servers = [{ name: "chibitek-mochii-production-workspace-mcp-server-for-administrators", enabled: true }];
+    const markup = render(makeBot());
+    const name = markup.match(/<div class="([^"]*)" data-mcp-name="[^"]*">([^<]*)<\/div>/);
+    expect(name?.[2]).toBe("chibitek-mochii-production-workspace-mcp-server-for-administrators");
+    expect(name?.[1]).toContain("wrap-anywhere");
+    expect(name?.[1]).not.toContain("truncate");
+  });
+
   it("keeps per-bot MCP changes disabled while any task is active", () => {
     fixture.servers = [{ name: "notes", enabled: true }, { name: "offline", enabled: false }];
     const markup = render(makeBot({ busy: true, mcpServers: ["notes"] }));

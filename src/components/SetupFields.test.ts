@@ -25,8 +25,8 @@ describe("SetupFields", () => {
   });
 
   it("is ready only when every box it asks for is filled in the right shape", () => {
-    expect(setupReady(ask("azureOpenai"), { url: "https://openai.example.invalid/openai/v1", model: "" })).toBe(false);
-    expect(setupReady(ask("azureOpenai"), { url: "https://openai.example.invalid/openai/v1/", model: "dep" })).toBe(true);
+    expect(setupReady(ask("azureOpenai"), { url: "https://example.openai.azure.com/openai/v1", model: "" })).toBe(false);
+    expect(setupReady(ask("azureOpenai"), { url: "https://example.openai.azure.com/openai/v1/", model: "dep" })).toBe(true);
     expect(setupReady(undefined, { url: "", model: "" })).toBe(true);
     expect(setupBody(ask("bedrock"), { url: " https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1/ ", model: "" }))
       .toEqual({ url: "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1" });

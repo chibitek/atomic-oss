@@ -36,6 +36,29 @@ describe("UpdateBanner", () => {
     expect(html).not.toContain("Try again");
   });
 
+  it("asks for the one-time approval before an update on a copy macOS installed as root", () => {
+    fixture.state = { status: "available", version: "0.2.0", adminRequired: true, adminRepairable: true };
+    vi.stubGlobal("window", { ogb: { updater: { allowUpdates: vi.fn() } } });
+    const html = renderToStaticMarkup(createElement(UpdateBanner));
+    expect(html).toContain("Allow updates");
+    expect(html).toContain("Approve once");
+    expect(html).not.toContain("Download");
+  });
+
+  it("shows why the approval did not go through and offers it again", () => {
+    fixture.state = { status: "available", version: "0.2.0", adminRequired: true, adminRepairable: true, adminMessage: "Approval was cancelled." };
+    vi.stubGlobal("window", { ogb: { updater: { allowUpdates: vi.fn() } } });
+    const html = renderToStaticMarkup(createElement(UpdateBanner));
+    expect(html).toContain("Approval was cancelled.");
+    expect(html).toContain("Allow updates");
+  });
+
+  it("keeps the plain Download button when no approval can help", () => {
+    const html = render({ status: "available", version: "0.2.0", adminRequired: true, adminRepairable: false });
+    expect(html).toContain("Download");
+    expect(html).not.toContain("Allow updates");
+  });
+
   it("offers restart only after native preparation is complete", () => {
     const html = render({ status: "downloaded", version: "0.2.0" });
     expect(html).toContain("0.2.0 is ready");
@@ -76,6 +99,23 @@ describe("UpdateBanner", () => {
     expect(html).toContain("Free some space");
     expect(html).toContain("Quit and reopen Atomic");
     expect(html).not.toContain("Try again</button>");
+  });
+});
+
+describe("Allow updates button", () => {
+  it("is released when the approval call settles, so a second refusal with the same message cannot leave it on Waiting for approval", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("./UpdateBanner.tsx", import.meta.url), "utf8");
+    const click = source.slice(source.indexOf('setPending("allow")'), source.indexOf("disabled={pending !== null}"));
+    expect(click).toContain("allowUpdates");
+    expect(click).toMatch(/\.finally\(\(\) => setPending\(null\)\)/);
+  });
+
+  it("falls back to the plain Download button once the repair has failed for a reason approval cannot fix", () => {
+    const html = render({ status: "available", version: "0.2.0", adminRequired: true, adminRepairable: false });
+    expect(html).toContain("Download");
+    expect(html).not.toContain("administrator approval did not go through");
+    expect(html).not.toContain("Waiting for approval");
   });
 });
 

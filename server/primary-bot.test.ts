@@ -144,6 +144,10 @@ describe("words", () => {
     expect(prompt).toContain("[Primary Bot sweep from Atomic, not from the person.");
     expect(prompt).toContain('F1. Ada\'s thread "t1 title" failed: "boom" (bot_id "ada", thread_id "t1").');
     expect(prompt).toContain("retry_thread");
+    // A sweep turn is a bounded coordination turn: delegate_bot is not in its
+    // catalog and the harness refuses it, so the prompt names coordinate_bots.
+    expect(prompt).toContain("coordinate_bots");
+    expect(prompt).not.toMatch(/Use delegate_bot/);
     expect(prompt).toContain("Never answer an approval or a question for the person");
     expect(prompt).not.toMatch(/—/);
   });

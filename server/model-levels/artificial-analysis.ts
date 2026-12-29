@@ -1,15 +1,18 @@
 // Artificial Analysis, the primary source of model classes
 // (docs/chibitek/engine-tiers.md, "Model classes"). Its free Data API:
 //
-//   GET https://artificialanalysis.ai/api/v2/data/llms/models
+//   GET https://artificialanalysis.ai/api/v2/language/models/free?page=1
 //   x-api-key: <key>
 //
-// returns { status, prompt_options, data: [...] }, one row per model and
-// effort variant ("GPT-6 Astra (medium)"), each with `evaluations`
-// (artificial_analysis_intelligence_index among them), `pricing` and
-// `median_output_tokens_per_second`. The free tier allows 1,000 requests a
-// day; Atomic makes one a week. Attribution to https://artificialanalysis.ai/
-// is required wherever the data is shown.
+// returns { tier, intelligence_index_version, pagination, data: [...] }, one
+// row per model and effort variant ("GLM-5.3 (Max)"), each with
+// `evaluations` (artificial_analysis_intelligence_index among them), the
+// index's cost per task, input and output `pricing`, and `performance_v3`.
+// It replaced /api/v2/data/llms/models, which has answered HTTP 410 since
+// 2026-11-04 (https://artificialanalysis.ai/data-api/migrate-v2-data). The
+// free tier allows 100 requests a day; Atomic reads its few pages once a
+// week. Attribution to https://artificialanalysis.ai/ is required wherever
+// the data is shown.
 //
 // The key is read from the process environment, else from the
 // ARTIFICIAL_ANALYSIS_API_KEY line of ~/.atomic/.env (Atomic Engine's file).
@@ -22,7 +25,9 @@ import { join } from "node:path";
 import type { FetchLike } from "./fetch.ts";
 import type { AaEffort, AaRow, AaSnapshot } from "./types.ts";
 
-export const AA_MODELS_URL = "https://artificialanalysis.ai/api/v2/data/llms/models";
+export const AA_MODELS_URL = "https://artificialanalysis.ai/api/v2/language/models/free";
+/** More pages than the list has; a response that never ends stops here. */
+const MAX_PAGES = 10;
 export const AA_KEY_VARIABLE = "ARTIFICIAL_ANALYSIS_API_KEY";
 export const AA_ATTRIBUTION = "Model intelligence, price and speed data from Artificial Analysis (https://artificialanalysis.ai/).";
 
@@ -86,6 +91,17 @@ export function parseAaName(name: string): { base: string; effort: AaEffort } {
 }
 
 const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+const part = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
+
+/** The 3:1 input to output price Artificial Analysis publishes, worked out
+ * from the two prices where the response has only those (the free tier). */
+function blendedPrice(pricing: Record<string, unknown>): number | null {
+  const blended = num(pricing.price_1m_blended_3_to_1);
+  if (blended !== null) return blended;
+  const input = num(pricing.price_1m_input_tokens);
+  const output = num(pricing.price_1m_output_tokens);
+  return input === null || output === null ? null : Math.round((3 * input + output) / 4 * 1000) / 1000;
+}
 
 /** Reads the API's response into rows. A row without a name, an id or an
  * Intelligence Index is dropped rather than guessed at; a speed of 0 means
@@ -99,12 +115,11 @@ export function parseAaResponse(body: unknown): AaRow[] {
     const r = item as Record<string, unknown>;
     const name = typeof r.name === "string" ? r.name.trim() : "";
     const id = typeof r.id === "string" ? r.id : "";
-    const evaluations = r.evaluations && typeof r.evaluations === "object" ? r.evaluations as Record<string, unknown> : {};
-    const intelligence = num(evaluations.artificial_analysis_intelligence_index);
+    const intelligence = num(part(r.evaluations).artificial_analysis_intelligence_index);
     if (!name || !id || intelligence === null) continue;
-    const pricing = r.pricing && typeof r.pricing === "object" ? r.pricing as Record<string, unknown> : {};
-    const creator = r.model_creator && typeof r.model_creator === "object" ? r.model_creator as Record<string, unknown> : {};
-    const speed = num(r.median_output_tokens_per_second);
+    const creator = part(r.model_creator);
+    const speed = num(part(r.performance_v3).mean_output_tokens_per_second) ?? num(r.median_output_tokens_per_second);
+    const costPerTask = num(part(part(r.artificial_analysis_intelligence_index_cost).cost_per_task).total_cost);
     rows.push({
       id,
       name,
@@ -112,27 +127,37 @@ export function parseAaResponse(body: unknown): AaRow[] {
       creator: typeof creator.name === "string" ? creator.name : "",
       releaseDate: typeof r.release_date === "string" ? r.release_date : null,
       intelligence,
-      pricePer1M: num(pricing.price_1m_blended_3_to_1),
+      pricePer1M: blendedPrice(part(r.pricing)),
       tokensPerSecond: speed !== null && speed > 0 ? speed : null,
+      ...(costPerTask !== null && costPerTask > 0 ? { costPerTask } : {}),
     });
   }
   return rows;
 }
 
-/** One request to the Data API. Errors name the status, never the key. */
+/** Every page of the Data API's models. Errors name the status, never the key. */
 export async function fetchArtificialAnalysis(
   key: string,
   options: { fetch: FetchLike; now?: () => Date; timeoutMs?: number },
 ): Promise<AaSnapshot> {
-  const response = await options.fetch(AA_MODELS_URL, {
-    signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
-    headers: { accept: "application/json", "x-api-key": key },
-  });
-  if (!response.ok) {
-    const why = response.status === 401 ? "the API key was refused" : response.status === 429 ? "the daily request limit was reached" : "request failed";
-    throw new Error(`artificial-analysis: HTTP ${response.status} (${why})`);
+  const rows: AaRow[] = [];
+  let indexVersion: string | undefined;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const response = await options.fetch(`${AA_MODELS_URL}?page=${page}`, {
+      signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+      headers: { accept: "application/json", "x-api-key": key },
+    });
+    if (!response.ok) {
+      const why = response.status === 401 ? "the API key was refused" : response.status === 429 ? "the daily request limit was reached"
+        : response.status === 410 ? "the endpoint was retired; Atomic needs an update" : "request failed";
+      throw new Error(`artificial-analysis: HTTP ${response.status} (${why})`);
+    }
+    const body: unknown = await response.json();
+    rows.push(...parseAaResponse(body));
+    const version = part(body).intelligence_index_version;
+    if (typeof version === "string" || typeof version === "number") indexVersion = String(version);
+    if (part(part(body).pagination).has_more !== true) break;
   }
-  const rows = parseAaResponse(await response.json());
   if (rows.length === 0) throw new Error("artificial-analysis: no usable rows");
-  return { fetchedAt: (options.now?.() ?? new Date()).toISOString(), rows };
+  return { fetchedAt: (options.now?.() ?? new Date()).toISOString(), ...(indexVersion ? { indexVersion } : {}), rows };
 }

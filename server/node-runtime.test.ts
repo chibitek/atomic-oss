@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { augmentedPath, registerPathDir, resetPathCacheForTests } from "./env-path.ts";
-import { bundledNpmCli, ensureNodeShim, nodeRuntimeStatus, nodeShimDir, nodeShimScript, npmLaunch } from "./node-runtime.ts";
+import { bundledNpmCli, ensureNodeShim, ensureNpxShim, nodeRuntimeStatus, nodeShimDir, nodeShimScript, npmLaunch } from "./node-runtime.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const dirs: string[] = [];
@@ -95,6 +95,16 @@ describe("the node shim", () => {
     writeFileSync(join(nodeShimDir(base), "unrelated"), "");
     ensureNodeShim({ baseDir: base, electron: true, execPath: "/new/Atomic", platform: "darwin" });
     expect(readFileSync(join(nodeShimDir(base), "node"), "utf8")).toContain("/new/Atomic");
+  });
+
+  it("puts npx beside it, run by the npm Atomic ships, and only where both exist", () => {
+    const base = scratch();
+    const bundled = { baseDir: base, env: { OMB_RESOURCES_PATH: "/Resources" }, bundledNpm: () => "/data/npm/bin/npm-cli.js", execPath: "/x/Atomic", platform: "darwin" as const };
+    expect(ensureNpxShim({ ...bundled, electron: false })).toBeNull();
+    expect(ensureNpxShim({ ...bundled, electron: true, bundledNpm: () => null })).toBeNull();
+    const shim = ensureNpxShim({ ...bundled, electron: true });
+    expect(shim).toBe(join(nodeShimDir(base), "npx"));
+    expect(readFileSync(shim!, "utf8")).toContain(`exec '/x/Atomic' --require '${join(nodeShimDir(base), "clear-run-as-node.cjs")}' '/data/npm/bin/npx-cli.js' "$@"`);
   });
 });
 

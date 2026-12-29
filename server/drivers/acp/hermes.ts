@@ -13,7 +13,7 @@ import { parse as parseYaml } from "yaml";
 import type { ModelCatalog } from "../../contracts.ts";
 import { resolveCli } from "../../procs.ts";
 import { planOptions } from "../../spawn-command.ts";
-import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, mergeLocalInject } from "../local-inject.ts"; import { withoutUnderSizedLocalModels } from "../hermes-context-floor.ts";
+import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, mergeLocalInject } from "../local-inject.ts"; import { withoutUnderSizedLocalModels } from "../hermes-context-floor.ts"; import { LOCAL_CONTEXT_CAP } from "../../local-model-memory.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { hermesOnlyHosts } from "./hermes-hosts.ts";
 import { lockHermesMemory } from "./hermes-memory-lock.ts";
@@ -46,7 +46,7 @@ function quoteYaml(value: string): string {
 }
 
 function upsertHermesProvider(text: string, hostId: string, baseUrl: string, apiKey: string): string {
-  const block = [`  ${hostId}:`, `    base_url: ${quoteYaml(baseUrl)}`, `    api_key: ${quoteYaml(apiKey)}`, ""].join(
+  const block = [`  ${hostId}:`, `    base_url: ${quoteYaml(baseUrl)}`, `    api_key: ${quoteYaml(apiKey)}`, `    context_length: ${LOCAL_CONTEXT_CAP}`, ""].join(
     "\n",
   );
   if (/^providers:\s*$/m.test(text)) {
@@ -489,7 +489,7 @@ export async function fetchHermesAcpModels(
       resolve(out);
     };
     timer = setTimeout(() => done([]), hermesAcpModelsTimeoutMs(env));
-    child.once("error", () => done([]));
+    child.once("error", () => done([])); child.stdin?.on("error", () => done([])); // an exited child EPIPEs stdin; unhandled, that crashes the server
     child.once("close", () => {
       if (hardKillTimer) clearTimeout(hardKillTimer);
       done([]);
@@ -615,7 +615,7 @@ const support: AcpSupport = {
   // a longer idle window than the default (a rejected key is caught sooner,
   // from its log, by the core's stderr check).
   promptIdleMs: 300_000,
-  mcpServerLimit: { count: 16, bytes: 56_000 }, // its gateway refuses a 17th, or 65536 bytes once it adds its own fields
+  mcpServerLimit: { count: 64, bytes: 56_000 }, // requires the matching Hermes gateway limit; reserve space below its 65536-byte cap
   loginNote: "Hermes CLI is not installed",
   // No install command: setup never installs Hermes (Erick, 2026-11-08).
   // Nous Research signs in with a Nous Portal API key instead
@@ -628,16 +628,11 @@ const support: AcpSupport = {
     for (const key of ["OPENAI_API_KEY", "OPENROUTER_API_KEY"]) delete env[key];
     lockHermesMemory(env, hermesHome(env));
   },
-  // Full is Hermes' own YOLO switch. `hermes acp` takes no --yolo flag, but
-  // tools/approval.py reads HERMES_YOLO_MODE when it is first imported, in
-  // every entry point, and then skips its dangerous-command prompts (its
-  // hardline blocks stay). Every other level removes it, so a leftover shell
-  // export cannot silently run an Ask bot unprompted. The value is part of
-  // the child's spawn contract, so changing the level respawns Hermes.
-  applyTurnEnv: (env, { fullAuto }) => {
-    if (fullAuto) env.HERMES_YOLO_MODE = "1";
-    else delete env.HERMES_YOLO_MODE;
-  },
+  // tools/approval.py reads HERMES_YOLO_MODE when it is first imported and
+  // then skips its dangerous-command prompts. No level sets it: under Full
+  // Atomic answers those prompts (core.ts), so a leftover shell export
+  // cannot silently run a bot unprompted.
+  applyTurnEnv: (env) => { delete env.HERMES_YOLO_MODE; },
   pickAuthMethod: () => null,
   authFailure: "continue",
   isAuthenticated: () => true,

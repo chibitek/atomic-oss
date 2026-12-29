@@ -126,4 +126,24 @@ describe("team library", () => {
     expect(loaded.team.members[0]?.name).toBe("Ada");
     expect(fetcher).toHaveBeenCalledTimes(6);
   });
+
+  it("rejects malformed percent-encoding in GitHub URLs with a friendly error", async () => {
+    for (const bad of ["https://github.com/org/%E0%A4%A", "https://raw.githubusercontent.com/org/repo/main/%ZZ.md"]) {
+      let caught: unknown;
+      try {
+        githubManifestUrls(bad);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught).not.toBeInstanceOf(URIError);
+      expect((caught as Error).message).toBe("That GitHub path is not supported");
+    }
+
+    const fetcher = vi.fn();
+    await expect(fetchGithubTeam("https://github.com/org/%E0%A4%A", fetcher as unknown as typeof fetch)).rejects.toThrow(
+      "That GitHub path is not supported",
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 });

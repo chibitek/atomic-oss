@@ -1,6 +1,6 @@
 # iOS build 30 verification (phone workspace fixes)
 
-Date: 2026-10-17. Branch `Dev_Erick-ios-workspace-fixes`, worktree `/Users/erick/repos/atomic-ios-native-workspace`. Mochii task f2f5953e-6b4a-4037-a789-b8c11713b0b3 (Atomic project).
+Date: 2026-10-17. Branch `Dev_Erick-ios-workspace-fixes`, worktree `/Users/user/repos/atomic-ios-native-workspace`. Mochii task f2f5953e-6b4a-4037-a789-b8c11713b0b3 (Atomic project).
 
 ## What changed since build 29
 

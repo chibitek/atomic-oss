@@ -6,8 +6,8 @@
 // limit: the turn finishes on the next flat plan with nothing about billing
 // in the chat, only that provider rests, and the ledger books the switch.
 // And the one thing about billing a person hears of: when every subscription
-// that could serve a turn is resting, Atomic stops before a pay-per-use key
-// unless stored approval allows it (Keep going, or a keep-going policy) and
+// that could serve a turn is resting, ordinary bots use a pay-per-use key
+// automatically within the budget, and
 // the app is told once per episode (never the chat); pausing pay-per-use
 // stops turns with one plain line until a subscription is back.
 //
@@ -144,7 +144,7 @@ posixOnly("engine billing e2e", () => {
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: { ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: home, USERPROFILE: home, OMB_PORT: String(PORT),
-        OMB_MODEL_LEVELS_REFRESH: "0", KEY_FIXTURE_KEY: "synthetic-fixture-key" },
+        OMB_MODEL_LEVELS_REFRESH: "0", OMB_TEST_LOCAL_HOSTS: "{}", KEY_FIXTURE_KEY: "synthetic-fixture-key" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stderr!.on("data", (chunk) => (stderr += chunk));
@@ -214,26 +214,20 @@ posixOnly("engine billing e2e", () => {
     expect(stream.frames.filter((frame) => frame.kind === "engines.pay_per_use")).toEqual([]);
   }, 60_000);
 
-  it("stops before a pay-per-use key when every subscription is resting, until Keep going", async () => {
+  it("uses a pay-per-use key automatically when every subscription is resting", async () => {
     expect((await api("POST", "/api/engine-tiers/engines/fakeClaude/rest")).status).toBe(200);
     expect((await api("POST", "/api/engine-tiers/engines/fakeFlat/rest")).status).toBe(200);
     const first = await tieredBot("Briefings", "writing");
     const second = await tieredBot("Recaps", "writing");
 
-    const before = (await getBot(first.id)).messages.length;
-    const refused = await api("POST", `/api/bots/${first.id}/messages`, { text: "Draft today's briefing." });
-    expect(refused.status).toBe(409);
-    expect(refused.body.error).toMatch(/pay-per-use API key|nothing was charged|Keep going/);
-    expect((await getBot(first.id)).messages).toHaveLength(before);
-    expect(await threadModel(first.id, first.threadId)).not.toMatchObject({ instanceId: "fakeKey" });
     expect(keyRequests).toBe(0);
-
+    const one = await turn(first.id, "Draft today's briefing.");
     const waiting = stream.frames.filter((frame) => frame.kind === "engines.pay_per_use");
     expect(waiting.length).toBeGreaterThanOrEqual(1);
-    expect((await engines()).payPerUse[0].turns ?? 0).toBe(0);
+    expect((await engines()).payPerUse[0].turns).toBe(1);
+    expect(keyRequests).toBe(1);
     expect((await api("POST", "/api/engine-tiers/pay-per-use/keep-going")).status).toBe(200);
 
-    const one = await turn(first.id, "Draft today's briefing.");
     const two = await turn(second.id, "Recap the week.");
     for (const messages of [one, two]) {
       expect(errorChips(messages)).toEqual([]);

@@ -37,6 +37,8 @@ import { stepLabel } from "./labels";
 import { UNMANAGED_SETUP, type ManagedSetup } from "./managed";
 import { primaryButton, SupportButton } from "./parts";
 import { GoogleSignInStep } from "./steps/GoogleStep";
+import { StikiSignInSettings } from "../StikiSignInSettings";
+import { AccessStep } from "./steps/AccessStep";
 import { AccountsStep } from "./steps/AccountsStep";
 import { ApiKeysStep } from "./steps/ApiKeysStep";
 import { AtomicEngineStep } from "./steps/AtomicEngineStep";
@@ -56,7 +58,7 @@ import type { PawInterviewAnswers } from "../../../shared/paw";
 /** Screens whose Continue waits for a real result; Skip for now is there
  * unless the organisation requires the step. */
 function needsResult(screen: Screen): boolean {
-  return screen.step === "connect" || screen.step === "google";
+  return screen.step === "connect" || screen.step === "google" || screen.step === "access";
 }
 
 /** Card width per screen: the plan grid and connect screens need the room. */
@@ -113,7 +115,7 @@ export function SetupWizard({
   const screen = screens[Math.min(index, screens.length - 1)]!;
   const key = screenKey(screen);
   const [name, setName] = useState(state.config?.profile?.name ?? "");
-  // Who signed in with Chibitek (Stiki): first name, company and its logo.
+  // Who signed in with chieOS (Stiki): first name, company and its logo.
   const [identity, setIdentity] = useState<WelcomeIdentity>({});
   useEffect(() => {
     const stiki = window.ogb?.stiki;
@@ -202,7 +204,7 @@ export function SetupWizard({
   };
 
   /** Send the interview. Skip for now still sends who you are and whether
-   * you work at Chibitek, so PAW gets the right organization layer. */
+   * the chieOS sign-in is a Chibitek staff account, so PAW gets the right organization layer. */
   const sendInterview = (answers: PawInterviewAnswers, status: StepStatus) => {
     void api("/api/paw/interview", {
       method: "PUT",
@@ -318,8 +320,9 @@ export function SetupWizard({
             <GoogleSignInStep required={required} domain={managed.googleDomain} onDone={() => result(true)} onSkip={() => go(index + 1, "skipped")} />
           )}
           {screen.step === "welcome" && (
-            <WelcomeStep name={name} chibitek={progress.chibitek} identity={identity} onName={setName} onChibitek={(value) => setProgress((current) => ({ ...current, chibitek: value }))} />
+            <WelcomeStep name={name} identity={identity} onName={setName} signIn={desktop && window.ogb?.stiki ? <StikiSignInSettings /> : undefined} />
           )}
+          {screen.step === "access" && <AccessStep chibi={chibi} onSaved={result} />}
           {screen.step === "about" && <AboutYouStep answers={about} chibitek={progress.chibitek} company={identity.company} onChange={setAbout} />}
           {screen.step === "plans" && <PlansStep picks={picks} chibitek={progress.chibitek} onToggle={togglePick} />}
           {screen.step === "connect" && screen.plan && (

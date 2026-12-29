@@ -21,7 +21,7 @@ export interface CompanyCheckVerdict {
   items: string[];
 }
 
-const LINK = /\bhttps?:\/\/(?:mochii|nexus)\.chibitek\.com\/\S+|\b(?:mochii|nexus):\/\/\S+/gi;
+const LINK = /\bhttps?:\/\/(?:mochii|nexus)\.example\.invalid\/\S+|\b(?:mochii|nexus):\/\/\S+/gi;
 
 /** What a message carries that the check should look at: every attached
  * file and picture, pasted blocks, a long typed text, and Mochii or Nexus
@@ -30,7 +30,7 @@ export function companyCheckItems(text: string, attachments: readonly Attachment
   const items: CompanyCheckItem[] = [];
   for (const attachment of attachments) {
     if (attachment.kind === "paste") {
-      items.push({ name: "pasted text", text: attachment.text.slice(0, COMPANY_TEXT_SCAN_CHARS) });
+      items.push({ name: attachment.pointed ?? "pasted text", text: attachment.text.slice(0, COMPANY_TEXT_SCAN_CHARS) });
     } else {
       items.push({
         name: attachment.name,

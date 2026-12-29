@@ -20,8 +20,8 @@ import { CONNECT_POLICY_PROMPT } from "./system-prompt.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const fake = (name: string) => join(SERVER_DIR, "testing", name);
-const PORT = 18800 + Math.floor(Math.random() * 10_000);
-const BASE = `http://127.0.0.1:${PORT}`;
+let port = 0;
+let base = "";
 const RULE = CONNECT_POLICY_PROMPT.trim();
 const posixOnly = describe.skipIf(process.platform === "win32");
 /** What the fake CLI's `claude mcp list` reports for the signed-in account. */
@@ -45,6 +45,13 @@ function listen(server: Server): Promise<number> {
   }));
 }
 
+async function freePort(): Promise<number> {
+  const probe = createServer();
+  const chosen = await listen(probe);
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return chosen;
+}
+
 posixOnly("connect-my-app rule e2e", () => {
   let child: ChildProcess;
   let home: string;
@@ -57,7 +64,7 @@ posixOnly("connect-my-app rule e2e", () => {
   const piDump = () => join(home, "pi-dump.jsonl");
 
   const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const res = await fetch(`${BASE}${path}`, {
+    const res = await fetch(`${base}${path}`, {
       method,
       headers: body !== undefined ? { "content-type": "application/json" } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -134,16 +141,19 @@ posixOnly("connect-my-app rule e2e", () => {
         personalAcp: { driver: "customAcp", displayName: "ChatGPT (personal)", environment: { FAKE_ACP_MODE: "echo-gated" }, config: { cli: fake("fake-acp-cli.ts") } },
       },
     }));
+    port = await freePort();
+    base = `http://127.0.0.1:${port}`;
     const env: NodeJS.ProcessEnv = {
-      HOME: home, USERPROFILE: home, OMB_PORT: String(PORT), OMB_MODEL_LEVELS_REFRESH: "0",
+      HOME: home, USERPROFILE: home, OMB_PORT: String(port), OMB_MODEL_LEVELS_REFRESH: "0",
     };
     if (process.env.PATH) env.PATH = process.env.PATH;
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], { cwd: join(SERVER_DIR, ".."), env, stdio: ["ignore", "pipe", "pipe"] });
     child.stderr!.on("data", (chunk) => (stderr += chunk));
     const deadline = Date.now() + 20_000;
     for (;;) {
+      if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       try {
-        if ((await fetch(`${BASE}/api/health`)).ok) break;
+        if ((await fetch(`${base}/api/health`)).ok && child.exitCode === null) break;
       } catch { /* not up yet */ }
       if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
@@ -245,10 +255,38 @@ posixOnly("connect-my-app rule e2e", () => {
       expect(search?.tool?.output ?? "").toContain("which this bot uses");
       expect(search?.tool?.output ?? "").not.toMatch(/registry|community listing|caribooks/i);
 
+      // A later request needs a fresh card near the reply, not a hidden historical one.
+      const repeated = await turn(mo.id, "Connect my QuickBooks again.");
+      expect(repeated.filter(m => m.kind === "marketplace")).toHaveLength(1);
+
       // a vendor's own server Atomic connects directly
       const granola = await turn(mo.id, "Connect my Granola.");
       expect(granola.find((m) => m.kind === "marketplace")?.marketplace).toEqual({ query: "Granola", name: "Granola", serverId: "featured:granola", source: "featured" });
     } finally {
+      rmSync(claudeMode(), { force: true });
+    }
+  }, 90_000);
+
+  it("points to a server the person already added, and leaves allowing it to them", async () => {
+    writeFileSync(claudeMode(), "connect-policy");
+    const added = await api("POST", "/api/mcp/servers", { name: "acme-wiki", type: "http", url: "http://127.0.0.1:9/mcp", headers: {} });
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    try {
+      const mo = { id: await onEngine("Mo three", "claude") };
+      expect((await api("PATCH", `/api/bots/${mo.id}`, { mcpServers: [] })).status).toBe(200);
+      const outcome = async () => {
+        const messages = await turn(mo.id, "Connect my Acme Wiki.");
+        expect(messages.find((m) => m.kind === "marketplace")?.marketplace).toEqual({ query: "Acme Wiki", name: "acme-wiki", serverId: "added:acme-wiki", source: "added" });
+        return messages.filter((m) => m.kind === "activity" && m.tool?.name.includes("marketplace_search")).at(-1)?.tool?.output ?? "";
+      };
+      expect(await outcome()).toContain("switched off");
+      const on = await api("PATCH", "/api/mcp/servers/acme-wiki", { enabled: true });
+      expect(on.status, JSON.stringify(on.body)).toBe(200);
+      expect(await outcome()).toContain("not allowed to use it yet");
+      // asking and posting the card changed nothing: only the person's click does
+      expect((await api("GET", "/api/bots")).body.bots.find((bot: { id: string }) => bot.id === mo.id).mcpServers).toEqual([]);
+    } finally {
+      await api("DELETE", "/api/mcp/servers/acme-wiki");
       rmSync(claudeMode(), { force: true });
     }
   }, 90_000);

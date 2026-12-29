@@ -126,9 +126,9 @@ describe("explicit local video preview", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("video", {
       headers: { "content-type": "video/mp4", "content-length": String(FILE_MAX_BYTES + 1) },
     })));
-    await expect(loadMessageVideo(file, message, new AbortController().signal)).rejects.toThrow("25 MB");
+    await expect(loadMessageVideo(file, message, new AbortController().signal)).rejects.toThrow("1 GB");
     vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array(FILE_MAX_BYTES + 1), { headers: { "content-type": "video/mp4" } })));
-    await expect(loadMessageVideo(file, message, new AbortController().signal)).rejects.toThrow("25 MB");
+    await expect(loadMessageVideo(file, message, new AbortController().signal)).rejects.toThrow("1 GB");
   });
 
   it("cancels a partially read video when the preview is closed", async () => {

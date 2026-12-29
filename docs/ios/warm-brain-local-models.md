@@ -142,3 +142,9 @@ Results table (fill from a real run only):
 - `swift test --package-path ios` covers the policy
   (`Tests/CompanionCoreTests/LocalModelRuntimePolicyTests.swift`).
 - App and device-test compilation needs Xcode with the Metal toolchain.
+
+## Next steps
+
+Research for the follow-ups (staged release, cache persistence, the Neural
+Engine question) and the debug-only memory probe:
+[`docs/specs/ios-local-model-memory/research.md`](../specs/ios-local-model-memory/research.md).

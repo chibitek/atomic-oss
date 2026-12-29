@@ -31,7 +31,7 @@ describe("the offer card", () => {
   });
 
   it("sends a window that cannot sign in to the computer", () => {
-    expect(view({ status: "signIn", reason: "signed_out" })).toContain("sign in with Chibitek there");
+    expect(view({ status: "signIn", reason: "signed_out" })).toContain("sign in with chieOS there");
   });
 
   it("renders nothing when hidden", () => {

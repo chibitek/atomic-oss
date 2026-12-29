@@ -1,4 +1,4 @@
-export type ComposerSlashCommandId = "goal" | "learn" | "setup" | "skill" | "skills";
+export type ComposerSlashCommandId = "goal" | "learn" | "setup" | "skill" | "skills" | "swarm";
 
 export interface ComposerSlashCommand {
   id: ComposerSlashCommandId;

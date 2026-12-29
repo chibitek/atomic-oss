@@ -37,6 +37,13 @@ the room sees "Waiting for Kevin to approve" and the decision; that the usage
 row carries the room and who asked; and that the Private Bot cannot be added
 or shared.
 
+The fixture pins the bot to Codex, whose file tools cannot be disabled by
+Atomic, and verifies that the normal engine selection uses Claude for this
+room reply without changing the bot's saved selection. With Claude resting,
+the room request fails instead of dispatching to the incompatible engine.
+`server/team-rooms/team-rooms.test.ts` also checks Atomic Engine eligibility,
+explicit file sharing, ordinary chats, and refreshed engine capabilities.
+
 ## The backend, against the real project
 
 ```sh

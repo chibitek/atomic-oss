@@ -4,10 +4,9 @@
 
 Please **do not open a public issue** for security problems.
 
-- **Email** **soc@example.invalid**, Chibitek's security team, with the details.
-- **Or, if it is enabled on this repository,** use GitHub's private vulnerability reporting on
-  `chibitek/atomic` (**Security → Report a vulnerability**). The report stays visible only to you
-  and the maintainers until a fix is published.
+- Use GitHub's private vulnerability reporting on the public repository:
+  [chibitek/atomic-oss → Security → Report a vulnerability](https://github.com/chibitek/atomic-oss/security/advisories/new).
+  The report stays visible only to you and the maintainers until a fix is published.
 
 Atomic is maintained by Chibitek, Inc. It is a modified version of OpenMausBot; report problems in
 Atomic to Chibitek, not to the OpenMausBot project.

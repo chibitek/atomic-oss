@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { credentialFreeEnv } from "./child-env.ts";
 import { json, readBody } from "./harness/http.ts";
 import { readCuaConnection, readCuaUnavailableReason, type LocalComputerConnection } from "./local-computer.ts";
 import type { BotRecord, Store } from "./store.ts";
@@ -164,7 +165,7 @@ export function hostCuaCall(connection: LocalComputerConnection): CuaCall {
     const { stdout } = await run(
       connection.command,
       ["call", tool, JSON.stringify(args), "--socket", socket, ...(screenshotOut ? ["--screenshot-out-file", screenshotOut] : [])],
-      { env: { ...process.env, ...connection.env }, timeout: 15_000, maxBuffer: 4 * 1024 * 1024 },
+      { env: credentialFreeEnv(process.env, connection.env), timeout: 15_000, maxBuffer: 4 * 1024 * 1024 },
     );
     return JSON.parse(stdout);
   };

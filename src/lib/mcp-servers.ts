@@ -72,6 +72,33 @@ export function mcpServersForBot(all: McpServerSummary[], own: string[] | null |
   return enabled.filter((server) => own.includes(server.name));
 }
 
+interface ServerListBot {
+  name: string;
+  mcpServers?: string[] | null;
+  personal?: boolean;
+  hidden?: boolean;
+  chiefOfStaff?: boolean;
+}
+
+/** The bots a server that was just turned on does not reach: those with a list
+ * of their own that leaves it out, on its side of the Personal line. Chibi first. */
+export function botsMissingServer<T extends ServerListBot>(bots: readonly T[], name: string, personal: boolean): T[] {
+  return bots
+    .filter((bot) => !bot.hidden && (bot.personal === true) === personal && bot.mcpServers != null && !bot.mcpServers.includes(name))
+    .sort((a, b) => Number(b.chiefOfStaff === true) - Number(a.chiefOfStaff === true) || a.name.localeCompare(b.name));
+}
+
+export type AddedServiceState = "loading" | "gone" | "off" | "not-allowed" | "ready";
+
+/** How a server a bot's card names stands for that bot right now. */
+export function addedServiceState(servers: McpServerSummary[] | null, name: string, bot: ServerListBot | undefined, personal: readonly string[]): AddedServiceState {
+  if (!servers) return "loading";
+  const server = servers.find((entry) => entry.name === name);
+  if (!server || !bot || personal.includes(name) !== (bot.personal === true)) return "gone";
+  if (!server.enabled) return "off";
+  return mcpServersForBot([server], bot.mcpServers).length ? "ready" : "not-allowed";
+}
+
 /** Just the configured server names, for labelling tool calls in a
  * transcript. Uses the cache and loads once, never per row. */
 export function useMcpServerNames(): readonly string[] {

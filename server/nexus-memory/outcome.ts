@@ -59,6 +59,7 @@ function firstLine(text: string): string {
 export function promptText(text: string): string {
   return text
     .replace(/<attached-(?:image|file)\b[^>]*\/>/g, "")
+    .replace(/<pointed-screen\b[^>]*>[\s\S]*?<\/pointed-screen>/g, "")
     .replace(/<pasted-text\b[^>]*>[\s\S]*?<\/pasted-text>/g, "")
     .trim();
 }

@@ -14,7 +14,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { copyRegular, entryExists, privateJson, writeJson, MAX_METADATA_BYTES } from "./workspace-backup-copy.ts";
 import { escapeAttribute, splitTranscriptAttachments } from "../src/lib/composer-attachments.ts";
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.ts";
-import { ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, portableWorkspaceConfig, restoredWorkspaceConfig } from "./workspace-backup-policy.ts";
+import { ephemeralWorkspaceTokenPath, excludedTaskWorkspaceEntry, excludedWorkspaceAuthPath, portableWorkspaceConfig, restoredWorkspaceConfig } from "./workspace-backup-policy.ts";
 import { workspaceRestorePart, validWorkspaceRestoreKeep, type WorkspaceRestorePart } from "../shared/workspace-backup.ts";
 import { privateBotIds, privateBotPath, scrubPrivateMessages } from "./workspace-backup-private.ts";
 import { MAX_WORKSPACE_BACKUP_BYTES, passwordKey, readArchive, writeArchive } from "./workspace-backup-archive.ts";
@@ -28,14 +28,14 @@ import type { WorkspaceBackupClientState, WorkspaceBackupPrivateMetadata, Worksp
 export type { WorkspaceBackupSummary, WorkspaceBackupPrivateMetadata } from "../shared/workspace-backup.ts";
 export { MAX_WORKSPACE_BACKUP_BYTES, MAX_WORKSPACE_BACKUP_UPLOAD_BYTES } from "./workspace-backup-archive.ts";
 export { privateBotIds, privateBotPath } from "./workspace-backup-private.ts";
-export const MAX_WORKSPACE_BACKUP_FILES = 100_000;
+export const MAX_WORKSPACE_BACKUP_FILES = 1_000_000;
 const MAX_REPORTED_PATHS = 200;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const EXCLUDED = new Set([
   ".backups", "tools", "cache", ".cache", "tmp", ".tmp", "dist-native", "tunnel-runtime",
   ".openmausbot-server-child", "environment-id", "sessions.json", "tunnel-account.json",
-  "team-computers.json", "channel-identity",
-  "openmausbot-server.lease", "box-create-requests.lock", "messages.db-wal", "messages.db-shm",
+  "team-computers.json", "channel-identity", "nexus-relay",
+  "openmausbot-server.lease", "box-create-requests.lock", "messages.db-wal", "messages.db-shm", "swarms.db", "swarms.db-wal", "swarms.db-shm",
 ]);
 /** Dependency and build folders a project reinstalls with one command. They
  * hold package-manager symbolic links and can exceed the entry limit on
@@ -54,7 +54,7 @@ const EXCLUSION_NOTES = [
   "External project folders, CLI login homes, browser session homes, OS keychains, companion devices and other servers.",
   "VM/container disk layers and remote cloud data; durable files inside this workspace are included.",
 ];
-const RESTORE_WARNING = "Restoring pauses routines, webhooks and calendar calls, and does not resume pending delegations, queued chat messages or queued runs. Definitions and historical receipts are retained; review before enabling them again.";
+const RESTORE_WARNING = "Restoring pauses routines, webhooks and calendar calls, and does not resume pending delegations, queued chat messages, queued runs or swarms. Definitions and historical receipts are retained; review before enabling them again.";
 
 /** Encrypted backups can carry everything a new computer needs to sign in
  * again; these still cannot move, because they are sealed to this one. */
@@ -88,11 +88,10 @@ export interface CreateWorkspaceBackupOptions {
   onProgress?: (progress: WorkspaceBackupProgress) => void;
   clientState?: WorkspaceBackupClientState;
   appVersion?: string;
-  /** Leave the person's Private Bot out: its record, threads, messages,
-   * memory, workspace folders, attachments and log lines. Set for backups
-   * kept by the company (electron/company-backups.mjs), which the company
-   * can open; the person's own backups keep everything. */
+  /** Leave the person's Private Bot out (used by company backups). */
   excludePrivateBot?: boolean;
+  /** Include scratch task-workspaces folders (default true for API compatibility). */
+  includeTaskWorkspaces?: boolean;
 }
 
 export interface WorkspaceRestoreResult {
@@ -254,9 +253,8 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
     encrypted ? "Conversation text and user files are not redacted and may contain secrets you pasted. Keep the encrypted backup private." : "This backup is not encrypted. Anyone with the file can read your conversations and files; keep it private.",
     ...(secrets ? ["This backup holds your keys, passwords and tokens. Anyone with the file and its password can use them."] : []), RESTORE_WARNING];
   let bytes = 0;
-  let skippedLinks = 0;
-  let changedFiles = 0;
-  let removedFiles = 0;
+  let skippedLinks = 0, changedFiles = 0, removedFiles = 0, skippedInvalidCount = 0;
+  const skippedInvalidPaths: string[] = [];
   const progress = () => options.onProgress?.({ phase: "copying", files: entries.length, bytes });
   try {
     const root = realpathSync(dataDir);
@@ -284,7 +282,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
     if (options.excludePrivateBot && hiddenIds.size) warnings.push("Your Private Bot is not in this backup: its conversations, memory and files stay only on this computer.");
     const walk = (directory: string, prefix = "") => {
       for (const name of readdirSync(directory).sort()) {
-        if (!prefix && excluded(name) && !(secrets && SECRET_TOP_LEVEL.has(name))) continue;
+        if (!prefix && ((excluded(name) && !(secrets && SECRET_TOP_LEVEL.has(name))) || (name === "task-workspaces" && options.includeTaskWorkspaces === false))) continue;
         const path = prefix ? `${prefix}/${name}` : name;
         if (privateBotPath(path, hiddenIds) || (prefix === "attachments" && hiddenAttachments.has(name))) continue;
         // The Private Bot's Nexus key (server/private-scope-key.ts) never goes to the company.
@@ -297,7 +295,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
         // Do not silently skip noncanonical source spellings: reject them so
         // a case-sensitive host cannot export auth paths active on Windows/Mac.
         if (forbiddenArchivePath(path, secrets)) throw new Error("A workspace filename conflicts with a protected authentication or runtime path.");
-        if (!validRelative(path)) throw new Error("A workspace filename cannot be safely restored on supported platforms.");
+        if (!validRelative(path)) { skippedInvalidCount++; if (skippedInvalidPaths.length < MAX_REPORTED_PATHS) skippedInvalidPaths.push(path); continue; }
         const source = join(directory, name);
         let stat;
         try { stat = lstatSync(source); }
@@ -306,7 +304,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
           removedFiles++;
           continue;
         }
-        if ((prefix && REINSTALLABLE_DIRS.has(name) && (stat.isDirectory() || stat.isSymbolicLink())) || (path.startsWith("task-workspaces/") && (name === ".git" || (stat.isDirectory() && /^(?:.+-derived|.+\.xcarchive|dist.*|release)$/.test(name))))) continue;
+        if ((prefix && REINSTALLABLE_DIRS.has(name) && (stat.isDirectory() || stat.isSymbolicLink())) || excludedTaskWorkspaceEntry(path, name, stat.isDirectory())) continue;
         // Antigravity rewrites one JSON per MCP tool into every session it
         // starts (hundreds each); real session files sit beside them.
         if (stat.isDirectory() && ANTIGRAVITY_TOOL_CATALOG.test(path)) continue;
@@ -319,7 +317,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
           links.push({ path, target: readlinkSync(source) });
           continue;
         }
-        if (entries.length + links.length >= MAX_WORKSPACE_BACKUP_FILES) throw new Error("The workspace exceeds the 100,000-entry backup limit.");
+        if (entries.length + links.length >= MAX_WORKSPACE_BACKUP_FILES) throw new Error("The workspace exceeds the 1,000,000-entry backup limit.");
         const destination = join(snapshot, "data", path);
         // A clean checkout that origin already holds is cloned again, not copied.
         const remote = stat.isDirectory() && prefix && !secret && entryExists(join(source, ".git")) ? reclonableCheckout(source) : null;
@@ -365,6 +363,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
     if (changedFiles) warnings.push(`${changedFiles} file(s) kept changing during backup. Their captured bytes are included, but may contain an in-progress write.`);
     if (removedFiles) warnings.push(`${removedFiles} file(s) disappeared before they could be captured and are not included.`);
     if (skippedLinks) warnings.push(`${skippedLinks} managed skill discovery link(s) were omitted and are recreated by the app.`);
+    if (skippedInvalidCount) warnings.push(`${skippedInvalidCount} file(s) or folder(s) with non-portable names were skipped (for example: ${skippedInvalidPaths.slice(0, 5).join(", ")}).`);
     if (checkouts.length) warnings.push(`${checkouts.length} project checkout(s) with no local changes were left out; clone them again from their remote. Files git ignores in them (such as .env) are not included.`);
     if (secrets && !options.secrets) warnings.push("This computer's secure credential store was not available, so connection keys saved there are not in this backup.");
     const summary: WorkspaceBackupSummary = {
@@ -373,8 +372,8 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
       directories: entries.filter((entry) => entry.type === "directory").length, bytes,
       bots: countJsonArray(join(snapshot, "data", "bots.json")), groups: countJsonArray(join(snapshot, "data", "groups.json")),
       ...databaseCounts(join(snapshot, "data", "messages.db")),
-      exclusions: secrets ? [SECRETS_KEPT_NOTE, ...EXCLUSION_NOTES.filter((note) => note !== SECRETS_NOTE)] : EXCLUSION_NOTES, warnings,
-      encrypted, secrets, checkouts,
+      exclusions: [...(secrets ? [SECRETS_KEPT_NOTE, ...EXCLUSION_NOTES.filter((note) => note !== SECRETS_NOTE)] : EXCLUSION_NOTES), ...(options.includeTaskWorkspaces === false ? ["Task workspaces (scratch checkouts and build folders) were excluded by your backup settings."] : [])], warnings,
+      encrypted, secrets, checkouts, ...(skippedInvalidPaths.length ? { skippedEntries: skippedInvalidPaths } : {}),
     };
     const manifest: Manifest = {
       summary, sourceDataDir: resolve(dataDir), sourceHome: homedir(), clientState: options.clientState ?? {}, links, entries,
@@ -405,7 +404,7 @@ function validateManifest(value: unknown): Manifest {
     value.sourceDataDir.replaceAll("\\", "/").split("/").some((part) => part === "." || part === "..") ||
     Object.keys(value).some((key) => !["summary", "sourceDataDir", "sourceHome", "clientState", "links", "entries"].includes(key)) ||
     (value.sourceHome !== undefined && (typeof value.sourceHome !== "string" || !absolutePath(value.sourceHome) || value.sourceHome.length > 4096 || value.sourceHome.includes("\0"))) ||
-    Object.keys(value.summary).some((key) => !["format", "version", "id", "createdAt", "appVersion", "files", "directories", "bytes", "bots", "groups", "threads", "messages", "exclusions", "warnings", "encrypted", "secrets", "checkouts"].includes(key)) ||
+    Object.keys(value.summary).some((key) => !["format", "version", "id", "createdAt", "appVersion", "files", "directories", "bytes", "bots", "groups", "threads", "messages", "exclusions", "warnings", "encrypted", "secrets", "checkouts", "skippedEntries"].includes(key)) ||
     !["undefined", "boolean"].includes(typeof value.summary.encrypted) || !["undefined", "boolean"].includes(typeof value.summary.secrets) ||
     (value.summary.secrets === true && value.summary.encrypted === false) || !record(value.clientState) ||
     !Object.values(value.clientState).every((item) => typeof item === "string") || !Array.isArray(value.entries) ||
@@ -421,6 +420,7 @@ function validateManifest(value: unknown): Manifest {
   const checkouts = value.summary.checkouts ?? [];
   if (!Array.isArray(checkouts) || !checkouts.every((item) => record(item) && Object.keys(item).length === 2 && typeof item.path === "string" && validRelative(item.path) &&
     typeof item.remote === "string" && item.remote.length <= 4096)) throw new Error("Invalid workspace backup summary.");
+  if (value.summary.skippedEntries !== undefined && (!Array.isArray(value.summary.skippedEntries) || value.summary.skippedEntries.length > MAX_REPORTED_PATHS || !value.summary.skippedEntries.every((item) => typeof item === "string" && item.length <= 4096))) throw new Error("Invalid workspace backup summary.");
   const secrets = value.summary.secrets === true;
   const names = new Map<string, string>();
   let bytes = 0;

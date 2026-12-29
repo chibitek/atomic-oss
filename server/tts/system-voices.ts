@@ -38,11 +38,11 @@ const defaultRun: Runner = (file, args, timeout) => execFileAsync(file, args, { 
 export function parseVoiceList(stdout: string): Voice[] {
   const voices: Voice[] = [];
   for (const line of stdout.split("\n")) {
-    const match = /^(.+?)\s{2,}(\S+)\s+#\s*(.+)$/.exec(line.trimEnd());
+    const match = /^(.+?)\s+([a-zA-Z]{2,3}(?:[_-][a-zA-Z0-9]+)+)\s+#\s*(.+)$/.exec(line.trimEnd());
     if (!match) continue;
     const [, name, locale, sample] = match;
     const id = name.trim();
-    if (!id) continue;
+    if (!id || voices.some(v => v.id === id)) continue;
     voices.push({ id, label: id, description: `${locale} — ${sample.trim()}` });
   }
   return voices;
@@ -69,7 +69,8 @@ export async function synthesizeSystem(text: string, voiceId: string | undefined
   try {
     const args = ["-o", out, "--data-format=LEI16@22050"];
     if (voiceId?.trim()) args.push("-v", voiceId.trim());
-    args.push(trimmed);
+    // `say` reads a leading "--input-file=" or "--output-file=" in the text as its own option; after `--` it is speech.
+    args.push("--", trimmed);
     await run(SAY, args, 30_000);
     return { bytes: new Uint8Array(await readFile(out)), mime: "audio/wav" };
   } finally {

@@ -134,6 +134,35 @@ describe("shared deliverable file boundary", () => {
     expect(hidden.sharedBlockedRoots).toEqual(expect.arrayContaining(paths));
   });
 
+  it("lets only the owner open a visible teammate's task files, never its memory or a private bot's files", async () => {
+    const f = fixture();
+    const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
+    const [chibi, helper, hidden, own] = ["Chibi", "Helper", "Hidden", "Private"].map(name => store.createBot({ name }));
+    store.patchBot(own!.id, { personal: true });
+    const put = (...parts: string[]) => {
+      const path = join(f.data, ...parts);
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, "handoff");
+      return path;
+    };
+    const access = (ownerViewer: boolean) => sharedDeliverableAccess(f.settings, {
+      dataDir: f.data, pawRoot: join(f.home, "workspace", "PAW"), store, senderId: chibi!.id, ownerViewer,
+      canSeeBot: id => id !== hidden!.id, canSeeGroup: () => true,
+    });
+    const handoff = put("task-workspaces", helper!.id, "thread", "handoff.html");
+    for (const path of [handoff, put("task-workspaces", chibi!.id, "other-chat", "a.html")]) {
+      const opened = await openMessageFile(path, [f.conversation], access(true));
+      await opened.handle.close();
+    }
+    await expect(openMessageFile(handoff, [f.conversation], access(false))).rejects.toMatchObject({ status: 403 });
+    symlinkSync(put("config.json"), join(f.data, "task-workspaces", helper!.id, "thread", "link.json"));
+    for (const path of [
+      put("task-workspaces", hidden!.id, "thread", "a.html"), put("task-workspaces", own!.id, "thread", "a.html"),
+      put("workspaces", helper!.id, "MEMORY.md"), put("bots", helper!.id, "a.json"),
+      join(f.data, "config.json"), join(f.data, "task-workspaces", helper!.id, "thread", "link.json"),
+    ]) await expect(openMessageFile(path, [f.conversation], access(true)), path).rejects.toMatchObject({ status: 403 });
+  });
+
   it("limits Settings to the computer owner, not service callers or workspace members", () => {
     expect(sharedDeliverablesOwner({ kind: "loopback", scopes: ["admin"] })).toBe(true);
     expect(sharedDeliverablesOwner({ kind: "loopback", trust: "service", scopes: ["admin"] })).toBe(false);

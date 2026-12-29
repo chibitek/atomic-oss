@@ -93,7 +93,7 @@ posixOnly("failover and the bot's computer e2e", () => {
         fakeClaude: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" } },
         // A flat plan through a key, with no computer tools. Nothing listens
         // here: a turn that reached it would fail, not hang.
-        ollama: { driver: "ollamaCloud", displayName: "Ollama Cloud", environment: { OLLAMA_API_KEY: "fixture-key" }, config: { url: "http://127.0.0.1:9/v1" } },
+        ollama: { driver: "ollamaCloud", displayName: "Ollama Cloud", environment: { OLLAMA_API_KEY: "fixture-key" }, config: { url: "http://127.0.0.1:9/v1", tools: false } },
       },
       engineTiers: { ladders: { writing: [{ engine: "grokAgent" }, { engine: "claudeAgent" }] } },
     }));
@@ -102,7 +102,7 @@ posixOnly("failover and the bot's computer e2e", () => {
     child = spawn(process.execPath, ["--import", VM_HOOKS, join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: { ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: home, USERPROFILE: home, OMB_PORT: String(PORT),
-        OMB_MODEL_LEVELS_REFRESH: "0", OMB_TEST_VM_STATE: vmState, OMB_USER_DATA: join(home, "user-data"),
+        OMB_MODEL_LEVELS_REFRESH: "0", OMB_TEST_LOCAL_HOSTS: "{}", OMB_TEST_VM_STATE: vmState, OMB_USER_DATA: join(home, "user-data"),
         FAKE_ACP_MODE_FILE: grokModeFile },
       stdio: ["ignore", "pipe", "pipe"],
     });

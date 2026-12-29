@@ -4,7 +4,7 @@
 // startup failure (that behavior is what makes settings forward/backward
 // compatible — do not remove it); dispose tears an instance down without
 // touching its siblings.
-import { findCliCandidates } from "../env-path.ts";
+import { findCliCandidates, loginShellPathReady } from "../env-path.ts";
 import { installNpmEngine, npmAvailable, serverInstallFor } from "../engine-install.ts";
 import { setupLog } from "../setup-log.ts";
 import type {
@@ -131,52 +131,76 @@ export class ProviderRegistry {
   }
 
   async load(configs: InstanceConfigMap, decorate?: (instance: ProviderInstance) => ProviderInstance) {
-    for (const [instanceId, entry] of Object.entries(configs)) {
-      // Account edits replace only their own process/session state.
-      await this.dispose(instanceId);
-      const driver = this.driversByKind.get(entry.driver);
-      if (!driver) {
-        this.byId.set(instanceId, {
+    // Create instances concurrently: a driver's create may probe its CLI with
+    // a multi-second timeout, and N slow CLIs must not queue on each other.
+    // Each entry resolves to the RegistryEntry it becomes — a create or
+    // decode failure stays local to its instance, exactly as before.
+    const loaded = await Promise.all(
+      Object.entries(configs).map(async ([instanceId, entry]) => {
+        const ready = await this.createEntry(instanceId, entry, decorate);
+        // Usable as soon as it is ready, not after the slowest CLI.
+        this.byId.set(instanceId, ready);
+        return ready;
+      }),
+    );
+    // Config order, not completion order: entries()/describe() are the UI's
+    // list and must not shuffle when a slow CLI lands last. An entry that a
+    // dispose replaced or removed meanwhile is no longer this load's to place.
+    for (const entry of loaded) {
+      if (this.byId.get(entry.instanceId) !== entry) continue;
+      this.byId.delete(entry.instanceId);
+      this.byId.set(entry.instanceId, entry);
+    }
+  }
+
+  private async createEntry(
+    instanceId: InstanceId,
+    entry: InstanceConfigMap[string],
+    decorate?: (instance: ProviderInstance) => ProviderInstance,
+  ): Promise<RegistryEntry> {
+    // Account edits replace only their own process/session state.
+    await this.dispose(instanceId);
+    const driver = this.driversByKind.get(entry.driver);
+    if (!driver) {
+      return {
+        instanceId,
+        shadow: {
           instanceId,
-          shadow: {
-            instanceId,
-            driverKind: entry.driver,
-            displayName: entry.displayName,
-            cli: cliOfRaw(entry.config),
-            shadow: true,
-            reason: `unknown driver "${entry.driver}" — kept as configured, unavailable here`,
-          },
-        });
-        continue;
-      }
-      try {
-        const config = entry.config === undefined ? driver.defaultConfig() : driver.decodeConfig(entry.config);
-        // Override detection is on the RAW config, never the decoded one:
-        // decodeConfig fills in the driver default ("claude", "codex", …),
-        // so reading `cli` there would flag every instance as overridden.
-        const rawCli = cliOfRaw(entry.config);
-        if (rawCli) this.cliByInstance.set(instanceId, rawCli);
-        const live = await driver.create({
+          driverKind: entry.driver,
+          displayName: entry.displayName,
+          cli: cliOfRaw(entry.config),
+          shadow: true,
+          reason: `unknown driver "${entry.driver}" — kept as configured, unavailable here`,
+        },
+      };
+    }
+    try {
+      const config = entry.config === undefined ? driver.defaultConfig() : driver.decodeConfig(entry.config);
+      // Override detection is on the RAW config, never the decoded one:
+      // decodeConfig fills in the driver default ("claude", "codex", …),
+      // so reading `cli` there would flag every instance as overridden.
+      const rawCli = cliOfRaw(entry.config);
+      if (rawCli) this.cliByInstance.set(instanceId, rawCli);
+      const live = await driver.create({
+        instanceId,
+        displayName: entry.displayName ?? driver.metadata.displayName,
+        environment: entry.environment ?? {},
+        enabled: entry.enabled ?? true,
+        config,
+      });
+      return { instanceId, live: decorate ? decorate(live) : live };
+    } catch (e) {
+      return {
+        instanceId,
+        shadow: {
           instanceId,
+          driverKind: entry.driver,
           displayName: entry.displayName ?? driver.metadata.displayName,
-          environment: entry.environment ?? {},
-          enabled: entry.enabled ?? true,
-          config,
-        });
-        this.byId.set(instanceId, { instanceId, live: decorate ? decorate(live) : live });
-      } catch (e) {
-        this.byId.set(instanceId, {
-          instanceId,
-          shadow: {
-            instanceId,
-            driverKind: entry.driver,
-            displayName: entry.displayName ?? driver.metadata.displayName,
-            cli: cliOfRaw(entry.config),
-            shadow: true,
-            reason: e instanceof Error ? e.message : String(e),
-          },
-        });
-      }
+          cli: cliOfRaw(entry.config),
+          shadow: true,
+          reason: e instanceof Error ? e.message : String(e),
+        },
+      };
     }
   }
 
@@ -255,6 +279,11 @@ export class ProviderRegistry {
 
   /** instance snapshots for the model picker: id, driver, models, health */
   async describe() {
+    // The first check after launch waits for the login shell's PATH, so a
+    // CLI that only the person's shell setup knows about is not reported
+    // missing (the setup wizard's "Claude is not installed" on a Mac that
+    // has it). Bounded; every later call answers at once.
+    await loginShellPathReady();
     // Multiple instances may share a driver. Scan each default binary once
     // per response instead of repeating filesystem work for every row.
     const candidatesByName = new Map<string, string[]>();

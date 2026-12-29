@@ -33,7 +33,7 @@ describe("Claude Code MCP entry", () => {
 
   it("follows CLAUDE_CONFIG_DIR like Claude Code does", () => {
     expect(claudeCodeConfigPath({}, home)).toBe(join(home, ".claude.json"));
-    expect(claudeCodeConfigPath({ CLAUDE_CONFIG_DIR: "/cfg" }, home)).toBe("/cfg/.claude.json");
+    expect(claudeCodeConfigPath({ CLAUDE_CONFIG_DIR: "/cfg" }, home)).toBe(join("/cfg", ".claude.json"));
   });
 });
 
@@ -49,7 +49,7 @@ describe("without the claude CLI", () => {
     expect(written.projects).toEqual({ "/x": {} });
     expect(written.mcpServers.mochii).toEqual({ type: "http", url: "https://m" });
     expect(written.mcpServers.atomic).toEqual(entry);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(`${file}.atomic-backup`, "utf8")).mcpServers.atomic).toBeUndefined();
     expect(claudeCodeHasEntry({ home, env: {} })).toBe(true);
 
@@ -62,7 +62,7 @@ describe("without the claude CLI", () => {
   it("creates the file owner-only when Claude Code has none yet", async () => {
     await registerWithClaudeCode(entry, noCli());
     const file = join(home, ".claude.json");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(existsSync(`${file}.atomic-backup`)).toBe(false);
   });
 

@@ -13,9 +13,15 @@
 //     error: "<a calm sentence for the person>" }`.
 //
 // So Atomic never sends an organization of its own: it connects as the person.
-// What it does here is recognise these two servers (Atomic's Chibitek sign-in
+// The other chieOS platforms (shared/mcp-featured.ts, category "chieos") work
+// the same way and are added from the Marketplace, not installed by default,
+// so a bot's turn is not loaded with every platform's tools.
+//
+// What it does here is recognise these servers (Atomic's Chibitek sign-in
 // signs them in: server/chibitek-mcp-signin.ts) and turn Nexus's "not enabled" answer into a calm
 // notice that is shown as-is, instead of a failure.
+
+import { CHIEOS_MCP_SERVERS } from "../shared/mcp-featured.ts";
 
 /** Kept equal to CHIBITEK_MCP_SERVERS in electron/chibitek-defaults.mjs
  * (company-mcp-tenancy.test.ts checks it). */
@@ -26,6 +32,9 @@ export const CHIBITEK_MOCHII_URL = "https://mochii-mcp.example.invalid/api/mcp";
 export const NEXUS_NOT_ENABLED_CODE = "nexus_not_enabled";
 /** Nexus's own sentence, for when its answer carried none. */
 export const NEXUS_NOT_ENABLED_FALLBACK = "Your organization's Nexus memory space is being set up. Please contact Chibitek and we'll finish turning it on for you.";
+
+/** For a chieOS server that refused the person without saying why. */
+export const CHIEOS_NOT_INCLUDED_FALLBACK = "Your chieOS subscription doesn't include this app yet. Ask your Administrator to turn it on.";
 
 /** The URL a configured server reaches: a remote entry's own URL, or the
  * last URL argument of a local bridge (mcp-remote's `proxy.js <url>`). */
@@ -51,12 +60,28 @@ function sameUrl(left: string | undefined, right: string): boolean {
   }
 }
 
+/** Every address of a platform that has more than one: the one Atomic
+ * installs, then the others the suite keeps live. */
+const NEXUS_URLS = [CHIBITEK_NEXUS_URL, "https://nexus-mcp.example.invalid/mcp"];
+const MOCHII_URLS = [CHIBITEK_MOCHII_URL, "https://mochii-mcp.example.invalid/mcp", "https://mochii-mcp.example.invalid/mcp"];
+
 export function isChibitekNexus(server: unknown): boolean {
-  return sameUrl(mcpServerTarget(server), CHIBITEK_NEXUS_URL);
+  const target = mcpServerTarget(server);
+  return NEXUS_URLS.some((url) => sameUrl(target, url));
 }
 
 export function isChibitekMochii(server: unknown): boolean {
-  return sameUrl(mcpServerTarget(server), CHIBITEK_MOCHII_URL);
+  const target = mcpServerTarget(server);
+  return MOCHII_URLS.some((url) => sameUrl(target, url));
+}
+
+/** One of chieOS's own MCP servers, at exactly one of its listed addresses.
+ * This is the whole list of places the person's chieOS token may be sent
+ * (chibitek-mcp-credentials.ts): https only, never a host match alone. */
+export function isChieosServer(server: unknown): boolean {
+  const target = mcpServerTarget(server);
+  if (!target || !/^https:/i.test(target)) return false;
+  return isChibitekNexus(server) || isChibitekMochii(server) || CHIEOS_MCP_SERVERS.some((entry) => sameUrl(target, entry.url));
 }
 
 /** The Chibitek MCP servers every platform starts with (the desktop seeds
@@ -95,6 +120,23 @@ export function chibitekMcpDefaultsView(
 }
 
 const NOTICE_MAX = 300;
+
+/** A chieOS server's own sentence for "your plan or role does not include
+ * this": Nexus's, or the `error_description` the other servers send with a
+ * 403 `access_denied` / `forbidden`. Undefined for any other server, whose
+ * text is never shown. */
+export function chieosAccessNotice(text: string, server: unknown): string | undefined {
+  const nexus = nexusAccessNotice(text);
+  if (nexus || !isChieosServer(server)) return nexus;
+  for (const match of text.matchAll(/\{[^{}]*\}/g)) {
+    let body: { error?: unknown; error_description?: unknown };
+    try { body = JSON.parse(match[0]); } catch { continue; }
+    if (body.error !== "access_denied" && body.error !== "forbidden") continue;
+    const message = typeof body.error_description === "string" ? body.error_description.replace(/\s+/g, " ").trim().slice(0, NOTICE_MAX) : "";
+    return message || CHIEOS_NOT_INCLUDED_FALLBACK;
+  }
+  return undefined;
+}
 
 /** Nexus's calm "not enabled yet" sentence, when `text` (a response body, or
  * a bridge's output that quotes it) carries `code: "nexus_not_enabled"`.

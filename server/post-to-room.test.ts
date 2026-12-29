@@ -211,6 +211,7 @@ beforeAll(async () => {
   writeFileSync(
     join(home, ".atomic-app", "config.json"),
     JSON.stringify({
+      features: { allBotCollaboration: true },
       instances: {
         claude: { driver: "claudeAgent", displayName: "Fixture Claude", config: { cli: FAKE_CLAUDE_CLI } },
         // replies by @mentioning a bot that is in the section but not in

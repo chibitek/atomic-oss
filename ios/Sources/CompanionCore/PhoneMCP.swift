@@ -6,10 +6,20 @@ public struct PhoneMCPTool: Decodable, Sendable {
     public let name: String
     public let description: String?
     public let inputSchema: PhoneToolJSON
+    let annotations: PhoneToolJSON?
+
+    /// The service says this only looks something up. As on the Mac, no claim or any doubt means it may change something.
+    public var isLookup: Bool { hint("readOnlyHint") == true && !isDestructive }
+    /// The service says this may delete or overwrite something.
+    public var isDestructive: Bool { hint("destructiveHint") == true }
+    private func hint(_ name: String) -> Bool? {
+        guard case .object(let hints)? = annotations, case .bool(let value)? = hints[name] else { return nil }
+        return value
+    }
 }
 
-final class PhoneMCPRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+public final class PhoneMCPRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
@@ -27,20 +37,30 @@ public actor PhoneMCPClient {
             }
         }
     }
+    /// Mochii alone lists more than 180. The size of the answer is limited separately.
+    static let mostTools = 512
     private let endpoint: URL
     private let token: String?
-    private let protocolClasses: [AnyClass]?
     private var sessionID: String?
     private var version = "2025-06-18"
     private var initialized = false
+    /// One session for the client's whole life, so its requests share a connection.
+    private let session: URLSession
 
     public init(endpoint: URL, token: String? = nil) throws {
         try Self.validate(endpoint: endpoint, token: token)
-        self.endpoint = endpoint; self.token = token; protocolClasses = nil
+        self.endpoint = endpoint; self.token = token; session = Self.makeSession(nil)
     }
     init(endpoint: URL, token: String? = nil, protocolClasses: [AnyClass]) throws {
         try Self.validate(endpoint: endpoint, token: token)
-        self.endpoint = endpoint; self.token = token; self.protocolClasses = protocolClasses
+        self.endpoint = endpoint; self.token = token; session = Self.makeSession(protocolClasses)
+    }
+    deinit { session.finishTasksAndInvalidate() }
+    private static func makeSession(_ protocolClasses: [AnyClass]?) -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = protocolClasses; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 90
+        return URLSession(configuration: config, delegate: PhoneMCPRedirectPolicy(), delegateQueue: nil)
     }
     public static func validate(endpoint: URL, token: String?) throws {
         guard endpoint.scheme == "https", let host = endpoint.host, !host.isEmpty,
@@ -69,7 +89,7 @@ public actor PhoneMCPClient {
             guard let value = result["tools"] else { throw Failure.response }
             let page = try JSONDecoder().decode([PhoneMCPTool].self, from: JSONEncoder().encode(value))
             tools += page
-            guard tools.count <= 128 else { throw Failure.limit }
+            guard tools.count <= Self.mostTools else { throw Failure.limit }
             cursor = result["nextCursor"]?.stringValue
             if cursor == nil { return tools }
         }
@@ -78,7 +98,14 @@ public actor PhoneMCPClient {
     public func call(_ name: String, arguments: [String: PhoneToolJSON]) async throws -> String {
         try Task.checkCancellation()
         try await connect()
-        let result = try await rpc("tools/call", params: ["name": .string(name), "arguments": .object(arguments)])
+        let params: [String: PhoneToolJSON] = ["name": .string(name), "arguments": .object(arguments)]
+        let result: [String: PhoneToolJSON]
+        do { result = try await rpc("tools/call", params: params) }
+        catch Failure.server(404) where !initialized {
+            // The server dropped this session before running anything, so a new one may ask again.
+            try await connect()
+            result = try await rpc("tools/call", params: params)
+        }
         // Text and structured content only; do not put large image/audio data into model context.
         var readable: [String: PhoneToolJSON] = [:]
         if case let .array(content)? = result["content"] {
@@ -89,9 +116,7 @@ public actor PhoneMCPClient {
         }
         readable["structuredContent"] = result["structuredContent"]
         readable["isError"] = result["isError"]
-        let data = try JSONEncoder().encode(readable)
-        guard data.count <= 48 * 1024 else { throw Failure.limit }
-        return String(decoding: data, as: UTF8.self)
+        return String(decoding: try JSONEncoder().encode(readable), as: UTF8.self)
     }
     private func rpc(_ method: String, params: [String: PhoneToolJSON], notification: Bool = false) async throws -> [String: PhoneToolJSON] {
         let id = UUID().uuidString
@@ -106,15 +131,10 @@ public actor PhoneMCPClient {
         request.setValue(version, forHTTPHeaderField: "MCP-Protocol-Version")
         if let token, !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let sessionID { request.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id") }
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = protocolClasses; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = 90
-        let session = URLSession(configuration: config, delegate: PhoneMCPRedirectPolicy(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw Failure.response }
         if [401, 403].contains(http.statusCode) { throw Failure.authentication }
-        if http.statusCode == 404 { initialized = false; sessionID = nil }
+        if http.statusCode == 404, sessionID != nil { initialized = false; sessionID = nil }
         guard (200..<300).contains(http.statusCode) else { throw Failure.server(http.statusCode) }
         if let sid = http.value(forHTTPHeaderField: "Mcp-Session-Id") {
             guard (method == "initialize" || sid == sessionID), !sid.isEmpty, sid.utf8.count <= 4096,

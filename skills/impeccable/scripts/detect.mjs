@@ -6,7 +6,7 @@
 // its standalone, rule-based `detect` command (no model, no API key) and
 // nothing else. This script is the one way a bot runs it:
 //
-// - Pinned: impeccable 4.7.0 and its 0.1.16 engine packages, installed with
+// - Pinned: impeccable 4.13.20 and its 0.1.55 engine packages, installed with
 //   `npm ci --ignore-scripts` from the integrity-pinned lock file beside this
 //   script (`../runner`), into Atomic's own data folder. Never `npm -g`, never
 //   on PATH, never `npx`, never `~/.impeccable`, and nothing is written into
@@ -33,9 +33,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const PINNED = Object.freeze({
   name: "impeccable",
-  version: "4.7.0",
-  integrity: "sha512-Xxiw8MukndrmkU+ueCzrjNO3Q2fO0Hr84oxOYfShugVbET2pdPgZEJiqWLuNp1YyBAGKODBQL2QTEqTXulHSdQ==",
-  engineVersion: "0.1.16",
+  version: "4.13.20",
+  integrity: "sha512-HJ/IN6eqQUlLemDCgxU4wMXxqrF5v5QEd1MEA1gh5NdZapQLoQM0m76gyKcIOs4sM/kUbmi3CmEH72r06m0upA==",
+  engineVersion: "0.1.55",
 });
 
 const REGISTRY = "https://registry.npmjs.org/";
@@ -58,7 +58,7 @@ export class RunnerError extends Error {
   }
 }
 
-/** Refuse a lock file that does not pin impeccable 4.7.0 with the reviewed
+/** Refuse a lock file that does not pin impeccable 4.13.20 with the reviewed
  * integrity, or that has any unpinned package or install script. */
 export function checkLock(lockText) {
   const lock = JSON.parse(lockText);

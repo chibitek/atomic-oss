@@ -146,6 +146,18 @@ describe("bot-first sidebar", () => {
     expect(disabled).toContain("Move to team");
   });
 
+  it("offers Chief assignment only for named teams, never General or Chibi", () => {
+    const render = () => renderToStaticMarkup(createElement(BotContextMenu, {
+      menu: { botId: bot.id, x: 0, y: 0 }, onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(), onMoveToSection: vi.fn(), onNewFolder: vi.fn(),
+    }));
+    for (const overrides of [{}, { section: "   " }, { builtin: "chibi", chiefOfStaff: true }, { builtin: "chibi", section: "Work" }] satisfies Partial<Bot>[]) {
+      fixture.state.bots = [{ ...bot, ...overrides }];
+      expect(render()).not.toMatch(/Make Chief of Staff|Remove Chief of Staff/);
+    }
+    fixture.state.bots = [{ ...bot, section: "Work" }];
+    expect(render()).toContain("Make Chief of Staff");
+  });
+
   it("does not change group collaboration histories or creation", () => {
     fixture.showThreads = false;
     const group: Group = {

@@ -488,7 +488,7 @@ describe("class menu and ⌘-click", () => {
 
   it("offers Allow free models beside Atomic Engine (Auto), checked when it is on", () => {
     expect(menu()).toMatch(/role="menuitemcheckbox" aria-checked="false"[^>]*data-free-toggle="off"/);
-    expect(menu()).toContain("After your subscriptions, before pay-per-use");
+    expect(menu()).toContain("Used before pay-per-use. Vendors may train on that data.");
     expect(menu({ choices: { ...choices, includeFree: true } })).toMatch(/aria-checked="true"[^>]*data-free-toggle="on"/);
     expect(menu({ choices: { ...choices, disabled: true } })).not.toContain("data-free-toggle");
   });
@@ -537,5 +537,25 @@ describe("class menu and ⌘-click", () => {
     expect(save.props.disabled).toBe(true);
     const [, reset] = Children.toArray(DefaultActions({ bot: bot(), profile: bot(), automatic: true }).props.children) as Array<ReactElement<{ disabled: boolean }>>;
     expect(reset.props.disabled).toBe(true);
+  });
+});
+
+
+describe("Class menu details", () => {
+  it("places model details after model choices and invokes its action", () => {
+    const onModelDetails = vi.fn();
+    const props = { choices: null, mac: true, onChoose: () => {}, onMore: () => {}, onModelDetails };
+    const markup = renderToStaticMarkup(createElement(ClassMenu, props));
+    expect(markup.lastIndexOf('data-class-item="details"')).toBeGreaterThan(markup.lastIndexOf('data-class-more'));
+    expect(markup).toContain('role="menuitem" data-class-item="details"');
+    const root = ClassMenu(props) as ReactElement<{ children: ReactNode }>;
+    const action = Children.toArray(root.props.children).at(-1) as ReactElement<{ onClick: () => void }>;
+    action.props.onClick();
+    expect(onModelDetails).toHaveBeenCalledOnce();
+    const busy = ClassMenu({ ...props, disabled: true }) as ReactElement<{ children: ReactNode }>;
+    const details = Children.toArray(busy.props.children).at(-1) as ReactElement<{ disabled?: boolean }>;
+    expect(details.props.disabled).not.toBe(true);
+    const busyMarkup = renderToStaticMarkup(createElement(ClassMenu, { ...props, disabled: true }));
+    expect(busyMarkup).toMatch(/data-class-more="true" disabled=""/);
   });
 });

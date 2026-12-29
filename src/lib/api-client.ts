@@ -27,6 +27,10 @@ export class ApiTimeoutError extends ApiError {
 export const DEFAULT_API_TIMEOUT_MS = 30_000;
 export const LONG_API_TIMEOUT_MS = 10 * 60_000;
 
+/** Large backup exports, uploads, previews and restores can transfer tens of
+ * gigabytes and must never be aborted by a fixed client timeout. */
+const UNLIMITED_ROUTE = /^\/api\/workspace-backup\/(?:export|upload|preview|restore|saved\/import)$/;
+
 /** Routes that do real work before they answer (installs, uploads, backups,
  * restores, clones, engine and key tests, sign-in hand-offs, anything that
  * waits on a model or a bot). They get the long ceiling instead of 30 seconds
@@ -67,8 +71,9 @@ const LONG_EXACT: ReadonlyArray<readonly [readonly string[], RegExp]> = [
   [["GET"], /^\/api\/(?:search|usage)$/],
 ];
 
-export function defaultApiTimeoutMs(path: string, method = "GET"): number {
+export function defaultApiTimeoutMs(path: string, method = "GET"): number | null {
   const route = path.split("?")[0]!;
+  if (UNLIMITED_ROUTE.test(route)) return null;
   if (LONG_ROUTE.test(route)) return LONG_API_TIMEOUT_MS;
   const verb = method.toUpperCase();
   if (LONG_EXACT.some(([methods, pattern]) => (methods.length === 0 || methods.includes(verb)) && pattern.test(route))) return LONG_API_TIMEOUT_MS;

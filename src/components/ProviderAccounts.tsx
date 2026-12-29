@@ -8,9 +8,10 @@ import { Loader2, Plus } from "lucide-react";
 import { api, isElevationCancelled, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { billingLabel, planNote } from "@/lib/billing-copy";
+import { billingLabel, planNote } from "@/lib/billing-copy"; import { PrivacyLabel } from "./PrivacyLabel";
 import type { Billing } from "../../shared/provider-accounts";
 import type { ProviderIconPreset } from "../../shared/provider-icon";
+import { AccountTest } from "./AccountTest";
 import { ApiKeyRow, mainKeySection } from "./ApiKeys";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PresetProviderMark, ProviderMark } from "./ProviderIcons";
@@ -187,7 +188,6 @@ export function AccountItem({ provider, account, onChanged, extra }: { provider:
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [verdict, setVerdict] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const instance = state.instances.find((candidate) => candidate.instanceId === account.instanceId);
   // Sign in inside Atomic when the engine can (Google through Antigravity,
@@ -229,20 +229,6 @@ export function AccountItem({ provider, account, onChanged, extra }: { provider:
     }
   };
 
-  const testSaved = async () => {
-    if (busy) return;
-    setBusy(true);
-    setVerdict(null);
-    try {
-      const result: KeyVerdict = await api(`/api/provider-accounts/${encodeURIComponent(account.instanceId)}/test`, { method: "POST", body: "{}" });
-      setVerdict(verdictText(result));
-    } catch (cause) {
-      setVerdict(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const remove = () => {
     setConfirmRemove(false);
     void run(async () => {
@@ -266,9 +252,6 @@ export function AccountItem({ provider, account, onChanged, extra }: { provider:
           <button type="button" disabled={busy} onClick={() => { setMode(mode === "key" ? null : "key"); setValue(""); }} className={quietButton}>
             {account.keyConfigured ? t("providerAccounts.replaceKey") : t("providerAccounts.addKey")}
           </button>
-        )}
-        {provider.kind === "apiKey" && provider.keyTest && account.keyConfigured && (
-          <button type="button" disabled={busy} onClick={() => void testSaved()} className={quietButton}>{t("keys.test")}</button>
         )}
         {account.removable && (
           <button type="button" disabled={busy || assigned > 0} onClick={() => setConfirmRemove(true)} className={cn(quietButton, "text-danger hover:text-danger")}>
@@ -306,7 +289,8 @@ export function AccountItem({ provider, account, onChanged, extra }: { provider:
           <CommandLine command={account.signInCommand} copyLabel={t("engineSetup.copyCommand")} />
         </div>
       )}
-      {extra}{verdict && <p role="status" className="mt-1 text-[12px] text-ink-secondary">{verdict}</p>}
+      <AccountTest instanceId={account.instanceId} account={instance?.snapshot.authenticated === true ? instance.snapshot.account : undefined} onTested={onChanged} className="mt-1.5" />
+      {extra}
       {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
       <ConfirmDialog
         open={confirmRemove}
@@ -349,7 +333,7 @@ export function ProviderCard({ provider, onChanged }: { provider: ProviderRow; o
       </div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">
         {billingLabel(provider.billing, provider.deviceSignIn ? "signIn" : provider.kind, provider.id)}
-        {provider.billing === "subscription" && planNote(provider.id) ? ` · ${planNote(provider.id)}` : ""}
+        {provider.billing === "subscription" && planNote(provider.id) ? ` · ${planNote(provider.id)}` : ""}<PrivacyLabel providerId={provider.id} />
       </p>
       {(mainKey || provider.accounts.length > 0) && (
         <ul className="mt-2">

@@ -50,10 +50,13 @@ describe("default VPS command runner", () => {
     const resolved = resolveCliSpawn("docker", ["info"]);
     expect(spawnMock).toHaveBeenCalledWith(resolved.command, resolved.args, {
       shell: false,
-      env: expect.objectContaining({ PATH: expect.any(String) }),
+      env: expect.any(Object),
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
+    // Windows spells it Path; either way the child gets one.
+    const env = spawnMock.mock.calls[0]![2].env as Record<string, string>;
+    expect(Object.entries(env).some(([key, value]) => key.toUpperCase() === "PATH" && typeof value === "string")).toBe(true);
   });
 
   it("merges options.env into the docker client environment", async () => {

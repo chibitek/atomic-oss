@@ -20,6 +20,8 @@ export interface WorkspaceBackupSummary {
   secrets?: boolean;
   /** Project checkouts left out because they can be cloned again from origin. */
   checkouts?: Array<{ path: string; remote: string }>;
+  /** Sample of entries skipped because their names cannot be restored across platforms. */
+  skippedEntries?: string[];
 }
 
 export type WorkspaceBackupClientState = Record<string, string>;

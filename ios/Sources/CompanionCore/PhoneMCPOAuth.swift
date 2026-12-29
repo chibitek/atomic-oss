@@ -24,6 +24,7 @@ public enum PhoneMCPOAuth {
         public let url: URL
         let state: String
         let verifier: String
+        let redirect: URL
         let client: Grant
     }
     public enum Failure: Error, LocalizedError, Equatable {
@@ -39,7 +40,9 @@ public enum PhoneMCPOAuth {
         }
     }
 
-    public static func begin(endpoint: URL, protocolClasses: [AnyClass]? = nil) async throws -> Request {
+    /// `redirect` is where the service sends the browser afterwards: this app's own address, or the
+    /// `PhoneSignInReturn` address, which many services insist on.
+    public static func begin(endpoint: URL, redirect: URL = redirect, protocolClasses: [AnyClass]? = nil) async throws -> Request {
         try PhoneMCPClient.validate(endpoint: endpoint, token: nil)
         let http = HTTP(protocolClasses: protocolClasses)
         // 1. Protected resource metadata: the 401 challenge names it; otherwise the well-known path.
@@ -82,14 +85,17 @@ public enum PhoneMCPOAuth {
         guard let method = ["none", "client_secret_post", "client_secret_basic"].first(where: methods.contains) else { throw Failure.discovery }
 
         // 3. Dynamic client registration for this phone.
+        let scopes = strings(resourceMeta["scopes_supported"])?.joined(separator: " ") ?? ""
         var registration = URLRequest(url: register)
         registration.httpMethod = "POST"
         registration.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        registration.httpBody = try JSONEncoder().encode([
+        var about = [
             "client_name": PhoneToolJSON.string("Atomic iOS"), "redirect_uris": .array([.string(redirect.absoluteString)]),
             "grant_types": .array([.string("authorization_code"), .string("refresh_token")]),
             "response_types": .array([.string("code")]), "token_endpoint_auth_method": .string(method)
-        ])
+        ]
+        if !scopes.isEmpty { about["scope"] = .string(scopes) }
+        registration.httpBody = try JSONEncoder().encode(about)
         let client: [String: PhoneToolJSON]
         do { client = try await http.json(registration) }
         catch let HTTP.Status.failed(_, body) { throw Failure.registration(body?["error_description"]?.stringValue) }
@@ -108,11 +114,9 @@ public enum PhoneMCPOAuth {
                   .init(name: "redirect_uri", value: redirect.absoluteString), .init(name: "state", value: state),
                   .init(name: "code_challenge", value: challengeValue), .init(name: "code_challenge_method", value: "S256"),
                   .init(name: "resource", value: resource)]
-        if let scopes = strings(resourceMeta["scopes_supported"]), !scopes.isEmpty {
-            query.append(.init(name: "scope", value: scopes.joined(separator: " ")))
-        }
+        if !scopes.isEmpty { query.append(.init(name: "scope", value: scopes)) }
         components.queryItems = query
-        return Request(url: components.url!, state: state, verifier: verifier, client: grant)
+        return Request(url: components.url!, state: state, verifier: verifier, redirect: redirect, client: grant)
     }
 
     public static func finish(_ request: Request, callback: URL, protocolClasses: [AnyClass]? = nil) async throws -> Grant {
@@ -126,7 +130,7 @@ public enum PhoneMCPOAuth {
         if let error = value("error") { throw Failure.denied(value("error_description") ?? error) }
         guard let code = value("code"), !code.isEmpty else { throw Failure.token }
         return try await exchange(request.client, ["grant_type": "authorization_code", "code": code,
-                                                   "redirect_uri": redirect.absoluteString, "code_verifier": request.verifier],
+                                                   "redirect_uri": request.redirect.absoluteString, "code_verifier": request.verifier],
                                   protocolClasses: protocolClasses)
     }
 

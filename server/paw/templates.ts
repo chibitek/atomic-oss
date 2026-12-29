@@ -3,8 +3,8 @@
 //   empty     any organization: the folders, a short README in each, and a
 //             manifest with no owner (nothing is locked until an
 //             Administrator sets one).
-//   chibitek  Chibitek installs (the setup wizard's "Do you work at
-//             Chibitek?"): Chibitek's departments, owners and load rules,
+//   chibitek  Chibitek installs (a Chibitek staff sign-in or managed
+//             Google account): Chibitek's departments, owners and load rules,
 //             plus the brand rules, which are not confidential. The rest of
 //             Chibitek's organization layer is synced in (server/paw/sync.ts)
 //             and is never bundled in the app, because the app also ships to
@@ -26,7 +26,7 @@ export interface PawTemplate {
 export const BUILTIN_TEMPLATES = ["empty", "chibitek"] as const;
 export type BuiltinTemplate = typeof BUILTIN_TEMPLATES[number];
 
-const ERICK = "erick.grau@example.invalid";
+const ERICK = "support@example.invalid";
 const REVIEWED = "2026-10-02";
 
 export { CHIBITEK_DEPARTMENTS };
@@ -37,7 +37,7 @@ These rules apply to everything written for or about Chibitek. They are company 
 department or person can override them.
 
 - Spell it **Chibitek**. Never ChibiTek, Chibi Tek or CHIBITEK in running text.
-- Chibitek is the company. Chibitek Labs is its product and innovation arm, not a separate company.
+- Chibitek is the company.
 - Say **Administrator**, not Admin.
 - No emojis and no em dashes in emails, reports, proposals or any formal document.
 - Plain language first ("No Geek-Speak"): say what a thing does for the reader.
@@ -93,7 +93,7 @@ export function chibitekTemplate(): PawTemplate {
       { job: "code", match: ["code", "repo", "pull request", "bug", "deploy", "build"], files: ["org/tools.md", "departments/development/CONTEXT.md"] },
     ],
     files: { "org/brand/brand-rules.md": { owner: ERICK, reviewed: REVIEWED } },
-    sync: { source: "local", localSource: "~/workspace/PAW-seed/chibitek", history: { repo: "chibitek/paw-chibitek" } },
+    sync: { source: "nexus", localSource: "~/workspace/PAW-seed/chibitek", history: { repo: "chibitek/paw-chibitek" } },
   });
   const files: Record<string, string> = {
     ...emptyFiles(),

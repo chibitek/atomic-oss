@@ -11,7 +11,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 
 import { windowsPathDestinations } from "../shared/markdown-windows-paths.ts";
 
-export const MESSAGE_FILE_MAX_BYTES = 25 * 1024 * 1024;
+export const MESSAGE_FILE_MAX_BYTES = 1024 * 1024 * 1024;
 
 export interface OpenedMessageFile {
   handle: FileHandle;
@@ -379,7 +379,13 @@ export interface MessageFileAccess {
   blockedRoots?: readonly string[];
   sharedBlockedRoots?: readonly string[];
   sharedRootBoundaries?: readonly string[];
+  /** Task folders of other bots, for the computer's owner. Checked against their own
+   * block list, because they live inside the data folder shared roots exclude. */
+  teamRoots?: readonly string[];
+  teamBlockedRoots?: readonly string[];
 }
+
+const OUTSIDE_WORKSPACE = "This file is in a folder that is not shared with this conversation. Ask the bot to attach the file, or to save a copy in the Reports folder.";
 
 export async function openMessageFile(href: string, roots: readonly string[], access: MessageFileAccess = {}): Promise<OpenedMessageFile> {
   const requested = referencedPath(href);
@@ -394,7 +400,9 @@ export async function openMessageFile(href: string, roots: readonly string[], ac
   const boundaries = await canonicalize(access.sharedRootBoundaries ?? []);
   const canonicalShared = (await canonicalize(shared)).filter(root => !boundaries.some(boundary => containedBy(root, boundary)));
   const canonicalOrdinary = await canonicalize(roots);
-  const canonicalRoots = (await Promise.all([...roots, ...canonicalShared].map(async (root) => {
+  const canonicalTeam = isAbsolute(requested) ? await canonicalize(access.teamRoots ?? []) : [];
+  const teamBlocked = [...(access.teamBlockedRoots ?? []), ...await canonicalize(access.teamBlockedRoots ?? [])];
+  const canonicalRoots = (await Promise.all([...roots, ...canonicalShared, ...canonicalTeam].map(async (root) => {
     try {
       const canonical = await realpath(root);
       return (await stat(canonical)).isDirectory() ? canonical : null;
@@ -419,6 +427,8 @@ export async function openMessageFile(href: string, roots: readonly string[], ac
     const permitted = (canonical: string) => {
       if (isBlocked(blocked, candidate) || isBlocked(blocked, canonical)) return false;
       if (canonicalOrdinary.some((root) => containedBy(root, canonical))) return true;
+      if (canonicalTeam.some((root) => containedBy(root, canonical))
+        && !isBlocked(teamBlocked, candidate) && !isBlocked(teamBlocked, canonical)) return true;
       return canonicalShared.some((root) => containedBy(root, canonical))
         && !isBlocked(sharedBlocked, candidate) && !isBlocked(sharedBlocked, canonical);
     };
@@ -431,7 +441,8 @@ export async function openMessageFile(href: string, roots: readonly string[], ac
     let handle: FileHandle | undefined;
     try {
       const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
-      handle = await open(canonicalBefore, constants.O_RDONLY | noFollow);
+      const nonBlock = typeof constants.O_NONBLOCK === "number" ? constants.O_NONBLOCK : 0;
+      handle = await open(canonicalBefore, constants.O_RDONLY | noFollow | nonBlock);
       const opened = await handle.stat();
       if (!opened.isFile()) throw statusError(400, "the link does not point to a regular file");
       if (opened.size > MESSAGE_FILE_MAX_BYTES) {
@@ -439,7 +450,7 @@ export async function openMessageFile(href: string, roots: readonly string[], ac
       }
 
       const canonicalAfter = await realpath(candidate);
-      if (!containedBy(root, canonicalAfter) || !permitted(canonicalAfter)) throw statusError(403, "the linked file is outside this conversation's workspace");
+      if (!containedBy(root, canonicalAfter) || !permitted(canonicalAfter)) throw statusError(403, OUTSIDE_WORKSPACE);
       const after = await stat(canonicalAfter);
       if (opened.dev !== after.dev || opened.ino !== after.ino) {
         throw statusError(409, "the linked file changed while it was being opened");
@@ -458,7 +469,7 @@ export async function openMessageFile(href: string, roots: readonly string[], ac
     }
   }
 
-  if (sawOutsideRoot) throw statusError(403, "the linked file is outside this conversation's workspace");
+  if (sawOutsideRoot) throw statusError(403, OUTSIDE_WORKSPACE);
   throw statusError(404, "the linked file is unavailable");
 }
 

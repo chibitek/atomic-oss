@@ -9,23 +9,19 @@
 //                     multi-question | empty-question | malformed-question | config-profile |
 //                     config-profile-unsupported | config-read-error | image |
 //                     logged-in-stdout | logged-out | unauthorized | late-request
-//   FAKE_CODEX_LAUNCH_CRASHES  die at turn/start (before ack) with transient stderr,
-//                               exit 1, for the first N launches (launch count kept in
-//                               FAKE_CODEX_STATE)
-//   FAKE_CODEX_LAUNCH_KILLS    like LAUNCH_CRASHES but die by SIGKILL (signal exit;
-//                               POSIX-shaped — win32 reports exit 1, signal null), for
-//                               the first N launches (launch count in FAKE_CODEX_STATE)
+//   FAKE_CODEX_LAUNCH_CRASHES  die at turn/start (before ack) with transient stderr, exit 1,
+//                               for the first N launches (count kept in FAKE_CODEX_STATE)
+//   FAKE_CODEX_LAUNCH_KILLS    like LAUNCH_CRASHES but die by SIGKILL (signal exit; POSIX-shaped,
+//                               win32 reports exit 1, signal null), for the first N launches
 //   FAKE_CODEX_LAUNCH_SILENT   die at turn/start (before ack) with exit 1 and no stderr
-//                               at all, for the first N launches (launch count in
-//                               FAKE_CODEX_STATE)
+//                               at all, for the first N launches (count in FAKE_CODEX_STATE)
 //   FAKE_CODEX_ACK_CRASH       gate file path: hold the post-ack crash until the
 //                              test confirms the driver parsed the ack
 //   FAKE_CODEX_EXIT_MID_TURN   gate file path: hold the ack/delta stdout until the
 //                              test confirms the stale websocket-426 stderr was read
 //   FAKE_CODEX_EXIT_MID_TURN_KILL  gate file path: hold the SIGKILL until the test
 //                              confirms the reasoning delta was parsed
-//   FAKE_CODEX_ASK_HOLD        question modes: record the ask reply and hold the turn open, for
-//                              timeout tests that advance the clock
+//   FAKE_CODEX_ASK_HOLD        question modes: record the ask reply and hold the turn open
 //   FAKE_CODEX_DUMP   path to write {pid, argv, env, calls, decision} as JSON
 //   FAKE_CODEX_DUMP_TURNS_ONLY  write the dump only from a process that got turn/start, so a
 //                               server's account or model probe cannot overwrite a turn's dump
@@ -36,22 +32,18 @@
 //   FAKE_CODEX_RESTORED_USAGE report 100/50/10 tokens already used before turn/start, as a resumed thread can
 //   FAKE_CODEX_STEER_ERROR  JSON-RPC error object to reject turn/steer (queue fallback)
 //   FAKE_CODEX_STEER_ERROR_FILE  gate file path: reject turn/steer only while the file exists
-//   FAKE_CODEX_STEER_HANG  accept turn/steer and never answer (delivery happened, the
-//                          reply is lost — the driver must report indeterminate)
+//   FAKE_CODEX_STEER_HANG  accept turn/steer, never answer; the driver must report indeterminate
 //   FAKE_CODEX_INTERRUPT_SILENT  ignore turn/interrupt entirely (wedged server; driver must escalate)
 //   FAKE_CODEX_INTERRUPT_GRACE_MS  driver-side grace before escalating an interrupt (tests)
-//   FAKE_CODEX_ROOM_PLAN  plan path: each turn runs the scripted room agent
-//                         (room-handoff-agent.ts) against the mounted agents
-//                         MCP server and replies with its text
+//   FAKE_CODEX_ROOM_PLAN  plan path: each turn runs room-handoff-agent.ts against the
+//                         mounted agents MCP server and replies with its text
 //   FAKE_CODEX_COMPLETE_BEFORE_ACK  with FAKE_CODEX_ROOM_PLAN: stream the whole
 //                         turn, completion included, before acknowledging turn/start
 //
 // Keep this file dependency-free — it runs as a bare `node` subprocess.
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 
-
 const mode = process.env.FAKE_CODEX_MODE ?? "happy";
-
 // stdout and stderr are separate pipes: the writer cannot order them for
 // the reader, and a fixed sleep only pretends to. These knobs synchronize
 // on the test instead — it watches the driver consume the earlier stream
@@ -69,7 +61,6 @@ const waitForGate = (path: string | undefined, timeoutMs = 15_000): Promise<void
       }
     }, 2);
   });
-
 if (process.argv[2] === "--version") {
   process.stdout.write(`${process.env.FAKE_CODEX_VERSION ?? "codex-cli 0.147.0"}\n`);
   process.exit(0);
@@ -90,8 +81,9 @@ let developerInstructions = "";
 let resumedThread: string | null = null;
 let decision: unknown = null;
 let experimentalApi = false;
-
 const out = (obj: unknown) => process.stdout.write(JSON.stringify(obj) + "\n");
+/** Scripted notifications: one {method, params} or an array of them, as JSON. */
+const sendEvents = (json = "[]") => { for (const event of [JSON.parse(json)].flat()) out({ jsonrpc: "2.0", ...event }); };
 let nativeThreadId = "codex-thread-1";
 const nativeTurnId = "turn-1";
 const notify = (method: string, params: any) => out({
@@ -103,7 +95,6 @@ const notify = (method: string, params: any) => out({
     ...(params.turn ? { turn: { id: nativeTurnId, ...params.turn } } : {}),
   },
 });
-
 // The response and restored usage notification may arrive in one stdout
 // chunk. Force that ordering for the baseline fixture instead of relying on
 // the OS to coalesce two writes under load.
@@ -118,7 +109,6 @@ const resolvedSandbox = (params: Record<string, unknown>) => {
   };
   return { type: "readOnly" };
 };
-
 const threadReply = (response: unknown) => {
   if (!process.env.FAKE_CODEX_RESTORED_USAGE) return out(response);
   const restored = {
@@ -128,7 +118,6 @@ const threadReply = (response: unknown) => {
   };
   process.stdout.write(`${JSON.stringify(response)}\n${JSON.stringify(restored)}\n`);
 };
-
 // Every call rewrites the whole dump, and it is large (it carries the entire
 // environment). A test reading it on a slow disk could catch the truncated
 // middle of that rewrite — Windows CI failed "Unexpected end of JSON input"
@@ -170,7 +159,6 @@ const dump = () => {
     );
   }
 };
-
 const finishTurn = () => {
   notify("item/completed", { item: { id: "i1", type: "commandExecution", status: "completed", aggregatedOutput: "README.md\nAPI_KEY=codex-output-secret", exitCode: 0 } });
   notify("item/completed", { item: { id: "w1", type: "webSearch", status: "completed" } });
@@ -318,6 +306,14 @@ process.stdin.on("data", (chunk) => {
           });
         }
         break;
+      case "mcpServerStatus/list": {
+        const names = [...new Set(process.argv.flatMap((arg) => /^mcp_servers\.([^.]+)\.(?:command|url)=/.exec(arg)?.[1] ?? []))];
+        out({ jsonrpc: "2.0", id: msg.id, result: { data: names.map((name) => ({ name, runtimeStatus: "connected", tools: {}, toolsError: null })), nextCursor: null } });
+        break;
+      }
+      case "config/mcpServer/reload":
+        out({ jsonrpc: "2.0", id: msg.id, result: {} });
+        break;
       case "config/read":
         if (mode === "config-read-error") {
           dump();
@@ -362,7 +358,7 @@ process.stdin.on("data", (chunk) => {
           out({ jsonrpc: "2.0", id: msg.id, error: JSON.parse(process.env.FAKE_CODEX_RESUME_ERROR) });
         } else if (msg.params?.permissions && (!experimentalApi || mode === "config-profile-unsupported")) {
           out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "experimental API required for permissions" } });
-        } else if (mode === "resume" || mode === "helper-events" || mode === "instructions-unsupported" || mode === "config-profile" || mode === "config-profile-unsupported" ||
+        } else if (mode === "resume" || mode === "review-events" || mode === "helper-events" || mode === "instructions-unsupported" || mode === "config-profile" || mode === "config-profile-unsupported" ||
             (mode === "resume-then-missing" && !existsSync(process.env.FAKE_CODEX_STATE ?? ""))) {
           threadReply({ jsonrpc: "2.0", id: msg.id, result: { thread: { id: msg.params?.threadId }, sandbox: resolvedSandbox(msg.params ?? {}) } });
         } else {
@@ -609,6 +605,9 @@ process.stdin.on("data", (chunk) => {
           : "ls -la";
         notify("item/started", { item: { id: "i1", type: "commandExecution", command } });
         notify("item/started", { item: { id: "w1", type: "webSearch", query: "Atomic" } });
+        const once = process.env.FAKE_CODEX_REVIEW_ONCE_FILE;
+        if (!once || !existsSync(once)) sendEvents(process.env.FAKE_CODEX_REVIEW_EVENTS);
+        if (once) writeFileSync(once, "1");
         if (mode === "mcp-elicitation") {
           out({
             jsonrpc: "2.0",
@@ -706,11 +705,12 @@ process.stdin.on("data", (chunk) => {
             },
           });
         } else if (mode === "approval" || mode === "windows-command") {
-          const approvalCommand = mode === "windows-command" ? command : "rm -rf scratch";
+          const approvalCommand = mode === "windows-command" ? command : process.env.FAKE_CODEX_APPROVAL_COMMAND ?? "rm -rf scratch";
           out({ jsonrpc: "2.0", id: 100, method: "execCommandApproval", params: { command: approvalCommand } });
           // turn continues from the approval response handler above
         } else {
           finishTurn();
+          sendEvents(process.env.FAKE_CODEX_REVIEW_AFTER_COMPLETION);
         }
         break;
       }

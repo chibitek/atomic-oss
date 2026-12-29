@@ -81,6 +81,9 @@ it("lets a teammate follow an approval given in Chibi's conversation, and nothin
       return Boolean(adaThread);
     }, { timeout: 30_000 }).toBe(true);
     const deleteCard = await openCard(adaThread, "rm -rf build");
+    const handoffs = JSON.parse(readFileSync(join(dataDir, "room-handoffs.json"), "utf8"));
+    expect(handoffs.find((node: { parentId?: string }) => node.parentId)?.authorizations)
+      .toEqual([expect.objectContaining({ text: "Ship the release", conversationBotName: "Chibi" })]);
     expect(ran()).toContain("git push origin feature");
     const adaMessages = await messages(adaThread);
     expect(adaMessages.some((m) => m.card?.subtitle?.includes("git push origin feature"))).toBe(false);

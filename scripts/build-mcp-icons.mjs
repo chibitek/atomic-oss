@@ -65,6 +65,20 @@ const SIMPLE_ICONS = {
 
 /** featured id -> [letter, brand color] for brands simple-icons lacks */
 const LETTER_TILES = {
+  // chieOS apps, in the suite's own colors (chibitek/stiki suite/catalog.ts)
+  mochii: ["M", "2DD4BF"],
+  nexus: ["N", "818CF8"],
+  vision: ["V", "0EA5E9"],
+  siem: ["S", "7C3AED"],
+  biggie: ["B", "EAB308"],
+  chibidocs: ["C", "1A6EDB"],
+  beacon: ["B", "2563EB"],
+  kyc: ["K", "0F766E"],
+  workflow: ["W", "F7BFDC"],
+  kira: ["K", "EC4899"],
+  design: ["D", "14B8A6"],
+  pulse: ["P", "E11D48"],
+  stiki: ["S", "F2A900"],
   suno: ["S", "111111"],
   canva: ["C", "00C4CC"],
   granola: ["G", "3B7A57"],
@@ -88,6 +102,8 @@ const LETTER_TILES = {
   mercury: ["M", "1E1E2A"],
   gamma: ["G", "6B4EFF"],
   heygen: ["H", "7559FF"],
+  higgsfield: ["H", "030304"],
+  looki: ["L", "1A1A1A"],
   exa: ["E", "1F40ED"],
   tavily: ["T", "468BFF"],
   "microsoft-learn": ["M", "0078D4"],

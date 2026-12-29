@@ -43,11 +43,15 @@ describe("Slack management in agent settings", () => {
     const link = () => evaluate("document.querySelector('[data-bot-settings-section=slack] a')?.getAttribute('href') ?? null");
     const row = () => evaluate("Boolean(document.querySelector('[data-bot-settings-section=slack]'))");
     const openProfile = async () => {
-      const state = await ui("snapshot", "--interactive");
-      const profile = Object.entries(state.refs as Record<string, { role: string; name: string }>)
-        .find(([, entry]) => entry.role === "button" && /Open .+ profile/.test(entry.name));
-      expect(profile).toBeDefined();
-      await ui("click", "--ref", `@${profile![0]}`);
+      // Same name sits on the avatar and the title. Click the button itself
+      // so a second open still reaches the profile handler after the dialog
+      // unmounts and the avatar ref moves.
+      expect(await evaluate(`(() => {
+        const button = [...document.querySelectorAll("button")].find((el) => /Open .+ profile/.test(el.getAttribute("aria-label") || ""));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`)).toBe(true);
       await expect.poll(snapshot, { timeout: 10_000 }).toContain("Identity");
     };
     // Availability is read when settings open, so each mode reopens them.

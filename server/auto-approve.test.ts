@@ -164,3 +164,22 @@ describe("delegationInheritsFullAccess", () => {
     expect(delegationInheritsFullAccess({ ...base, recipientDriverKind: undefined })).toBe(false);
   });
 });
+
+describe("GOD MODE's stops in the person's own chat", () => {
+  const verdict = (tool: string, limits: { summary?: string; ownChat?: boolean; stop?: "money" | null }) =>
+    autoVerdict("full", tool, { godModeLimits: limits });
+
+  it("holds what the driver found, even when the summary was cut short", () => {
+    expect(verdict("shell", { summary: "long command", ownChat: true, stop: "money" })).toMatchObject({ approve: null, limit: "money" });
+  });
+  it("takes the driver's word that nothing was found: it knows the folder", () => {
+    expect(verdict("shell", { summary: "rm -rf /Users/user/repos/app/dist", ownChat: true, stop: null }).approve).not.toBeNull();
+  });
+  it("checks the summary itself when the driver did not look", () => {
+    expect(verdict("shell", { summary: "rm -rf ~/Documents", ownChat: true })).toMatchObject({ approve: null, limit: "delete-user-data" });
+    expect(verdict("shell", { summary: "vercel --prod", ownChat: true }).approve).not.toBeNull();
+  });
+  it("keeps the full list for a timed run or a coworker's request, whatever the driver found", () => {
+    expect(verdict("shell", { summary: "vercel --prod", ownChat: false, stop: null })).toMatchObject({ approve: null, limit: "production-deploy" });
+  });
+});

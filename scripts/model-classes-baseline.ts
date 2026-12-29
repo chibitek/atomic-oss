@@ -8,7 +8,7 @@
 //
 // Keeps every row credited to a model Atomic runs, plus this year's unmatched
 // rows scoring 38 or more (shown in Settings as models Atomic cannot run).
-// The API does not carry cost per task; COST_PER_TASK holds the leaderboard
+// A row the API gives no cost per task takes it from COST_PER_TASK, the leaderboard
 // page's figures (https://artificialanalysis.ai/leaderboards/models) as read
 // on the date below, by the row's slug. The key is never written anywhere.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -61,7 +61,7 @@ const matchedNames = new Set([...byModel.values()].flat().map((variant) => varia
 const notable = new Set(unmatched.map((entry) => entry.name));
 const kept = rows.filter((row) => matchedNames.has(row.name) ||
   (row.intelligence >= 38 && (row.releaseDate ?? "") >= "2026-01-01" && [...notable].some((name) => row.name.startsWith(name))))
-  .map((row) => (COST_PER_TASK[row.slug] !== undefined ? { ...row, costPerTask: COST_PER_TASK[row.slug] } : row))
+  .map((row) => (row.costPerTask === undefined && COST_PER_TASK[row.slug] !== undefined ? { ...row, costPerTask: COST_PER_TASK[row.slug] } : row))
   .sort((a, b) => b.intelligence - a.intelligence || a.name.localeCompare(b.name));
 const missing = Object.keys(COST_PER_TASK).filter((slug) => !kept.some((row) => row.slug === slug));
 if (missing.length) console.warn(`cost per task for slugs not in the response: ${missing.join(", ")}`);

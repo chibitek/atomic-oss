@@ -59,6 +59,8 @@ interface Options {
   canManageBot?(from: BotRecord, target: BotRecord): boolean;
   canPersist(botId: string, threadId: string): { ok: true } | { ok: false; status: number; error: string };
   validateModel(selection: ModelSelection, current?: BotRecord): string | null;
+  validateRecoveredModel?(selection: ModelSelection, current: BotRecord): string | null;
+  recoverModel?(selection: ModelSelection, current: BotRecord): TeamSetupOperation["modelRecovery"];
   targetBusy(botId: string, sourceThreadId?: string): boolean;
   /** The caller resolves the effective mode of this exact conversation. */
   autoApply?(botId: string, threadId: string): boolean;
@@ -130,6 +132,10 @@ export class TeamSetupRequestService {
         if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
       }
       const fields = this.fields(operation.fields, target ?? undefined);
+      if (operation.modelRecovery && target && fields.modelSelection) {
+        const refusal = this.options.validateRecoveredModel?.(fields.modelSelection, target);
+        if (refusal) throw new TeamSetupError(refusal, 409);
+      }
       // Chibi, Atomic's built-in orchestrator, keeps its name, team and role.
       const builtin = this.options.store.bots.find((bot) => bot.builtin === "chibi");
       const builtinRefusal = builtinChibiPatchRefusal(target ?? { id: operation.botId, name: fields.name ?? "", section: chief.section }, fields as Record<string, unknown>, builtin);
@@ -171,9 +177,12 @@ export class TeamSetupRequestService {
     if (combined.size > 8) throw new TeamSetupError("Review at most eight bots in one setup");
     const operations: TeamSetupOperation[] = [...combined.values()].map((operation) => {
       const target = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
+      const recovery = target && operation.fields.modelSelection
+        ? this.options.recoverModel?.(operation.fields.modelSelection as ModelSelection, target) : undefined;
       return { action: operation.action, botId: operation.action === "create" ? newId() : operation.botId,
         ...(operation.action === "create" ? { threadId: newId() } : {}),
-        fields: this.fields({ ...operation.fields, section: operation.fields.section ?? target?.section ?? chief.section ?? "" }, target ?? undefined),
+        fields: this.fields({ ...operation.fields, ...(recovery ? { modelSelection: recovery.selection } : {}), section: operation.fields.section ?? target?.section ?? chief.section ?? "" }, target ?? undefined),
+        ...(recovery ? { modelRecovery: recovery } : {}),
         ...(target ? { expectedRevision: teamSetupRevision(target) } : {}),
       };
     });
@@ -224,6 +233,10 @@ export class TeamSetupRequestService {
     for (const operation of request.operations) {
       const current = this.options.store.bot(operation.botId);
       lines.push(`\n${operation.action === "create" ? "Create" : "Update"} @${operation.fields.name ?? current?.name} (${operation.action === "create" ? "new bot" : operation.botId})`);
+      if (operation.modelRecovery) {
+        const { requested, selection, reason } = operation.modelRecovery;
+        lines.push(`Model recovery: requested ${requested.instanceId}/${requested.model}; effective ${selection.instanceId}/${selection.model}. ${reason}`);
+      }
       for (const [key, value] of Object.entries(operation.fields)) {
         if (key === "chiefOfStaff") {
           lines.push(`Chief of Staff: ${current?.chiefOfStaff ? "Yes" : "No"} → ${value ? "Yes" : "No"}.${value ? " May coordinate and configure bots in this team." : " Additional managed-team access is removed."}`);

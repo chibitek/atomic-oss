@@ -422,6 +422,36 @@ struct FilePreviewItem: Identifiable {
         url = localURL
     }
 
+    /// Writes text this iPhone already has (a phone chat reply) to a private
+    /// temporary file so it can be previewed, shared or saved to Files.
+    init?(text: String, filename: String) {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory
+            .appendingPathComponent("AtomicFilePreviews", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fileURL = directory.appendingPathComponent(filename)
+        let bytes = Data(text.utf8)
+        do {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true,
+                                        attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+            try bytes.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            try? manager.removeItem(at: directory)
+            return nil
+        }
+        data = bytes
+        self.filename = filename
+        contentType = "text/markdown"
+        url = fileURL
+    }
+
+    static func replyFilename(at milliseconds: Double) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        return "Chibi reply \(formatter.string(from: Date(timeIntervalSince1970: milliseconds / 1000))).md"
+    }
+
     var kind: Kind {
         let mime = contentType.lowercased()
         let suffix = url.pathExtension.lowercased()

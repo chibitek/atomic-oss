@@ -1,4 +1,5 @@
-// Walkie's voice: the ElevenLabs key it speaks with and which voice it uses.
+// Walkie's voice: the ElevenLabs key it speaks with and which voice it uses,
+// plus the optional on-device voice that reads when ElevenLabs can't.
 //
 // The key is pasted once and kept in this phone's Keychain — never in
 // defaults, never sent to the computer. It is checked against ElevenLabs
@@ -12,6 +13,12 @@ import UIKit
 enum WalkieVoicePrefs {
     static let voiceId = "walkie.voiceId"
     static let useAgentVoices = "walkie.useAgentVoices"
+    static let duplexEnabled = "walkie.duplexEnabled"
+
+    static var isDuplexEnabled: Bool {
+        if UserDefaults.standard.object(forKey: duplexEnabled) == nil { return true }
+        return UserDefaults.standard.bool(forKey: duplexEnabled)
+    }
 }
 
 enum WalkieVoiceKey {
@@ -57,12 +64,17 @@ enum WalkieVoiceKey {
 }
 
 struct WalkieVoiceSheet: View {
+    /// Downloads and runs the on-device voice.
+    let models: DownloadedModels
     /// Play a short sample with the current settings.
     let onSample: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage(WalkieVoicePrefs.voiceId) private var voiceId = ""
     @AppStorage(WalkieVoicePrefs.useAgentVoices) private var useAgentVoices = true
+    @AppStorage(WalkieVoicePrefs.duplexEnabled) private var duplexEnabled = true
+    @AppStorage(LocalVoice.enabledKey) private var localVoiceOn = true
+    @AppStorage(LocalVoice.speakerKey) private var localSpeaker = LocalVoice.Speaker.ukMale.rawValue
     @State private var keyDraft = ""
     @State private var hasKey = WalkieVoiceKey.read() != nil
     @State private var voices: [ElevenLabs.Voice] = []
@@ -72,6 +84,21 @@ struct WalkieVoiceSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    VoiceStylePicker()
+                } header: {
+                    Text("Look")
+                } footer: {
+                    Text("How full-screen voice mode looks. Every style turns teal while listening, yellow while thinking and orange while talking.")
+                }
+                Section {
+                    Toggle("Full-duplex voice (Gemini Live)", isOn: $duplexEnabled)
+                } header: {
+                    Text("Remote Atomic Live Voice")
+                } footer: {
+                    Text("Uses real-time two-way WebRTC audio with instant barge-in when talking to a remote Atomic configured with Gemini Live. Falls back to ElevenLabs / on-device speech when unavailable.")
+                }
+
                 Section {
                     if hasKey {
                         LabeledContent("ElevenLabs key", value: String(localized: "Saved on this phone"))
@@ -110,15 +137,19 @@ struct WalkieVoiceSheet: View {
                     }
                 }
 
+                if let voice = models.voiceModel {
+                    onDeviceSection(voice)
+                }
+
                 if hasKey {
                     Section {
                         Toggle("Each agent speaks in its own voice", isOn: $useAgentVoices)
-                        Picker("Voice", selection: $voiceId) {
-                            Text("George (default)").tag("")
-                            ForEach(voices) { voice in
-                                Text(voice.detail.map { "\(voice.name) · \($0)" } ?? voice.name).tag(voice.id)
-                            }
+                        NavigationLink {
+                            WalkieVoiceList(voices: voices, selection: $voiceId)
+                        } label: {
+                            LabeledContent("Voice") { Text(verbatim: selectedVoiceName) }
                         }
+                        .accessibilityIdentifier("walkie-voice-list")
                         Button("Play a sample", systemImage: "play.circle", action: onSample)
                     } header: {
                         Text("Who speaks")
@@ -134,7 +165,53 @@ struct WalkieVoiceSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .task { await loadVoices() }
+            .task {
+                await models.refresh()
+                await loadVoices()
+            }
+        }
+    }
+
+    private var selectedVoiceName: String {
+        voiceId.isEmpty ? String(localized: "George (default)") : voices.first { $0.id == voiceId }?.name ?? ""
+    }
+
+    @ViewBuilder
+    private func onDeviceSection(_ voice: DownloadableModel) -> some View {
+        Section {
+            if models.downloading == voice.id {
+                ProgressView(value: Double(models.completedBytes), total: Double(max(1, models.totalBytes)))
+                Text("\(ByteCountFormatter.string(fromByteCount: models.completedBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: models.totalBytes, countStyle: .file)) received")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Cancel") { models.cancelDownload() }
+            } else if models.voiceInstalled {
+                Toggle("Use the on-device voice", isOn: $localVoiceOn)
+                Picker("On-device voice", selection: $localSpeaker) {
+                    Text("US female").tag(LocalVoice.Speaker.usFemale.rawValue)
+                    Text("US male").tag(LocalVoice.Speaker.usMale.rawValue)
+                    Text("UK female").tag(LocalVoice.Speaker.ukFemale.rawValue)
+                    Text("UK male").tag(LocalVoice.Speaker.ukMale.rawValue)
+                }
+                .disabled(!localVoiceOn)
+                if !hasKey {
+                    Button("Play a sample", systemImage: "play.circle", action: onSample)
+                }
+                Button("Remove", role: .destructive) { Task { await models.remove(voice) } }
+            } else {
+                Button("Download \(ByteCountFormatter.string(fromByteCount: voice.downloadBytes, countStyle: .file))", systemImage: "arrow.down.circle") {
+                    models.download(voice)
+                }
+                .disabled(models.downloading != nil || models.generating)
+            }
+            if let error = models.error {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Color.orange)
+            }
+        } header: {
+            Text("On-device voice")
+        } footer: {
+            Text("Liquid AI's LFM 2.5 Audio reads replies on this phone, with no account and no internet, when ElevenLabs isn't set up or doesn't answer. English only; other languages use the phone's voice.")
         }
     }
 
@@ -164,5 +241,47 @@ struct WalkieVoiceSheet: View {
         } catch {
             problem = error.localizedDescription
         }
+    }
+}
+
+/// Its own screen: a menu this long jumped back to the start whenever the form behind it refreshed.
+private struct WalkieVoiceList: View {
+    let voices: [ElevenLabs.Voice]
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    private var matches: [ElevenLabs.Voice] {
+        search.isEmpty ? voices : voices.filter { "\($0.name) \($0.detail ?? "")".localizedStandardContains(search) }
+    }
+
+    var body: some View {
+        List {
+            if search.isEmpty { row(String(localized: "George (default)"), detail: nil, id: "") }
+            ForEach(matches) { row($0.name, detail: $0.detail, id: $0.id) }
+        }
+        .searchable(text: $search, prompt: "Search voices")
+        .overlay { if !search.isEmpty && matches.isEmpty { ContentUnavailableView.search(text: search) } }
+        .navigationTitle("Voice")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ name: String, detail: String?, id: String) -> some View {
+        Button {
+            selection = id
+            dismiss()
+        } label: {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(verbatim: name)
+                    if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if selection == id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == id ? .isSelected : [])
     }
 }

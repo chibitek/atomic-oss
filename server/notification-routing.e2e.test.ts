@@ -111,6 +111,7 @@ beforeAll(async () => {
   writeFileSync(join(home, ".grok", "auth.json"), "{}");
   dumpFile = join(home, "quick-dump.json");
   writeFileSync(join(data, "config.json"), JSON.stringify({
+    features: { allBotCollaboration: true },
     instances: {
       // the everyday fixture: answers at once. Its dump is also the only
       // place a test can read the per-boot comms token from, and the
@@ -405,16 +406,16 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
     }
   }, 45_000);
 
-  it("still announces the person's own next message after a hop that never started", async () => {
+  it("still announces the person's own next message after a recovered hop", async () => {
     const asker = await createBot("Quire", "quick");
     const peer = await createBot("Folio", "quick");
     let channelId: string | undefined;
     const stream = await openSse(`${base}/api/events`);
     try {
-      // Park the peer on an engine that is not there. startTurn classifies the
-      // turn and THEN refuses to run it, so this hop marks the thread and dies
-      // without ever reaching the completion fold — the one release the fold
-      // cannot perform for it.
+      // Only the answering engine is eligible for this recovery.
+      for (const engine of ["stuck", "curious"]) expect((await api("POST", `/api/engine-tiers/engines/${engine}/rest`)).status).toBe(200);
+      // A missing model now recovers. Its peer turn stays quiet and must not
+      // suppress the notification for the next message from the person.
       expect((await api("PATCH", `/api/bots/${peer.id}`, {
         modelSelection: { instanceId: "ghost", model: "ghost-1" },
       })).status).toBe(200);
@@ -425,7 +426,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
         await capability(asker.id, asker.threadId),
       );
       expect(asked.status).toBe(200);
-      expect(asked.body.text).toContain("couldn't start");
+      expect(asked.body.text).toBe("hello from fake claude");
 
       expect((await api("PATCH", `/api/bots/${peer.id}`, {
         modelSelection: { instanceId: "quick", model: "claude-sonnet-5" },
@@ -442,6 +443,7 @@ describe("bot-to-bot coordination is recorded, not announced", () => {
       await expect.poll(async () => (await botState(peer.id))?.unread, { timeout: 20_000 }).toBe(true);
       channelId = await pairChannelId(asker.id, peer.id);
     } finally {
+      for (const engine of ["stuck", "curious"]) await api("DELETE", `/api/engine-tiers/engines/${engine}/rest`);
       stream.close();
       await cleanup([channelId], [asker.id, peer.id]);
     }

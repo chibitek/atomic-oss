@@ -114,6 +114,8 @@ describe("CursorAgentDriver", () => {
   afterEach(async () => {
     delete process.env.FAKE_ACP_DUMP;
     delete process.env.FAKE_ACP_AUTH;
+    delete process.env.FAKE_ACP_AUTH_METHOD;
+    delete process.env.FAKE_ACP_RPC_APPEND_FILE;
     delete process.env.CURSOR_API_KEY;
     delete process.env.CURSOR_AUTH_TOKEN;
     delete process.env.XAI_API_KEY;
@@ -200,7 +202,7 @@ describe("CursorAgentDriver", () => {
     }
   });
 
-  it("spawns `agent [--force] [--model …] acp` and keeps Cursor credentials", async () => {
+  it("spawns `agent [--model …] acp`, never --force under Full, and keeps Cursor credentials", async () => {
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
     const scratch = mkdtempSync(join(tmpdir(), "omb-cursor-"));
@@ -223,7 +225,7 @@ describe("CursorAgentDriver", () => {
       await recorder.until((e) => e.type === "turn.completed");
 
       const seen = JSON.parse(readFileSync(dump, "utf8"));
-      expect(seen.argv).toEqual(["--force", "--model", "gpt-5.3-codex", "acp"]);
+      expect(seen.argv).toEqual(["--model", "gpt-5.3-codex", "acp"]);
       expect(seen.env.CURSOR_API_KEY).toBe("cursor-should-keep");
       expect(seen.env.XAI_API_KEY).toBeUndefined();
 
@@ -240,6 +242,40 @@ describe("CursorAgentDriver", () => {
       recorder.stop();
       await instance.dispose();
     }
+  });
+
+  it("sends cursor_login only when no Cursor key is in the agent's env", async () => {
+    ensureDirs();
+    chmodSync(FAKE_CLI, 0o755);
+    const scratch = mkdtempSync(join(tmpdir(), "omb-cursor-auth-"));
+    scratchDirs.push(scratch);
+    process.env.FAKE_ACP_AUTH_METHOD = "cursor_login";
+    const authenticateCalls = async (environment: Record<string, string>) => {
+      const rpcFile = join(scratch, `rpc-${Object.keys(environment).join("-") || "none"}.jsonl`);
+      process.env.FAKE_ACP_RPC_APPEND_FILE = rpcFile;
+      const instance = await CursorAgentDriver.create({
+        instanceId: "cursor-auth",
+        displayName: "Cursor",
+        environment,
+        enabled: true,
+        config: { cli: FAKE_CLI, fullAuto: false },
+      });
+      const recorder = recordEvents(instance.adapter);
+      try {
+        await instance.adapter.sendTurn({ threadId: "t-cursor-auth", text: "hi" });
+        expect(await recorder.until((e) => e.type === "turn.completed")).toMatchObject({ ok: true });
+      } finally {
+        recorder.stop();
+        await instance.dispose();
+      }
+      return readFileSync(rpcFile, "utf8").trim().split("\n")
+        .map((line) => JSON.parse(line) as { method: string })
+        .filter((entry) => entry.method === "authenticate").length;
+    };
+
+    expect(await authenticateCalls({})).toBe(1);
+    expect(await authenticateCalls({ CURSOR_API_KEY: "key-from-env" })).toBe(0);
+    expect(await authenticateCalls({ CURSOR_AUTH_TOKEN: "token-from-env" })).toBe(0);
   });
 
   it("omits --force when fullAuto is off and still completes a turn", async () => {
@@ -399,5 +435,11 @@ describe("cursor ACP model namespace (NS: set_model wiring)", () => {
       await instance.dispose();
       delete process.env.FAKE_ACP_MODE;
     }
+  });
+});
+
+describe("classifyCursorError payment method", () => {
+  it("maps 'Add a payment method to continue' to inactive_subscription", () => {
+    expect(classifyCursorError(new Error("Add a payment method to continue"))).toBe("inactive_subscription");
   });
 });

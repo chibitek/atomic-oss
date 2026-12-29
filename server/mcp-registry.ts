@@ -56,7 +56,7 @@ export function isRemoteMcpServer(server: McpServerSpec): server is RemoteMcpSpe
 /** A guard against a runaway config, not a budget: a person may add as many
  * servers as they use (Erick, 2026-11-22, "remove this limitation"). An
  * engine that takes fewer per session is capped by its own driver
- * (AcpSupport.mcpServerLimit: Hermes 16), never by refusing to add one. */
+ * (AcpSupport.mcpServerLimit: Hermes 64), never by refusing to add one. */
 export const MAX_MCP_SERVERS = 500;
 const MAX_ARGS = 64;
 const MAX_ENV = 64;

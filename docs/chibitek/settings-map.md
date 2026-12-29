@@ -83,7 +83,7 @@ opens its tab. `remote` is an alias of `companion`.
 | General (`general`) | General > Basics (Full access, Profile, PAW, language, tour, updates, diagnostics) and General > Bots and threads (Chibi, new-bot effort and defaults, turn length, running threads, cleanup) |
 | Appearance (`appearance`) | General > Appearance |
 | Setup (`setup`) | General > Setup |
-| (new) Chibitek account (in `general`) | General > Basics, under Profile: Sign in with Chibitek (Google or Microsoft), then "Signed in as <name>, <company or No company>" and Sign out. Desktop app only, not on a remote client. Team Rooms need it; nothing else does (`electron/stiki-signin.mjs`) |
+| (new) chieOS account (in `general`) | General > Basics, under Profile: Sign in with chieOS (Google or Microsoft), then "Signed in as <name>, <company or No company>" and Sign out. Desktop app only, not on a remote client. Team Rooms and the chieOS MCP servers need it; nothing else does (`electron/stiki-signin.mjs`) |
 | (new) Dictation (`dictation`) | General > Dictation: dictation in any Mac app and the workspace HIPAA mode switch (`docs/chibitek/dictation.md`) |
 | (new) Watch-Along (`watchAlong`) | General > Watch-Along: where a Watch-Along session's transcript may come from, shown only with Chibitek access (`apps/docs/content/docs/features/watch-along.mdx`) |
 | Private Bot (`personalBot`) | Private Bot |

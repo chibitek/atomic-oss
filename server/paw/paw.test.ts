@@ -9,12 +9,13 @@ import { ChangeRequestStore, fileQueued, parseFiledTaskId, parseProposal, scanDr
 import { estimateTokens, mergeView, pawSystemPrompt, planLoad, rulesFor } from "./loader.ts";
 import { globToRegExp, normalizeManifest, ownerOf, parseManifest, serializeManifest, staleFiles } from "./manifest.ts";
 import { PawService } from "./service.ts";
-import { chooseSource, LocalFolderSource, NexusSource, personalBackupFiles, pullLayers } from "./sync.ts";
+import { scanPersonalFiles } from "./personal-scan.ts";
+import { chooseSource, LocalFolderSource, NexusSource, pullLayers } from "./sync.ts";
 import { chibitekTemplate, emptyTemplate, parseTemplateJson, chooseTemplateName } from "./templates.ts";
 import { applyInterview, defaultPawRoot, ensureWorkspace, isWritable, listFiles, readManifest, readText, writeRaw } from "./workspace.ts";
 import { CLI_TOOLS, pointerPath, renderPointer, writeCliPointer } from "./wiring.ts";
 
-const ERICK = "erick.grau@example.invalid";
+const ERICK = "support@example.invalid";
 const STAFF = "dana@example.invalid";
 let home: string;
 let root: string;
@@ -341,19 +342,20 @@ describe("sync", () => {
     expect(scanDrift({ root, manifest: readManifest(root), store, person: "Dana", personEmail: STAFF })).toEqual([]);
   });
 
-  it("Nexus is behind a flag and reports not available when Nexus is not connected", async () => {
+  it("Nexus is the default source, with no flag, and reports not available when Nexus is not connected", async () => {
     const manifest = normalizeManifest({ sync: { source: "nexus", localSource: "~/seed" } });
-    expect(chooseSource(manifest, { home, env: {} })).toBeInstanceOf(LocalFolderSource);
+    expect(chooseSource(manifest, { home, env: {} })).toBeInstanceOf(NexusSource);
     const nexus = chooseSource(manifest, { home, env: { ATOMIC_PAW_NEXUS: "1" } });
+    expect(chooseSource(normalizeManifest({ sync: { source: "local", localSource: "~/seed" } }), { home })).toBeInstanceOf(LocalFolderSource);
     expect(nexus).toBeInstanceOf(NexusSource);
     expect(await nexus!.pull([])).toBeNull();
   });
 
-  it("the personal backup never includes me/personal/", () => {
+  it("the personal backup never includes me/personal/", async () => {
     ensureWorkspace(root, emptyTemplate(), { home });
     writeRaw(root, "me/about-me.md", "me");
     writeRaw(root, "me/personal/diary.md", "private");
-    expect(Object.keys(personalBackupFiles(root)).sort()).toEqual(["me/CHANGELOG.md", "me/about-me.md"]);
+    expect(Object.keys((await scanPersonalFiles(root)).have).sort()).toEqual(["me/CHANGELOG.md", "me/about-me.md"]);
   });
 });
 
@@ -398,6 +400,18 @@ describe("PawService: a fresh install", () => {
     paw.setAboutMe("Filled from Nexus.");
     await paw.interview({});
     expect(paw.aboutMe()).toBe("Filled from Nexus.");
+  });
+
+  it("a Channel turn reads the loaded files only: no folder path, interview or saving", async () => {
+    const paw = service();
+    expect(paw.systemPrompt({ personalBot: false, request: "hi", readOnly: true })).toBe("");
+    await paw.ensure();
+    await paw.interview({ role: "Designer", goals: "Ship reels" }, { chibitek: true });
+    const text = paw.systemPrompt({ personalBot: false, request: "hi", readOnly: true });
+    expect(text).toContain("read only");
+    expect(text).toContain("Ship reels");
+    expect(text).not.toContain(root);
+    expect(text).not.toMatch(/me\/personal\//);
   });
 
   it("does nothing when PAW is turned off", async () => {

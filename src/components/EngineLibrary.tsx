@@ -3,6 +3,8 @@ import { ArrowUpRight, Check, ChevronDown, RefreshCw } from "lucide-react";
 import { useStore, type InstanceInfo } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { accountIdentityLabel } from "../../shared/engine-test";
+import { AccountTest } from "./AccountTest";
 import { InstanceProviderMark } from "./ProviderIcons";
 
 export function engineReady(instance: InstanceInfo): boolean {
@@ -21,8 +23,8 @@ const providers: Record<string, string> = {
  * closing a card does not abandon an in-progress sign-in or a CLI path draft. */
 export function EngineCard({ instance, children }: { instance: InstanceInfo; children: ReactNode }) {
   const ready = engineReady(instance);
-  const email = instance.snapshot.authenticated === true ? instance.snapshot.account?.email : undefined;
-  const subtitle = email ?? (instance.access === "custom"
+  const identity = instance.snapshot.authenticated === true ? accountIdentityLabel(instance.snapshot.account) : undefined;
+  const subtitle = identity ?? (instance.access === "custom"
     ? t("engines.library.custom")
     : providers[instance.driverKind] ?? instance.driverKind);
   // Some CLIs return their executable name rather than a version. Do not show
@@ -55,7 +57,10 @@ export function EngineCard({ instance, children }: { instance: InstanceInfo; chi
           )}
         </div>
       </summary>
-      <div className="min-w-0 border-t border-hairline/40 p-4">{children}</div>
+      <div className="min-w-0 border-t border-hairline/40 p-4">
+        {!instance.readOnly && <AccountTest instanceId={instance.instanceId} className="mb-3" />}
+        {children}
+      </div>
     </details>
   );
 }

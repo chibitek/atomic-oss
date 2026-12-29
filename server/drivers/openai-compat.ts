@@ -43,6 +43,16 @@ export function isFreeOpenRouterModel(id: string): boolean {
   return id.endsWith(":free") || id === "openrouter/free";
 }
 
+/** Ids of models that do not hold a conversation: embeddings, speech, images,
+ * safety filters, code completion. Some providers list these first. */
+const NOT_CHAT = /embed|retriev|rerank|whisper|tts|speech|transcri|translate|imagen|image|veo-|lyria|aqa|clip|guard|safety|detect|gliner|starcoder|calibration|decider/i;
+
+/** The model an account runs when nobody set one: OpenRouter's own free
+ * router when it is listed, else the first that can hold a conversation. */
+export function listedDefault(ids: readonly string[]): string {
+  return ids.find((id) => id === "openrouter/free") ?? ids.find((id) => !NOT_CHAT.test(id)) ?? ids[0]!;
+}
+
 
 function isOpenRouterUrl(url: string): boolean {
   try {
@@ -138,7 +148,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       if (config.model && !options.some((model) => model.id === config.model)) {
         options.unshift({ id: config.model, label: config.model, custom: true });
       }
-      catalog = { default: config.model || options[0].id, options };
+      catalog = { default: config.model || listedDefault(options.map((option) => option.id)), options };
     };
     const fetchModels = async () => {
       if (config.managedModels || gcloud) return;

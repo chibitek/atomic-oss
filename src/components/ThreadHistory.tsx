@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatConversationTime } from "@/lib/relative-time";
 import { filterTasks, threadPreviewLine } from "./TaskPicker";
+import { Tooltip } from "./Tooltip";
 import { formatUpdatedAt, isArchived, threadRecency } from "./SidebarThreadRow";
 
 type HistoryTask = Pick<Task, "threadId" | "title" | "createdAt" | "updatedAt" | "busy" | "activity" | "unread" | "openedBy" | "archivedAt" | "routineRunId" | "lastPreview" | "lastRole">;
@@ -147,7 +148,7 @@ export function HistoryList({ entries, query, activeThreadId, onOpen }: {
 
 /** The clock in the chat header and the panel it opens. The parent owns the
  * open state so an empty chat's "See all history" can open the same panel. */
-export function ThreadHistoryButton({ bot, open, onOpenChange }: { bot: Bot; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ThreadHistoryButton({ bot, open, onOpenChange, showLabel = false }: { showLabel?: boolean; bot: Bot; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { dispatch } = useStore();
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
@@ -187,18 +188,19 @@ export function ThreadHistoryButton({ bot, open, onOpenChange }: { bot: Bot; ope
 
   return (
     <div className="relative" ref={root}>
-      <button
-        ref={trigger}
-        type="button"
-        onClick={() => (open ? close(false) : onOpenChange(true))}
-        aria-label={t("history.title")}
-        title={t("history.title")}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        className={cn("rounded-md p-1.5 hover:bg-raised", open ? "text-accent" : "text-ink-secondary hover:text-ink")}
-      >
-        <History size={18} aria-hidden="true" />
-      </button>
+      <Tooltip label={t("history.title")}>
+        <button
+          ref={trigger}
+          type="button"
+          onClick={() => (open ? close(false) : onOpenChange(true))}
+          aria-label={t("history.title")}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          className={cn("flex items-center gap-2 rounded-md p-1.5 hover:bg-raised", open ? "text-accent" : "text-ink-secondary hover:text-ink")}
+        >
+          <History size={18} aria-hidden="true" />{showLabel && <span>{t("history.title")}</span>}
+        </button>
+      </Tooltip>
       {open && (
         <div
           role="dialog"

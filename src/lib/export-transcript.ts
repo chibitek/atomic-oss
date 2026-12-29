@@ -101,6 +101,7 @@ export function formatTranscriptMarkdown(options: ExportTranscriptOptions): stri
     for (const attachment of [...(userContent?.images ?? []), ...(userContent?.files ?? [])]) {
       messageLines.push(`📎 _Attachment:_ ${inlineCode(attachment.name)}`);
     }
+    for (const label of userContent?.pointed ?? []) messageLines.push(`📎 _Pointed at:_ ${inlineCode(label)}`);
     if (message.attachments && message.attachments.length > 0) {
       for (const att of message.attachments) {
         messageLines.push(`📎 _Attachment:_ ${inlineCode(att.path)}`);
@@ -149,24 +150,50 @@ export function formatTranscriptMarkdown(options: ExportTranscriptOptions): stri
   return lines.join("\n");
 }
 
-/**
- * Generate a clean, URL-safe and filesystem-safe filename for the export.
- * e.g. "coder-transcript-2026-09-08.md"
- */
-export function slugifyTranscriptFilename(title: string, date = new Date()): string {
-  const base =
-    title
+function filenameSlug(value: string, fallback: string): string {
+  return (
+    value
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .slice(0, 120)
-      .replace(/^-|-$/g, "") || "conversation";
+      .replace(/^-|-$/g, "") || fallback
+  );
+}
 
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
 
-  return `${base}-transcript-${year}-${month}-${day}.md`;
+function fileDate(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+export function slugifyTranscriptFilename(title: string, date = new Date()): string {
+  return `${filenameSlug(title, "conversation")}-transcript-${fileDate(date)}.md`;
+}
+
+export interface ExportReplyOptions {
+  text: string;
+  author: string;
+  at: number;
+}
+
+export function formatReplyMarkdown({ text, author, at }: ExportReplyOptions): string {
+  return [
+    `# Reply from ${markdownLabel(author)}`,
+    `_Sent on ${formatExportDate(new Date(at))}_`,
+    "",
+    "---",
+    "",
+    text.trim(),
+    "",
+  ].join("\n");
+}
+
+export function replyFilename(author: string, at: number): string {
+  const date = new Date(at);
+  return `${filenameSlug(author, "bot")}-reply-${fileDate(date)}-${pad2(date.getHours())}${pad2(date.getMinutes())}.md`;
 }
 
 /**

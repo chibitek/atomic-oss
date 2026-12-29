@@ -284,6 +284,9 @@ export interface MemoryChangeInput {
  * advances — so a person's save between two turns is never re-journaled
  * as the bot's work when the turn ends. */
 const baselines = new Map<string, Map<string, string>>();
+/** Size and mtime at which each baseline text was read from disk. An unchanged
+ * pair means unchanged bytes, the same trade the search index makes. */
+const baselineStats = new Map<string, Map<string, { mtimeMs: number; bytes: number }>>();
 
 function baselineFor(botId: string): Map<string, string> {
   let baseline = baselines.get(botId);
@@ -296,6 +299,7 @@ function baselineFor(botId: string): Map<string, string> {
 
 function advanceBaseline(botId: string, path: string, after: string | null): void {
   const baseline = baselineFor(botId);
+  baselineStats.get(botId)?.delete(path);
   if (after === null) baseline.delete(path);
   else baseline.set(path, after);
 }
@@ -418,13 +422,32 @@ export function revertMemoryChange(botId: string, entryId: string, opts: { threa
  * thread can have more than one member speaking on it. */
 const turnBots = new Map<string, Set<string>>();
 
-function currentDocs(botId: string): Map<string, string> {
+function currentDocs(botId: string, baseline: ReadonlyMap<string, string>): Map<string, string> {
   const docs = new Map<string, string>();
-  const overview = memoryOverview(botId);
-  for (const path of [MEMORY_INDEX, ...overview.topics.map((t) => t.path), ...overview.logs.map((l) => l.path)]) {
-    const doc = readMemoryDoc(botId, path);
-    if (doc.exists) docs.set(path, doc.text);
+  const previous = baselineStats.get(botId);
+  const stats = new Map<string, { mtimeMs: number; bytes: number }>();
+  const { topics, logs } = memoryOverview(botId);
+  // The index has no listing entry, so it is always read.
+  for (const { path, modifiedAt: mtimeMs, bytes } of [{ path: MEMORY_INDEX, modifiedAt: NaN, bytes: 0 }, ...topics, ...logs]) {
+    const known = baseline.get(path);
+    const last = previous?.get(path);
+    if (last && known !== undefined && last.bytes === bytes && last.mtimeMs === mtimeMs) {
+      docs.set(path, known);
+      stats.set(path, last);
+      continue;
+    }
+    try {
+      const doc = readMemoryDoc(botId, path);
+      if (!doc.exists) continue;
+      docs.set(path, doc.text);
+      stats.set(path, { mtimeMs, bytes });
+    } catch (error) {
+      // One unreadable file must not stop the turn, nor be journaled as deleted.
+      if (known !== undefined) docs.set(path, known);
+      console.warn(`memory: skipped ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
+  baselineStats.set(botId, stats);
   return docs;
 }
 
@@ -436,7 +459,7 @@ function currentDocs(botId: string): Map<string, string> {
  * is the turn's) — `unknownIsNew` says which. */
 function reconcile(botId: string, actor: MemoryActor, via: string, threadId: string | undefined, unknownIsNew: boolean): MemoryJournalEntry[] {
   const baseline = baselineFor(botId);
-  const docs = currentDocs(botId);
+  const docs = currentDocs(botId, baseline);
   const rows: MemoryJournalEntry[] = [];
   for (const [path, text] of docs) {
     const known = baseline.get(path);
@@ -496,5 +519,6 @@ export function endMemoryTurn(threadId: string): MemoryJournalEntry[] {
 /** Test seam: forget every baseline and in-flight turn. */
 export function resetMemoryJournalState(): void {
   baselines.clear();
+  baselineStats.clear();
   turnBots.clear();
 }

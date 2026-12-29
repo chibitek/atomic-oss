@@ -1,6 +1,7 @@
 // The line under each AI provider in Settings that says how it is paid for.
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
+import { FREE_SESSION_WARNING } from "../../shared/engine-tiers";
 import { accountProvider, planTerms, type Billing, type PlanTerms } from "../../shared/provider-accounts";
 
 /** What each plan that uses a key is, and where its key comes from. */
@@ -29,7 +30,7 @@ export function billingLabel(billing: Billing, kind: "apiKey" | "signIn", provid
   const terms = provider && billing === "subscription" ? termsLabel(planTerms(provider)) : undefined;
   if (terms) return terms;
   if (billing === "payPerUse") return t("billing.payPerUse");
-  if (billing === "free") return t(provider?.kind === "apiKey" && provider.keyless ? "billing.freeKeyless" : "billing.free");
+  if (billing === "free") return FREE_SESSION_WARNING;
   return t(kind === "signIn" ? "billing.subscriptionSignIn" : "billing.subscriptionPlanKey");
 }
 

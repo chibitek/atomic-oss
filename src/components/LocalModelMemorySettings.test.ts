@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { t } from "@/lib/i18n";
 
-import { LocalModelMemoryRow, ollamaMemoryStatusKey } from "./LocalModelMemorySettings";
+import { LocalModelMemoryRow, LocalModelServicesRow, ollamaMemoryStatusKey } from "./LocalModelMemorySettings";
 
 const base: DesktopOllamaMemory = { supported: true, enabled: false, applied: false, custom: false, values: {} };
 
@@ -31,5 +31,15 @@ describe("ollamaMemoryStatusKey", () => {
 describe("LocalModelMemoryRow", () => {
   it("renders nothing without the desktop bridge (browser or remote page)", () => {
     expect(renderToStaticMarkup(createElement(LocalModelMemoryRow))).toBe("");
+  });
+});
+
+describe("LocalModelServicesRow", () => {
+  it("shows the switch off for a workstation and on for a computer that runs other services", () => {
+    const off = renderToStaticMarkup(createElement(LocalModelServicesRow, { initial: false }));
+    const on = renderToStaticMarkup(createElement(LocalModelServicesRow, { initial: true }));
+    expect(off).toContain(t("settings.localModels.services.title"));
+    expect(off).toContain('aria-checked="false"');
+    expect(on).toContain('aria-checked="true"');
   });
 });

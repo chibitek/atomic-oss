@@ -15,8 +15,12 @@ struct PhoneProviderAccountsView: View {
                 ForEach(session.phoneProviderAccounts) { account in
                     VStack(alignment: .leading) {
                         Text(account.label)
-                        Text(PhoneProviderCatalog.provider(account.providerID)?.label ?? account.providerID).font(.caption).foregroundStyle(.secondary)
-                        Button("Remove account", role: .destructive) { session.removePhoneProviderAccount(account.id) }
+                        if account.id == HostedChat.accountID {
+                            Text("Included with your chieOS sign-in. Sign out in Settings to remove it.").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text(PhoneProviderCatalog.provider(account.providerID)?.label ?? account.providerID).font(.caption).foregroundStyle(.secondary)
+                            Button("Remove account", role: .destructive) { session.removePhoneProviderAccount(account.id) }
+                        }
                     }
                 }
                 if session.phoneProviderAccounts.isEmpty { Text("No accounts saved yet.") }

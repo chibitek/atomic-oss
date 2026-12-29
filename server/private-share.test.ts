@@ -41,12 +41,12 @@ describe("sharedCopy", () => {
     const copy = sharedCopy({
       botName: "Sunny", threadTitle: "Receipts", sharedAt: at(9), ...formats,
       messages: [
-        msg("1", { text: "Here is the scan\n<attached-image path=\"/Users/erick/.atomic-app/attachments/abc123.png\" name=\"receipt &quot;May&quot;.png\" />", at: at(1) }),
+        msg("1", { text: "Here is the scan\n<attached-image path=\"/Users/user/.atomic-app/attachments/abc123.png\" name=\"receipt &quot;May&quot;.png\" />", at: at(1) }),
         msg("2", { role: "bot", kind: "activity", tool: { name: "Read", ok: true, input: "SECRET-TOOL-INPUT", output: "SECRET-TOOL-OUTPUT" }, at: at(2) }),
         msg("3", { role: "bot", kind: "options", text: "Approve?", at: at(3) }),
         msg("4", { role: "bot", kind: "screen", png: "AAAA", at: at(4) }),
         msg("5", { role: "bot", text: "Saved it.", attachments: [{ kind: "image", path: "/private/data/attachments/chart-77.png", mime: "image/png" }], at: at(5) }),
-        msg("6", { text: "<attached-file path=\"/Users/erick/Documents/taxes/2026.pdf\" />", at: at(6) }),
+        msg("6", { text: "<attached-file path=\"/Users/user/Documents/taxes/2026.pdf\" />", at: at(6) }),
         msg("7", { text: "still typing", queued: true, at: at(7) }),
       ],
     });
@@ -54,7 +54,7 @@ describe("sharedCopy", () => {
     expect(copy.text).toContain("[Image: receipt \"May\".png]");
     expect(copy.text).toContain("Saved it.\n[Image: chart-77.png]");
     expect(copy.text).toContain("[File: 2026.pdf]");
-    for (const hidden of ["SECRET-TOOL", "Approve?", "AAAA", "/Users/erick", "/private/data", "still typing", "attached-"]) expect(copy.text).not.toContain(hidden);
+    for (const hidden of ["SECRET-TOOL", "Approve?", "AAAA", "/Users/user", "/private/data", "still typing", "attached-"]) expect(copy.text).not.toContain(hidden);
     expect(copy.text).toMatch(/^The owner shared this conversation/);
     expect(copy.text).toContain("[time(15:01)] Me:\nHere is the scan");
   });

@@ -9,17 +9,17 @@
 export const OAUTH_PROVIDER_IDS = ["google", "microsoft"] as const;
 export type OAuthProviderId = (typeof OAUTH_PROVIDER_IDS)[number];
 
-/** Apple is read on this Mac by the Apple data helper (electron/resources/
+/** Apple is used on this Mac through the Apple data helper (electron/resources/
  * apple-data-helper.swift): no sign-in and no token, so it is not an OAuth
  * provider. Its one account is Personal from the moment it is connected. */
 export const ACCOUNT_PROVIDER_IDS = [...OAUTH_PROVIDER_IDS, "apple"] as const;
 export type AccountProviderId = (typeof ACCOUNT_PROVIDER_IDS)[number];
 
 export type AccountToolFamily = "gmail" | "gmailSend" | "calendar" | "drive" | "outlook" | "outlookCalendar" | "onedrive"
-  | "appleCalendar" | "appleReminders" | "appleContacts" | "icloudDrive";
+  | "appleCalendar" | "appleCalendarWrite" | "appleReminders" | "appleRemindersWrite" | "appleContacts" | "icloudDrive";
 
 /** Apple families, each turned on by itself (macOS asks for each one). */
-export const APPLE_FAMILIES = ["appleCalendar", "appleReminders", "appleContacts", "icloudDrive"] as const satisfies readonly AccountToolFamily[];
+export const APPLE_FAMILIES = ["appleCalendar", "appleCalendarWrite", "appleReminders", "appleRemindersWrite", "appleContacts", "icloudDrive"] as const satisfies readonly AccountToolFamily[];
 export const APPLE_ACCOUNT_ID = "apple:this-mac";
 
 export interface OAuthProviderDefinition {
@@ -145,6 +145,8 @@ export interface ConnectedAccount {
    * normal state until the person turns a family on; for Microsoft it means
    * the permission was unticked on the consent screen. */
   missing?: AccountToolFamily[];
+  /** The families this account can have, when it is not all of its provider's. */
+  families?: AccountToolFamily[];
 }
 
 export interface AccountsProviderStatus {
@@ -153,6 +155,8 @@ export interface AccountsProviderStatus {
   /** False when this build has no OAuth client id for the provider. */
   configured: boolean;
   accounts: ConnectedAccount[];
+  /** Apple without a Mac: signs in to iCloud with an Apple ID and an app-specific password. */
+  signIn?: "apple-id";
 }
 
 export interface AccountsStatus {

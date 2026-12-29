@@ -100,7 +100,8 @@ describe("readZipListing", () => {
 describe("withZipListings", () => {
   it("adds the listing after a standalone attached .zip tag and leaves other text alone", async () => {
     const dir = scratch();
-    const path = join(dir, "Q3 <draft>.zip");
+    // Windows forbids < and > in file names; & still exercises the unescaping there.
+    const path = join(dir, process.platform === "win32" ? "Q3 & draft.zip" : "Q3 <draft> & co.zip");
     writeFileSync(path, zip([{ name: "notes/<b>&.md", data: Buffer.alloc(3) }]));
     const tagPath = path.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const text = `open this\n\n<attached-file path="${tagPath}" name="Q3.zip" />`;

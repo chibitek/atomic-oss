@@ -1,3 +1,5 @@
+import { ClassMenu } from "./ClassMenu";
+export { ClassMenu } from "./ClassMenu";
 // Compact model picker: providers live on a Cloud/Local rail. Ready engines
 // show a short suggested list with search and an explicit all-models view;
 // unconfigured engines remain in Settings instead of cluttering the picker.
@@ -9,7 +11,7 @@
 // A plain click on a classed chip opens the class menu (ClassMenu); ⌘-click
 // (Ctrl-click off macOS) opens the providers and models, with Save as
 // default and Reset to default (DefaultActions).
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, RefreshCw, Search } from "lucide-react";
 import { api, useStore, currentTaskBot, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
 import type { EffortLevel } from "../../shared/wire";
@@ -28,10 +30,10 @@ import { t } from "@/lib/i18n";
 import { COMPACT_SQUARE } from "@/lib/compact-chip";
 import { classChipLabel, classOfModel, useModelClasses } from "@/lib/model-classes";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
-import type { BotClassChoices, EngineMode, ModelClass } from "../../shared/engine-tiers"; import { isAtomicAuto } from "../../shared/atomic-auto"; import { FreeModelsToggle } from "./FreeModelsToggle";
+import type { BotClassChoices, ModelClass } from "../../shared/engine-tiers"; import { isAtomicAuto } from "../../shared/atomic-auto";
 import { subscriptionPickerInstances } from "@/lib/subscription-bots";
 import { railEntryFor, railInstances, type RailInstance } from "@/lib/engine-choices";
-import { engineBilling } from "../../shared/provider-accounts";
+import { engineBilling } from "../../shared/provider-accounts"; import { privacyTooltipLine } from "./PrivacyLabel";
 
 type ModelOption = InstanceInfo["models"]["options"][number];
 const COMPACT_MODEL_COUNT = 5;
@@ -229,83 +231,6 @@ export function pickerModeForClick(input: { metaKey: boolean; ctrlKey: boolean; 
 
 /** The "⌘" or "Ctrl" a hint names, for this platform. */
 export const modifierKeyName = (mac: boolean) => (mac ? "⌘" : "Ctrl");
-
-/** The model chip's plain-click menu: "Automatic (by tier: Plata)" and the
- * four classes, each with the model its ladder would run this bot on now
- * (GET /api/bots/:id/model-classes). Choosing one puts the bot or thread on
- * that class (setModelClass); the current mode is checked, and a pinned bot
- * or thread checks none. */
-export function ClassMenu({ choices, mode, mac, onChoose, onMore, disabled }: {
-  /** Null while the server is asked. */
-  choices: BotClassChoices | null;
-  mode?: EngineMode;
-  mac: boolean;
-  onChoose: (modelClass: ModelClass | null) => void;
-  onMore: () => void;
-  disabled?: boolean;
-}) {
-  const moveFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-class-item]:not(:disabled)")];
-    if (!items.length) return;
-    event.preventDefault();
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === "ArrowDown" ? (at + 1) % items.length : (at <= 0 ? items.length : at) - 1;
-    items[next]?.focus();
-  };
-  const automatic = choices?.options.find((option) => option.modelClass === choices.tierClass);
-  const row = (key: string, name: string, detail: string | undefined, ready: boolean, checked: boolean, title: string | undefined, choose: () => void) => (
-    <button
-      key={key}
-      type="button"
-      data-class-item={key}
-      role="menuitemradio"
-      aria-checked={checked}
-      disabled={disabled || (choices !== null && !ready)}
-      title={title}
-      onClick={() => choices && choose()}
-      className={cn(
-        "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-control/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
-        "disabled:cursor-not-allowed disabled:hover:bg-transparent",
-        checked && "bg-control",
-      )}
-    >
-      <span className="min-w-0">
-        <span className={cn("block text-[13px]", choices !== null && !ready ? "text-ink-secondary/60" : "text-ink")}>{name}</span>
-        <span className="block truncate text-[11.5px] text-ink-secondary">
-          {choices === null ? t("modelClasses.loading") : detail ?? t("modelClasses.choiceNothingReady")}
-        </span>
-      </span>
-      {checked && <Check size={14} className="shrink-0 text-accent" />}
-    </button>
-  );
-  return (
-    <div data-class-menu role="menu" aria-label={t("modelClasses.menuLabel")} onKeyDown={moveFocus} className="flex min-h-0 flex-1 flex-col p-1.5">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-      {choices && row("tier", t("modelClasses.choiceAutomatic"), automatic?.label && t("modelClasses.autoDetail", { name: choices.tierClass, model: automatic.label }), true, mode?.kind === "tier",
-        t("botModel.mode.automaticHint"), () => onChoose(null))}{choices && !choices.disabled && <FreeModelsToggle on={choices.includeFree} disabled={disabled} />}
-      {(choices?.options ?? (["Mezcal", "Plata", "Reposado", "Añejo"] as const).map((modelClass) => ({ modelClass, label: undefined, selection: undefined })))
-        .map((option) => row(option.modelClass, option.modelClass, option.label, Boolean(option.selection),
-          mode?.kind === "class" && mode.modelClass === option.modelClass, t("modelClasses.choiceTitle", { name: option.modelClass }),
-          () => onChoose(option.modelClass)))}
-      {mode?.kind === "pinned" && <p className="px-2.5 pt-1 text-[11px] text-ink-secondary">{t("modelClasses.choicePinned")}</p>}
-      </div>
-      {/* Outside the scroller: the way to every model stays in view. */}
-      <button
-        type="button"
-        data-class-more
-        onClick={onMore}
-        className="mt-1 flex w-full shrink-0 items-center justify-between gap-2 rounded-lg border-t border-hairline/40 px-2.5 py-2 text-left text-[12.5px] text-ink-secondary hover:bg-control/60 hover:text-ink"
-      >
-        <span>{t("modelClasses.moreModels")}</span>
-        <span className="flex items-center gap-1 text-[11px]">
-          {t("modelClasses.clickHint", { key: modifierKeyName(mac) })}
-          <ChevronRight size={13} />
-        </span>
-      </button>
-    </div>
-  );
-}
 
 /** "Save as default" pins the thread's model as the bot's default; "Reset
  * to default" puts the thread and the bot back on Automatic, the tier's
@@ -512,6 +437,7 @@ export function ModelPicker({
   threadId,
   className,
   contained = false,
+  onModelDetails,
   label,
 }: {
   bot: Bot;
@@ -520,6 +446,7 @@ export function ModelPicker({
   /** Expand the menu in-flow under the trigger so it cannot overflow a
    * narrow parent (the Agent profile sidebar). */
   contained?: boolean;
+  onModelDetails?: () => void;
   label?: ReactNode;
 }) {
   const { state, dispatch, refreshInstances, refreshModels: refreshInstanceModels } = useStore();
@@ -770,12 +697,12 @@ export function ModelPicker({
   const trigger = (
     <button data-tour="model"
       type="button"
-      disabled={Boolean(bot.busy)}
+      disabled={Boolean(bot.busy) && !onModelDetails}
       onClick={(event) => {
-        if (bot.busy) return;
+        if (bot.busy && !onModelDetails) return;
         if (active?.driverKind === "claudeAgent") lastClaudeIdRef.current = active.instanceId;
         const initial = railEntryFor(pickerInstances, selection.instanceId, selection.model) ?? pickerInstances[0];
-        const nextMode = pickerModeForClick({ metaKey: event.metaKey, ctrlKey: event.ctrlKey, classed: classChoices?.disabled !== true, contained });
+        const nextMode = bot.busy ? "classes" : pickerModeForClick({ metaKey: event.metaKey, ctrlKey: event.ctrlKey, classed: classChoices?.disabled !== true, contained });
         // ⌘-click on an open class menu moves it to the models instead of closing it.
         const switching = open && nextMode !== mode;
         setRailId(initial?.railKey ?? null);
@@ -786,7 +713,7 @@ export function ModelPicker({
           return next;
         });
       }}
-      aria-expanded={open && !bot.busy}
+      aria-expanded={open && (!bot.busy || Boolean(onModelDetails))}
       aria-haspopup="dialog"
       className={cn(
         "flex items-center gap-1.5 rounded-full border border-hairline/40 bg-control/60 py-1 pl-2 pr-2.5 text-[13px] text-ink hover:bg-raised-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-control/60",
@@ -803,7 +730,7 @@ export function ModelPicker({
           ? `${engineName(active)} · ${modelLabel(active, selection.model)}${
               modelProvider(active, selection.model) ? ` · ${modelProvider(active, selection.model)}` : ""
             }${selectedVariantLabel ? ` · ${selectedVariantLabel}` : selection.effort ? ` · ${effortLabel(selection.effort)} effort` : ""}${
-              activeClass ? ` · ${activeClass.modelClass}` : ""}${
+              activeClass ? ` · ${activeClass.modelClass}` : ""}\n${privacyTooltipLine(active, selection.model)}${
               chipClass !== undefined && !contained ? `\n${t("modelClasses.chipHint", { key: modifierKeyName(mac) })}` : ""}`
           : selection.model
       }
@@ -864,7 +791,7 @@ export function ModelPicker({
         trigger
       )}
 
-      {open && !bot.busy && (
+      {open && (!bot.busy || Boolean(onModelDetails)) && (
         <div
           data-model-picker-content
           role="dialog"
@@ -908,16 +835,15 @@ export function ModelPicker({
             {classesView ? (
               <>
                 <div className="flex min-h-0 flex-1 flex-col">
-                  <ClassMenu choices={classChoices} mode={classMode ?? undefined} mac={mac} onChoose={chooseClass} onMore={() => setMode("models")}
-                    disabled={Boolean(bot.busy)} />
-                </div>
+                  <ClassMenu choices={classChoices} mode={classMode ?? undefined} mac={mac} onChoose={chooseClass} onMore={() => setMode("models")} onModelDetails={onModelDetails ? () => { setOpen(false); onModelDetails(); } : undefined}
+                    disabled={Boolean(bot.busy)}>
                 <EffortRow
                   bot={bot}
                   threadId={threadId}
                   updateBotDefault={Boolean(threadId && scope === "bot")}
                   className="shrink-0 border-t border-hairline/40 px-4 py-3"
                   label={<span className="text-[12.5px] font-medium text-ink">{active?.capabilities?.modelVariants ? "Reasoning" : "Effort"}</span>}
-                />
+                /></ClassMenu></div>
               </>
             ) : railInstance ? (
               <>
@@ -1135,8 +1061,7 @@ export function ModelPicker({
             ) : (
               <div className="px-4 py-5 text-[13px] text-ink-secondary">{t("model.noProviders")}</div>
             )}
-            {/* One footer row: the popover's height is spent on the model list. */}
-            <div className="flex shrink-0 items-center justify-between border-t border-hairline/40 pr-1.5">
+            {!classesView && <div className="flex shrink-0 items-center justify-between border-t border-hairline/40 pr-1.5">
               <button type="button" onClick={() => {
                 setOpen(false);
                 dispatch({ type: "toggleAppSettings", open: true, section: "engines" });
@@ -1144,7 +1069,8 @@ export function ModelPicker({
                 {t("settings.engines.title")}
               </button>
               {!classesView && !contained && <DefaultActions bot={bot} profile={profile} threadId={threadId} automatic={automatic} className="shrink-0" />}
-            </div>
+            </div>}
+            {!classesView && onModelDetails && <button type="button" onClick={() => { setOpen(false); onModelDetails(); }} className="px-4 py-2 text-left text-[12.5px] text-ink-secondary hover:bg-control/60">Model details</button>}
           </div>
         </div>
       )}

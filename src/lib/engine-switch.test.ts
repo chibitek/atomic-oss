@@ -47,18 +47,21 @@ describe("the banner setting", () => {
     return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), values };
   };
 
-  it("is on by default and remembers off on this computer", () => {
+  // Erick, 2026-12-16: falling back is silent. The banner is something a person opts into.
+  it("is off by default and remembers on on this computer", () => {
     const storage = memory();
-    expect(engineSwitchBannerOn(storage)).toBe(true);
-    setEngineSwitchBanner(false, storage);
-    expect(storage.values.get(ENGINE_SWITCH_BANNER_KEY)).toBe("off");
     expect(engineSwitchBannerOn(storage)).toBe(false);
     setEngineSwitchBanner(true, storage);
+    expect(storage.values.get(ENGINE_SWITCH_BANNER_KEY)).toBe("on");
     expect(engineSwitchBannerOn(storage)).toBe(true);
+    setEngineSwitchBanner(false, storage);
+    expect(engineSwitchBannerOn(storage)).toBe(false);
   });
 
-  it("stays on when storage cannot be read", () => {
-    expect(engineSwitchBannerOn({ getItem: () => { throw new Error("denied"); } })).toBe(true);
+  it("stays off when storage cannot be read or holds anything but on", () => {
+    expect(engineSwitchBannerOn({ getItem: () => { throw new Error("denied"); } })).toBe(false);
+    expect(engineSwitchBannerOn({ getItem: () => null })).toBe(false);
+    expect(engineSwitchBannerOn({ getItem: () => "yes" })).toBe(false);
   });
 });
 
@@ -67,6 +70,36 @@ describe("engineSwitchIsFresh", () => {
     expect(engineSwitchIsFresh(new Date(now - 5_000).toISOString(), now)).toBe(true);
     expect(engineSwitchIsFresh(new Date(now - 5 * 60_000).toISOString(), now)).toBe(false);
     expect(engineSwitchIsFresh(undefined, now)).toBe(true);
+  });
+});
+
+describe("announceEngineSwitch is silent unless the person opted in", () => {
+  const event = {
+    type: "turn.engine_failover" as const, eventId: "e1", provider: "claudeAgent", threadId: "t1", createdAt: new Date(now).toISOString(),
+    reason: "usage_limited" as const, attempt: 1, restingUntil: now + hour,
+    from: { instanceId: "claude", model: "opus", label: "Claude" }, to: { instanceId: "codex", model: "gpt", label: "Codex" },
+  } as Parameters<typeof announceEngineSwitch>[0];
+  afterEach(() => clearEngineSwitch());
+
+  it("raises no banner, schedules nothing and tells no subscriber when nothing is stored", () => {
+    const scheduled: number[] = [];
+    let heard = 0;
+    const stop = subscribeEngineSwitch(() => { heard++; });
+    expect(announceEngineSwitch(event, { now, on: engineSwitchBannerOn({ getItem: () => null }), schedule: (_run, ms) => scheduled.push(ms) })).toBeNull();
+    // The default, as the store calls it, with no browser storage in this environment.
+    expect(announceEngineSwitch(event, { now, schedule: (_run, ms) => scheduled.push(ms) })).toBeNull();
+    stop();
+    expect(currentEngineSwitch()).toBeNull();
+    expect(scheduled).toEqual([]);
+    expect(heard).toBe(0);
+  });
+
+  it("every reason and class stays silent by default", () => {
+    for (const reason of ["usage_limited", "auth_failed", "stalled", "rate_limited", "request_rejected", "provider_error"] as const) {
+      for (const toClass of [undefined, "Mezcal", "Plata", "Reposado", "Añejo"] as const) {
+        expect(announceEngineSwitch({ ...event, reason, ...(toClass ? { toClass } : {}) }, { now, on: engineSwitchBannerOn({ getItem: () => null }) })).toBeNull();
+      }
+    }
   });
 });
 

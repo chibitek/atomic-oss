@@ -169,6 +169,17 @@
       "model": "gpt-oss-120b"
     },
     {
+      "id": "abliteration",
+      "label": "Abliteration",
+      "billing": "payPerUse",
+      "keyURL": "https://abliteration.ai/console",
+      "signupURL": "https://abliteration.ai/pricing",
+      "driver": "openai-compat",
+      "baseURL": "https://api.abliteration.ai/v1",
+      "format": "chat",
+      "model": "arlen-1"
+    },
+    {
       "id": "ollamaCloud",
       "label": "Ollama Cloud",
       "billing": "subscription",

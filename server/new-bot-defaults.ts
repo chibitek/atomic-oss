@@ -116,9 +116,13 @@ export function resolveBotCreationDefaults(saved: NewBotDefaults | undefined, bo
     if (Object.hasOwn(body, key)) Object.assign(profile, { [key]: key === "section" && body[key] === null ? "" : body[key] });
   }
   // Review by default; local computer automation retains its consent flow.
-  profile.approvalMode ??= ownerCreated && profile.computer !== "local" ? "auto" : "ask";
+  const stock = ownerCreated && profile.computer !== "local" ? "auto" : "ask";
+  profile.approvalMode ??= stock;
   const resolved = botDefaultsProfileSchema.safeParse(profile);
   if (!resolved.success) throw Object.assign(new Error(resolved.error.message), { status: 400 });
   if (!resolved.data.name?.trim()) delete resolved.data.name;
-  return { ...template, profile: resolved.data };
+  // A level somebody chose, here or in the saved defaults, is left alone by
+  // workspace GOD MODE.
+  const approvalPicked = (explicit.approvalMode ?? template.profile.approvalMode) !== undefined;
+  return { ...template, profile: resolved.data, approvalPicked };
 }

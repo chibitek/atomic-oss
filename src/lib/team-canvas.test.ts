@@ -32,6 +32,12 @@ describe("team canvas geometry", () => {
     expect(layoutTeams([section("constructor")], {})[0]).toMatchObject({ x: 40, y: 40 });
   });
 
+  it("puts a team added after the others were arranged below them, never on top of one", () => {
+    const sections = [section("A", 0, 1), section("New")];
+    const tiles = layoutTeams(sections, { A: { x: 300, y: 40 } });
+    expect(tiles[1]).toMatchObject({ key: "New", y: 40 + 210 + 56 });
+  });
+
   it("fits negative coordinates with padding and centers the actual bounds", () => {
     const tiles: Tile[] = [
       { key: "A", x: -100, y: -200, width: 276, height: 210 },

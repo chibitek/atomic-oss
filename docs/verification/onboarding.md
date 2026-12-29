@@ -1,5 +1,25 @@
 # Welcome flow and guided tour
 
+## First-run permission choice
+
+The desktop app starts in GOD MODE (bypass permissions), so the setup wizard
+lists it first and shows it chosen; Auto and Manual follow. Turning it on
+again after it was off goes through the existing native
+workspace confirmation and applies to current and future bots and threads.
+Cancelling that confirmation does not complete the setup step. An existing
+workspace grant is recognized without asking for it again.
+
+Manual and Auto are saved as new-bot defaults and applied to Chibi and its
+current thread. Starter bots preserve that saved preference. Ordinary
+creation APIs, organization policy and protected approval paths stay in
+force. The shared execution instructions tell bots to follow the effective
+permission level without repeating routine approval requests.
+
+Focused checks: `src/lib/setup-access.test.ts`,
+`src/lib/setup-wizard.test.ts`, `src/lib/bot-roles.test.ts`, and
+`server/system-prompt.test.ts`. The native grant itself is covered by
+[Full Access workflows](full-access.md).
+
 Launch the isolated full-app fixture following [Chat UI](chat-ui.md):
 
 ```sh

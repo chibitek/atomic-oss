@@ -11,12 +11,16 @@ export const CHAT_IMAGE_BUDGET = 32 * 1024 * 1024;
 /** Bound retained base64 before JSON serialization or another model call. */
 export function chatImageBudget() {
   let used = 0;
-  return (parts: string | ChatContentPart[] | null) => {
+  const size = (parts: ChatContentPart[]) => parts.reduce((total, part) => total + (part.type === "image_url" ? part.image_url.url.length : 0), 0);
+  const retain = (parts: string | ChatContentPart[] | null) => {
     if (!Array.isArray(parts)) return;
-    const added = parts.reduce((total, part) => total + (part.type === "image_url" ? part.image_url.url.length : 0), 0);
+    const added = size(parts);
     if (used + added > CHAT_IMAGE_BUDGET) throw new Error("Turn image budget exceeded (32 MiB encoded); screenshot cannot be retained. An operation may already have taken effect; inspect its state before retrying.");
     used += added;
   };
+  /** Give back what these parts held, once they left the conversation. */
+  const release = (parts: ChatContentPart[]) => { used -= size(parts); };
+  return Object.assign(retain, { release });
 }
 
 export function assertImageTransport(url: string) {
@@ -52,6 +56,24 @@ export function chatUserContent(turn: SendTurnInput): string | ChatContentPart[]
     budget([part]);
     return part;
   })];
+}
+
+/** Screenshot batches a computer turn keeps. Older ones show a screen that has
+ * since changed, and would fill the image budget and the model's context. */
+export const KEPT_SCREENSHOT_BATCHES = 3;
+export const OLD_SCREENSHOT_NOTE = "[Earlier screenshot removed. Take a new one if you need to see the screen again.]";
+
+/** Replaces the images in all but the newest screenshot batches with a note, in
+ * place, and returns the parts removed. `batches` lists the turn's screenshot
+ * messages, oldest first; images the person attached are never in it. */
+export function dropOldScreenshots(batches: { content: string | ChatContentPart[] | null }[]): ChatContentPart[] {
+  const dropped: ChatContentPart[] = [];
+  for (const batch of batches.splice(0, Math.max(0, batches.length - KEPT_SCREENSHOT_BATCHES))) {
+    if (!Array.isArray(batch.content)) continue;
+    dropped.push(...batch.content);
+    batch.content = batch.content.map((part) => part.type === "text" ? part.text : OLD_SCREENSHOT_NOTE).join("\n");
+  }
+  return dropped;
 }
 
 export function chatToolImages(callId: string, images?: ChatImagePart[]): ChatContentPart[] {

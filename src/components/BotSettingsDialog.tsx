@@ -84,7 +84,7 @@ export function BotSettingsDialog({ bot }: { bot: Bot }) {
         bot.cloudBackend,
         bot.cwd,
         bot.autoApprove,
-        bot.approvePeerComms,
+        bot.approvePeerComms, bot.relayEnabled, bot.relayWakePolicy, bot.relayMaxHops, bot.relayHomeInstallId,
         bot.peers,
         bot.section,
         bot.browser,

@@ -1,21 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/state/store";
 import { modelEvidenceMetrics, servedBy, type ModelEvidenceRow } from "../../shared/model-evidence";
+import { X } from "lucide-react";
 interface EvidenceReply {
   rows: ModelEvidenceRow[]; metrics: ReturnType<typeof modelEvidenceMetrics>;
   incomplete: boolean; writeFailures: number; current: string | null; last: string | null; interrupted: boolean;
 }
 const today = () => new Date().toISOString().slice(0, 10);
 const percent = (value: number | null) => value === null ? "Not confirmed" : `${(value * 100).toFixed(1)}%`;
-export function ModelDetails({ botId, threadId }: { botId: string; threadId: string }) {
-  const [open, setOpen] = useState(false);
+export function ModelDetails({ botId, threadId, onClose }: { botId: string; threadId: string; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [from, setFrom] = useState(() => new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10));
   const [to, setTo] = useState(today);
   const [data, setData] = useState<EvidenceReply | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  useEffect(() => { dialogRef.current?.showModal(); }, []);
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     const load = async () => {
       try {
@@ -26,10 +27,10 @@ export function ModelDetails({ botId, threadId }: { botId: string; threadId: str
     setData(null); void load();
     const timer = setInterval(() => void load(), 5000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [open, botId, threadId, from, to, refresh]);
-  return <details className="relative text-sm" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer rounded-full border border-hairline/40 px-2.5 py-1 focus-visible:ring-2 focus-visible:ring-accent">Model details</summary>
-    {open && <section aria-label="Model evidence" className="absolute right-0 top-full z-50 mt-2 max-h-[70vh] w-[min(48rem,90vw)] overflow-auto rounded-xl border border-hairline bg-raised p-4 shadow-xl">
+  }, [botId, threadId, from, to, refresh]);
+  return <dialog ref={dialogRef} aria-label="Model details" onCancel={onClose} onClose={onClose}
+    className="fixed inset-0 m-auto max-h-[80dvh] w-[min(48rem,90vw)] overflow-auto rounded-xl border border-hairline bg-raised p-4 text-sm text-ink shadow-xl backdrop:bg-black/40">
+      <button type="button" autoFocus onClick={onClose} aria-label="Close model details" className="float-right rounded p-1.5 hover:bg-control"><X size={18} /></button>
       <h2 className="font-semibold">Model evidence for this conversation</h2>
       <p className="my-2 text-ink-secondary">Provider-reported identity, not the bot's self-description. Session reports and requested names are not response confirmation.</p>
       <div className="flex flex-wrap gap-3">
@@ -66,6 +67,5 @@ export function ModelDetails({ botId, threadId }: { botId: string; threadId: str
           </details>;
         })}
       </>}
-    </section>}
-  </details>;
+  </dialog>;
 }

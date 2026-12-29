@@ -286,9 +286,39 @@ resources/atomic-dictation/atomic-dictation.ps1   (packaged by electron-builder)
   inline C# (Add-Type): System.Speech DictationGrammar (on-device),
   clipboard paste with a synthetic Ctrl+V (keybd_event), password-field check,
   foreground app watcher; newline-delimited JSON on stdin and stdout
+resources/atomic-dictation/atomic-dictation-win.exe   (native/AtomicDictationWin, Rust)
+  atomic-dictation-win --model <userData>/dictation-models/parakeet-tdt-0.6b-v3-int8
+  sherpa-onnx 1.13.8 (static onnxruntime, CPU), Parakeet TDT v3 int8,
+  WASAPI microphone through cpal, 5 to 20 s chunks at pauses, integrity gate;
+  same speech messages as the script (start/stop/cancel in; hello, status,
+  final, ended, error out)
 electron/dictation-win.mjs   hotkey, per-app pass-through, phrase queue,
-                             cleanup round trip, HUD, state for Settings
+                             cleanup round trip, HUD, state for Settings,
+                             picks the engine and routes a take to it
+electron/dictation-model-win.mjs   the model manifest and its download
 ```
+
+- **Parakeet engine (phase 3, 2026-10-16, Erick: "Parakeet via sherpa-onnx,
+  Windows first, local-only").** When `atomic-dictation-win.exe` is in the
+  build and the model is downloaded, it is started next to the script and
+  takes the speech half: start, stop and cancel go to it, and the script
+  only types and reports the app in front. Without the model, or if the
+  engine fails to load it or exits, the session falls back to System.Speech
+  with no prompt (Settings says why). `pickWindowsEngine` is the rule.
+- **The model** (`electron/dictation-model-win.mjs`): the sherpa-onnx export
+  of NVIDIA Parakeet TDT 0.6B v3, int8, about 670 MB in four files, 25
+  European languages with punctuation. Downloaded only from Settings >
+  Dictation > Parakeet > Download, from one pinned Hugging Face revision of
+  `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, each file checked
+  against its SHA-256 (also pinned in `model.rs`; a Rust test fails if the two
+  lists disagree) and renamed into place only when it matches. It lives in
+  Atomic's data folder, never the install folder. That download is the only
+  network use: audio and text never leave the PC, so HIPAA mode allows it.
+- **Signing.** electron-builder signs the engine with Trusted Signing like
+  every `.exe` in `extraResources`; `windows-build.yml` checks its
+  Authenticode signature with Atomic.exe's and starts it once (it must answer
+  `model-missing`). `ATOMIC_REQUIRE_DICTATION_WIN=1` there makes a build
+  without the engine fail.
 
 - Speech is `System.Speech` (the desktop speech engine built into Windows),
   which runs fully on the PC. The Windows Runtime online recognizer was not
@@ -312,8 +342,12 @@ electron/dictation-win.mjs   hotkey, per-app pass-through, phrase queue,
 
 - No live bubble of words still being recognized: `System.Speech` gives
   phrases, so text appears per phrase.
-- Recognition quality is the classic Windows desktop engine, below Apple's
-  and Parakeet. No Parakeet on Windows yet.
+- Without the Parakeet model, recognition is the classic Windows desktop
+  engine, below Apple's and Parakeet.
+- Parakeet runs on the CPU (up to 4 threads); a chunk of 5 to 20 s takes
+  roughly a second or two on a recent laptop, so text lands per chunk. No
+  DirectML or GPU yet. The word list (vocabulary) is not passed to Parakeet;
+  the deterministic cleanup still applies its spellings.
 - An `AllSigned` or `RemoteSigned` execution policy set by Group Policy
   (MachinePolicy or UserPolicy) overrides `-ExecutionPolicy Bypass`, and some
   antivirus (AMSI) rules block `Add-Type`. Either stops the helper; Settings
@@ -327,7 +361,12 @@ electron/dictation-win.mjs   hotkey, per-app pass-through, phrase queue,
 
 ### Tests (Windows)
 
-- `vitest run electron/dictation-win.test.mjs src/lib/system-dictation.test.ts`
+- `vitest run electron/dictation-win.test.mjs electron/dictation-win-parakeet.test.mjs src/lib/system-dictation.test.ts`
+  (engine choice, fallback, take routing, the model download).
+- `cargo test --no-default-features --manifest-path native/AtomicDictationWin/Cargo.toml`
+  (protocol, chunking, integrity, resampling, model manifest). With a model
+  folder, `atomic-dictation-win --model <dir> --wav <file>` transcribes a file
+  through the same path (the sherpa-onnx test WAVs decode word for word).
   (on Windows it also runs the helper with `-Check`, which compiles the C#).
 - `node --test electron/dictation-settings.node-test.mjs` (Windows chord
   rules, the Ctrl+D default and conflicts).

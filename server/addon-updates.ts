@@ -2,7 +2,7 @@
 // release than the vetted copy Atomic ships. It only reads the public GitHub
 // "latest release" record: nothing is downloaded or installed. A new release
 // reaches people in a later Atomic update, after review
-// (.github/workflows/addon-updates.yml opens the review issue).
+// (local maintenance follows docs/maintenance/addons.md).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -13,7 +13,7 @@ import { DATA_DIR } from "./config.ts";
 export const ADDON_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const RELEASES_API = process.env.OMB_ADDON_RELEASES_API || "https://api.github.com";
 
-export interface AddonRelease { version: string; url: string }
+export interface AddonRelease { version: string; url: string; publishedAt?: string }
 export interface AddonReleaseCache {
   /** Epoch ms of the last attempt, successful or not. */
   checkedAt: number;
@@ -21,6 +21,8 @@ export interface AddonReleaseCache {
 }
 export interface AddonStatus {
   enabled: boolean;
+  /** Publication time of the latest known upstream release, even when already bundled. */
+  upstreamUpdatedAt?: string;
   /** Set only when upstream's latest release is newer than the shipped copy. */
   update?: AddonRelease;
   /** False when this build lacks what the add-on needs (no RTK program in
@@ -29,8 +31,6 @@ export interface AddonStatus {
   /** Why it is unavailable when that is this OS, not this build: "platform"
    * (RTK is not yet built for Windows). */
   unavailableReason?: "platform";
-  /** Where an add-on Atomic installs on demand (Reticle) stands. */
-  install?: { state: "not-installed" | "installing" | "installed" | "failed"; version?: string; error?: string };
 }
 
 type FetchLike = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
@@ -53,11 +53,13 @@ export async function refreshAddonReleases(
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) continue;
-      const body = await response.json() as { tag_name?: unknown; html_url?: unknown };
+      const body = await response.json() as { tag_name?: unknown; html_url?: unknown; published_at?: unknown };
       if (typeof body.tag_name !== "string" || typeof body.html_url !== "string") continue;
       // Only a link into the add-on's own repository is ever shown.
       if (!body.html_url.startsWith(`https://github.com/${addon.upstream}/releases/`)) continue;
-      releases[addon.id] = { version: body.tag_name.replace(/^v/, ""), url: body.html_url };
+      const publishedAt = typeof body.published_at === "string" && Number.isFinite(Date.parse(body.published_at))
+        ? new Date(body.published_at).toISOString() : undefined;
+      releases[addon.id] = { ...(publishedAt ? { publishedAt } : {}), version: body.tag_name.replace(/^v/, ""), url: body.html_url };
     } catch {
       /* offline or rate-limited: try again next interval */
     }
@@ -70,12 +72,12 @@ export async function refreshAddonReleases(
 export function addonStatusesFrom(
   cache: AddonReleaseCache,
   enabled: (id: AddonId) => boolean,
-  local: (id: AddonId) => Pick<AddonStatus, "available" | "unavailableReason" | "install"> = () => ({}),
+  local: (id: AddonId) => Pick<AddonStatus, "available" | "unavailableReason"> = () => ({}),
 ): Record<AddonId, AddonStatus> {
   return Object.fromEntries(ADDONS.map((addon) => {
     const release = cache.releases[addon.id];
     const update = release && isNewerVersion(release.version, addon.version) ? { update: release } : {};
-    return [addon.id, { enabled: enabled(addon.id), ...update, ...local(addon.id) }];
+    return [addon.id, { enabled: enabled(addon.id), ...update, ...(release?.publishedAt ? { upstreamUpdatedAt: release.publishedAt } : {}), ...local(addon.id) }];
   })) as Record<AddonId, AddonStatus>;
 }
 
@@ -97,7 +99,7 @@ let current: AddonReleaseCache | null = null;
 
 export function addonStatuses(
   enabled: (id: AddonId) => boolean,
-  local?: (id: AddonId) => Pick<AddonStatus, "available" | "unavailableReason" | "install">,
+  local?: (id: AddonId) => Pick<AddonStatus, "available" | "unavailableReason">,
 ): Record<AddonId, AddonStatus> {
   current ??= readCache();
   return addonStatusesFrom(current, enabled, local);

@@ -259,9 +259,10 @@ describe("finalizeConnectionCapPick production hook", () => {
     expect(result).toMatchObject({ category: "account" });
   });
 
-  it("does not take a next connection after a temporary 429", () => {
+  it("takes the next connection when a 429 outlasts the driver's retries, unless switching has to be asked for", () => {
     let booked = 0;
-    const result = finalizeConnectionCapPick({ ...base, failureKind: "rate_limited", choice, bookChoice: () => { booked += 1; } });
+    expect(finalizeConnectionCapPick({ ...base, failureKind: "rate_limited", choice })).toEqual({ choice });
+    const result = finalizeConnectionCapPick({ ...base, policy: "ask", failureKind: "rate_limited", choice, bookChoice: () => { booked += 1; } });
     expect(result).toEqual({ line: transientThrottleStopLine("Claude Pro"), category: "failover_exhausted" });
     expect(booked).toBe(0);
   });

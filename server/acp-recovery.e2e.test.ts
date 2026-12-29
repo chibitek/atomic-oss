@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb, verificationServerEnvironment } from "../scripts/control-omb.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { separateTaskScope } from "./testing/task-scope.ts";
 
 it.each([false, true])("recovers the same conversation after an ACP internal error without replay (output: %s)", async (afterOutput) => {
   const fixture = await launchVerificationServer();
@@ -102,13 +103,18 @@ it.each([false, true])("recovers the same conversation after an ACP internal err
     expect((await wait()).status).toBe("settled");
     expect(prompts()).toHaveLength(3);
     expect(prompts()[2].pid).not.toBe(firstProcess);
-    const prompt = JSON.stringify(JSON.parse(readFileSync(`${dumpFile}.prompt.json`, "utf8")));
+    const separated = separateTaskScope(JSON.parse(readFileSync(`${dumpFile}.prompt.json`, "utf8")));
+    const prompt = JSON.stringify(separated.delivery);
+    const scopeTexts = separated.records.flat().map((entry) => entry.text);
     expect(prompt.split(retryText).length - 1).toBe(1);
     // Native resume owns the old history; it must not receive it twice.
     // After a failover another engine answered the failed turn, so the
     // replacement process is caught up on what it missed (each line once).
     expect(prompt.split(firstText).length - 1).toBeLessThanOrEqual(1);
     expect(prompt.split(failedText).length - 1).toBeLessThanOrEqual(1);
+    for (const text of [firstText, failedText, retryText]) {
+      expect(scopeTexts.filter((entry) => entry === text)).toHaveLength(1);
+    }
     const finalMessages = await messages();
     for (const text of [firstText, failedText, retryText]) {
       expect(finalMessages.filter((message) => message.role === "user" && message.text === text)).toHaveLength(1);

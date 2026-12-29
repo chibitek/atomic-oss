@@ -30,10 +30,13 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { customMcpServers, type AppConfig, type CustomMcpServer } from "../config.ts";
-import { guardNexusClient, UnavailableBackoff, type NexusSignInRefresh } from "./backoff.ts";
-import { nexusClientFor, NexusRejectedError, NexusUnavailableError, type NexusToolClient } from "./client.ts";
+import type { NexusGuardOptions, NexusSignInRefresh } from "./backoff.ts";
+import { NexusConnectingError, NexusRejectedError, NexusUnavailableError, type NexusToolClient } from "./client.ts";
+import { NexusLanes, type NexusLinkStatus } from "./lane-clients.ts";
+import { NEXUS_LANES, type NexusLane } from "./lanes.ts";
+import { botMemoryItem, type BotMemoryItem } from "./bot-memory-item.ts";
 import { buildSessionOutcome, promptText, type OutcomeToolResult } from "./outcome.ts";
-import { NexusOutbox, type OutboxStatus } from "./outbox.ts";
+import { NEXUS_FILE_MAX_BYTES, NexusOutbox, type OutboxStatus } from "./outbox.ts";
 import {
   classifyBotFile,
   containsSecret,
@@ -48,11 +51,12 @@ import {
   type NexusScope,
   type NexusSurface,
 } from "./policy.ts";
-import { DEFAULT_BUDGET_CHARS, fetchReadBack, formatReadBack } from "./readback.ts";
+import { DEFAULT_BUDGET_CHARS, fetchReadBack, formatReadBack, withTimeout } from "./readback.ts";
 import { hostname } from "node:os";
 import { isPersonalBot } from "../../shared/personal-bot.ts";
 import { loadOrCreatePrivateScopeKey, privateScopeRegisterArgs, withPrivateProof, type PrivateScopeKey } from "../private-scope-key.ts";
 
+export { botMemoryItem, type BotMemoryItem } from "./bot-memory-item.ts";
 export { surfaceForRequest } from "./policy.ts";
 export type { NexusSurface } from "./policy.ts";
 
@@ -119,11 +123,12 @@ export interface NexusMemoryDeps {
   readWorkMemory?: () => boolean;
   /** This computer's Private Bot key; loaded from the data folder by default. */
   privateKey?: () => PrivateScopeKey;
-  clientFor?: (cfg: AppConfig) => NexusToolClient | null;
+  /** Tests: the client for one lane (lanes.ts) instead of a real bridge. */
+  clientFor?: (cfg: AppConfig, lane: NexusLane) => NexusToolClient | null;
   serverSpec?: (spec: CustomMcpServer | undefined) => CustomMcpServer | undefined; signIn?: NexusSignInRefresh; // the `nexus` server with the Chibitek sign-in, and its refresh (server/chibitek-mcp-signin.ts)
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
-  now?: () => number;
+  now?: () => number; retry?: NexusGuardOptions; // jitter and the pause before the one retry; tests pass fixed ones
   log?: (message: string) => void;
 }
 
@@ -190,42 +195,6 @@ export interface BotMemoryView {
   lastError: string | null;
 }
 
-/** A Nexus memory as bot settings shows it. */
-export interface BotMemoryItem {
-  id: string;
-  title: string;
-  content: string;
-  createdAt: string | null;
-  updatedAt: string | null;
-  bot: string | null;
-  surface: string | null;
-  scope: NexusScope;
-}
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-/** One Nexus memory row (memory_list, memory_get, memory_search hit) as an
- * item, or null when it is not one. */
-export function botMemoryItem(raw: unknown): BotMemoryItem | null {
-  if (!raw || typeof raw !== "object") return null;
-  const row = raw as Record<string, unknown>;
-  const id = text(row.id);
-  if (!id) return null;
-  const source = (row.source && typeof row.source === "object" ? row.source : {}) as Record<string, unknown>;
-  return {
-    id,
-    title: text(row.title),
-    content: text(row.content),
-    createdAt: text(row.created_at) || null,
-    updatedAt: text(row.updated_at) || null,
-    bot: text(source.bot) || null,
-    surface: text(source.surface) || null,
-    scope: source.scope === "personal" ? "personal" : "work",
-  };
-}
-
 export function threadOriginUrl(threadId: string, botId: string): string {
   return `atomic://thread/${encodeURIComponent(threadId)}?bot=${encodeURIComponent(botId)}`;
 }
@@ -234,9 +203,8 @@ export class NexusMemory {
   readonly outbox: NexusOutbox;
   private readonly surfaces = new Map<string, NexusSurface>();
   private readonly readBackCache = new Map<string, { at: number; text: string }>();
-  private client: NexusToolClient | null = null;
-  private clientKey = "";
-  private readonly backoff = new UnavailableBackoff();
+  /** The interactive and the bulk connection, each with its own wait (lane-clients.ts). */
+  private readonly lanes: NexusLanes;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = true;
   private readonly now: () => number;
@@ -257,6 +225,12 @@ export class NexusMemory {
     this.deps = deps;
     this.now = deps.now ?? Date.now;
     this.log = deps.log ?? ((message) => console.warn(`[nexus-memory] ${message}`));
+    const configured = () => customMcpServers(deps.config()).nexus;
+    this.lanes = new NexusLanes({
+      spec: () => (deps.serverSpec ? deps.serverSpec(configured()) : configured()),
+      ...(deps.clientFor ? { clientFor: (lane: NexusLane) => deps.clientFor!(deps.config(), lane) } : {}),
+      now: this.now, log: (message) => this.log(message), signIn: deps.signIn, retry: deps.retry,
+    });
     this.outbox = new NexusOutbox(join(deps.dataDir, "nexus-outbox"), this.now);
     this.notesPath = join(deps.dataDir, "nexus-outbox", "local-notes.json");
     try {
@@ -297,27 +271,11 @@ export class NexusMemory {
     return { workspace: s.hipaa, managed: false };
   }
 
-  private rawClient(): NexusToolClient | null {
-    const cfg = this.deps.config();
-    if (this.deps.clientFor) {
-      this.client ??= this.deps.clientFor(cfg);
-      return this.client;
-    }
-    const spec = this.deps.serverSpec ? this.deps.serverSpec(customMcpServers(cfg).nexus) : customMcpServers(cfg).nexus;
-    const key = JSON.stringify(spec ?? null); // holds a mounted token (memory only): a refreshed token builds a new client
-    if (key !== this.clientKey) {
-      void this.client?.close();
-      this.client = nexusClientFor(spec, (message) => this.log(message));
-      this.clientKey = key;
-    }
-    return this.client;
-  }
-
-  /** The client behind one shared back-off (see backoff.ts). */
+  /** The one client for every Nexus call. Each call travels on the lane its
+   * tool and arguments name (lanes.ts), behind that lane's own back-off, so a
+   * file transfer never holds up or fails anything else. */
   getClient(): NexusToolClient | null {
-    const client = this.rawClient();
-    if (!client) return null;
-    return guardNexusClient(() => this.rawClient(), this.backoff, this.now, this.log, this.deps.signIn);
+    return this.lanes.client();
   }
 
   // ── the Private Bot's signed calls ─────────────────────────────────────
@@ -549,8 +507,12 @@ export class NexusMemory {
     } catch {
       return "unreadable";
     }
-    const cap = media ? settings.mediaMaxMb * MB : DOC_MAX_BYTES;
-    if (size > cap) return "too_large";
+    // The person's media-size setting or the document limit, and never more than Nexus takes in one call (outbox.ts, NEXUS_FILE_MAX_BYTES).
+    const cap = Math.min(media ? settings.mediaMaxMb * MB : DOC_MAX_BYTES, NEXUS_FILE_MAX_BYTES);
+    if (size > cap) {
+      this.log(`did not upload ${basename(display)}: ${size} bytes is too large (the limit for ${media ? "media" : "a document"} is ${cap} bytes)`);
+      return "too_large";
+    }
     let bytes: Buffer;
     try {
       bytes = readFileSync(input.path);
@@ -602,39 +564,60 @@ export class NexusMemory {
   stop(): void {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
-    void this.client?.close();
+    void this.lanes.close();
   }
 
-  /** Send now, or when the next retry is due. */
+  /** Send now, or when the next retry is due. Each lane is scheduled by its
+   * own queue and its own wait; a lane that is sending right now asks again
+   * when it is done. */
   private kick(delayMs?: number): void {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
-    const outboxDue = this.outbox.nextDueAt();
-    const notesDue = this.unsyncedNotes() ? Math.max(this.notesRetryAt, this.now()) : null;
-    const due = outboxDue === null ? notesDue : notesDue === null ? outboxDue : Math.min(outboxDue, notesDue);
-    if (due === null) return;
-    const wait = Math.max(delayMs ?? Math.max(0, due - this.now()), this.backoff.remainingMs(this.now()), 0);
-    this.timer = setTimeout(() => {
-      void this.flush().finally(() => this.kick());
-    }, wait);
+    const now = this.now();
+    const waits: number[] = [];
+    const wait = (lane: NexusLane, due: number) => waits.push(Math.max(delayMs ?? due - now, this.lanes.backoff(lane).remainingMs(now), 0));
+    for (const lane of NEXUS_LANES) {
+      const due = this.outbox.sending(lane) ? null : this.outbox.nextDueAt(lane);
+      if (due !== null) wait(lane, due);
+    }
+    if (this.unsyncedNotes() && !this.notesSyncing) wait("interactive", Math.max(this.notesRetryAt, now));
+    if (waits.length === 0) return;
+    // The small writes and the file transfers each go on their own, so neither waits for the other.
+    this.timer = setTimeout(() => { for (const lane of NEXUS_LANES) void this.send(lane).finally(() => this.kick()); }, Math.min(...waits));
     this.timer.unref?.();
   }
 
-  /** Drain the outbox once. Returns how many writes Nexus confirmed. */
-  async flush(): Promise<number> {
+  /** Send one lane's due writes (and, with the small writes, every changed
+   * MEMORY.md). Returns how many writes Nexus confirmed. */
+  private async send(lane: NexusLane): Promise<number> {
     const client = this.getClient();
     if (!client) return 0;
-    await this.syncLocalNotes(client);
+    if (lane === "interactive") await this.syncLocalNotes(client);
     try {
-      return await this.outbox.drain(client, this.signedClient(client));
+      return await this.outbox.drainLane(lane, client, this.signedClient(client));
     } catch (error) {
       this.log(`drain failed: ${error instanceof Error ? error.message : String(error)}`);
       return 0;
     }
   }
 
-  status(): OutboxStatus & NexusMemorySettings {
-    return { ...this.settings(), ...this.outbox.status() };
+  /** Drain the outbox once, files included. Returns how many writes Nexus confirmed. */
+  async flush(): Promise<number> {
+    const sent = await Promise.all(NEXUS_LANES.map((lane) => this.send(lane)));
+    return sent.reduce((total, count) => total + count, 0);
+  }
+
+  /** "Send now" in Settings: waits for the small writes only. A file upload
+   * is started and left to finish on its own; status() says what is waiting. */
+  async sendNow(): Promise<number> {
+    void this.send("bulk").finally(() => this.kick());
+    return this.send("interactive").finally(() => this.kick());
+  }
+
+  /** `link.state` is about Nexus itself (the interactive lane only); files
+   * waiting or failing to upload are `uploads` and `link.transfers`. */
+  status(): OutboxStatus & NexusMemorySettings & { link: NexusLinkStatus } {
+    return { ...this.settings(), ...this.outbox.status(), link: this.lanes.link(this.now()) };
   }
 
   // ── read-back ──────────────────────────────────────────────────────────
@@ -646,7 +629,8 @@ export class NexusMemory {
   /** The prompt section for a turn: fetched once per session (thread) and
    * kept for ten minutes, so a busy thread costs Nexus one read, not one per
    * turn. Bounded by `budgetChars` and by a short timeout: a slow Nexus never
-   * holds a turn up; it simply starts without the section. */
+   * holds a turn up; it starts without the section, and so do the next ones
+   * for a minute (or until Nexus answers something), without waiting. */
   async readBack(input: { bot: MemoryBot; threadId: string; query: string; budgetChars?: number }): Promise<string> {
     const settings = this.settings();
     if (!settings.readBack) return "";
@@ -659,14 +643,19 @@ export class NexusMemory {
     const cached = this.readBackCache.get(key);
     if (cached && this.now() - cached.at < READBACK_TTL_MS) return cached.text;
     const client = this.clientForBot(input.bot);
-    if (!client) return cached?.text ?? "";
+    const backoff = this.lanes.backoff("interactive");
+    if (!client || backoff.readsPausedMs(this.now()) > 0) return cached?.text ?? "";
     try {
       const items = await withTimeout(fetchReadBack(client, { scope, query, timeoutMs: READBACK_TIMEOUT_MS }), READBACK_TIMEOUT_MS);
       const text = formatReadBack(items, input.budgetChars ?? DEFAULT_BUDGET_CHARS);
       this.readBackCache.set(key, { at: this.now(), text });
       if (this.readBackCache.size > 1_000) this.readBackCache.delete(this.readBackCache.keys().next().value!);
       return text;
-    } catch {
+    } catch (error) {
+      // Out of time: the turns right behind this one skip the read (backoff.ts, pauseReads) instead of
+      // each waiting again. A bridge that was only still connecting is read again once it is connected.
+      if (error instanceof NexusUnavailableError && error.kind === "timeout") backoff.pauseReads(this.now());
+      if (error instanceof NexusConnectingError) void this.lanes.raw("interactive")?.settle?.().then(() => backoff.resumeReads(), () => undefined);
       return cached?.text ?? "";
     }
   }
@@ -932,21 +921,4 @@ export class NexusMemory {
 
 function localRouteText(_reason: "personal_connection"): string {
   return "This Nexus connection is marked Personal, so only your Private Bot can use it";
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolvePromise, reject) => {
-    const timer = setTimeout(() => reject(new NexusUnavailableError("Nexus read-back timed out")), ms);
-    timer.unref?.();
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolvePromise(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
 }

@@ -2,8 +2,9 @@
 // Register before publishing: a harness listener may answer synchronously.
 import { newId, type RequestOutcome } from "../contracts.ts";
 import type { ChatCustomTool } from "./chat-mcp-tools.ts";
+import type { GodModeHardLimit } from "../../shared/god-mode-run.ts";
 
-interface Ask { id: string; tool: string; summary: string; mcpTool?: ChatCustomTool }
+interface Ask { id: string; tool: string; summary: string; mcpTool?: ChatCustomTool; stop?: GodModeHardLimit }
 type Source = "user" | "timeout" | "system";
 export function createChatToolApproval(options: {
   signal: AbortSignal;
@@ -14,9 +15,9 @@ export function createChatToolApproval(options: {
   const pending = new Map<string, (allowed: boolean, source: Source) => void>();
   let closed = false;
   return {
-    ask(tool: string, summary: string, mcpTool?: ChatCustomTool): Promise<boolean> {
+    ask(tool: string, summary: string, mcpTool?: ChatCustomTool, stop?: GodModeHardLimit): Promise<boolean> {
       if (closed || options.signal.aborted) return Promise.resolve(false);
-      const ask: Ask = { id: newId(), tool, summary, ...(mcpTool ? { mcpTool } : {}) };
+      const ask: Ask = { id: newId(), tool, summary, ...(mcpTool ? { mcpTool } : {}), ...(stop ? { stop } : {}) };
       return new Promise((resolve) => {
         const finish = (allowed: boolean, source: Source) => {
           if (!pending.delete(ask.id)) return;

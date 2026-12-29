@@ -18,6 +18,26 @@
 ;
 ; Single instance across copies is the app's (electron/single-instance.mjs):
 ; every copy uses the same userData folder, so the same lock.
+;
+; The terminal `atomic` command (resources\atomic-cli\atomic.cmd, the Windows
+; twin of the macOS/Linux launcher): customInstall adds that folder to this
+; user's PATH, and customUnInstall takes it off again, except on an update,
+; where the next installer adds it back. Only HKCU\Environment's Path changes
+; (resources\atomic-cli\atomic-path.ps1); other entries are never rewritten.
+
+; Add or Remove the atomic-cli folder on the user's PATH, then tell running
+; programs the environment changed (0xFFFF HWND_BROADCAST, 0x1A WM_SETTINGCHANGE)
+; so a new terminal sees `atomic` without signing out.
+!macro atomicCliPath ACTION
+  ${if} ${FileExists} "$INSTDIR\resources\atomic-cli\atomic-path.ps1"
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\atomic-cli\atomic-path.ps1" -${ACTION} -Dir "$INSTDIR\resources\atomic-cli"'
+    Pop $R7
+    ${if} $R7 != "0"
+      DetailPrint "The atomic command's PATH entry was not changed ($R7)"
+    ${endif}
+    SendMessage 0xFFFF 0x1A 0 "STR:Environment" /TIMEOUT=5000
+  ${endif}
+!macroend
 
 !macro customInstallMode
 !ifndef BUILD_UNINSTALLER
@@ -93,5 +113,14 @@
     StrCpy $0 "$PROGRAMFILES32\${APP_FILENAME}"
     StrCpy $1 "/allusers"
     !insertmacro atomicRemoveCopy
+  ${endif}
+
+  ; The terminal `atomic` command for this user.
+  !insertmacro atomicCliPath Add
+!macroend
+
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    !insertmacro atomicCliPath Remove
   ${endif}
 !macroend

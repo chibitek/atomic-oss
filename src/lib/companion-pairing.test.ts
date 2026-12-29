@@ -344,7 +344,7 @@ describe("companionPairingLink", () => {
     expect(tailnetNameBlocksHttps(null)).toBe(false);
   });
 
-  it("keeps an explicitly selected Tailscale route off cleartext LAN fallbacks", () => {
+  it("keeps a Tailscale QR usable by iOS when hosted access is also advertised", () => {
     const route = companionPairingRoute({
       port: 8810,
       tailnetName: "mac.tail1234.ts.net",
@@ -366,7 +366,6 @@ describe("companionPairingLink", () => {
     const link = companionPairingLink({ ...route!, code: "004209", token });
     expect(decodedEndpoints(link!)).toEqual([
       { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 0 },
-      { url: "https://device.openmausbot.com", kind: "hosted", priority: 100 },
     ]);
     expect(new URL(link!).searchParams.get("hosts")).toBe("mac.tail1234.ts.net");
   });

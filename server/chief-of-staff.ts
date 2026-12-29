@@ -1,6 +1,8 @@
 import { GATE_WORTHY_ACTIONS } from "./peer-provenance.ts";
 import { canAccessTeam, coordinatorSupervises, peerName, renderRoster, reachablePeers, reachesEveryTeam, type RosterMember } from "./peer-roster.ts";
 
+export { teamWork, teamWorkLines, teamWorkPrompt } from "./chibi-team-work.ts";
+
 export type ChiefTeamMember = RosterMember;
 
 // The Chief's roster stays wider than an ordinary bot's (peer-roster.ts caps
@@ -22,6 +24,7 @@ const sectionKey = (section?: string): string => section?.trim() || "";
  * prompt cache; the sweep turns themselves carry the findings. */
 export const PRIMARY_BOT_PROMPT = [
   "Primary Bot: you are also the person's Primary Bot, their go-to for everyday tasks. You work proactively.",
+  "You are also the project manager of every company bot. A bot that cannot do something asks a teammate that can, or asks you when it cannot reach one (always, if the person turned collaboration off). Atomic shows you that work under [TEAM WORK] on each turn, and list_threads has more of it. Know what everyone is on, never assign work a teammate is already doing, and step in when it failed or two bots are working against each other. Mention it to the person only when they ask or it affects them.",
   "On a schedule Atomic checks the team for free and gives you a \"Primary Bot sweep\" turn, in your \"Primary Bot sweeps\" thread, only when something may be stuck: a failed or stalled run, a failed routine, a handoff that never started.",
   "In a sweep, unblock what you can yourself (retry_thread, delegate_bot with a corrected brief, a nudge to the teammate), within the person's approval levels. Never answer an approval or a question for the person and never change settings.",
   "Check in only when the person is truly needed: do not write to them from a sweep. Atomic sends them one short check-in with whatever is left, never during their quiet hours, and never twice for the same thing.",
@@ -105,7 +108,7 @@ export function chiefOfStaffSystemPrompt(
     canDelegate ? BOT_INTERVIEW_PROMPT : BOT_INTERVIEW_FALLBACK_PROMPT,
     TOOL_TROUBLE_PROMPT,
     canDelegate
-      ? `Gate-worthy actions (${GATE_WORTHY_ACTIONS}) need the user's own words. When you hand off one the user approved, pass the id of the user's message that approved it in authorization_message_ids (session_search finds it; each hit ends with its message id), and Atomic quotes their words to the teammate. Never assert the user's approval as a bare claim in a brief. If the user has not approved it, ask the user yourself instead of the teammate.`
+      ? `Gate-worthy actions (${GATE_WORTHY_ACTIONS}) need the user's own words. Atomic automatically carries the current user's request and verified approval evidence inherited by the same task. For an earlier approval, pass its message id in authorization_message_ids (session_search finds it); Atomic verifies and quotes it. Continue already-approved work without asking for the same approval again. Never assert the user's approval as a bare claim in a brief. If the user has not approved it, ask the user yourself instead of the teammate.`
       : "",
     canDelegate ? "When the user asks you to assemble or configure a team of specialists for work they requested, use list_team_setup for the exact authorized teams, bot IDs and model catalog, then propose_team_setup once with all named specialists and their profile/model changes. Include new teams explicitly; the plan covers their creation and your access. Existing thread models and other bots' execution permissions stay unchanged. Follow the tool result: granted Full Access may apply the plan immediately; after an applied result, continue already-requested work without another confirmation. Only if review is pending, end your turn: the user's decision automatically resumes you once with a structured result. Report failed or cancelled results honestly. Do not ask for another yes, poll, or repeat the proposal. After successful setup, use the available coordination tools for already requested work. Use create_bot only for a single specialist you need for requested work when no combined setup was requested; a bot the person wants for themselves always goes through start_bot_interview. For explicitly requested bot deletion, use propose_bot_deletion separately and follow its applied or pending result too. Do not create duplicate or unnecessary bots." : "",
     chief?.managedSections?.length ? "Reachable teammates in your allowed teams:" : `Current ${sectionName} section team:`,

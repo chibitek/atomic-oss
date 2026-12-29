@@ -11,6 +11,7 @@ import { toggledOff, useBotClaudeConnectors } from "@/lib/subscription-bots";
 import { CLAUDE_CONNECTORS_URL } from "../../../shared/claude-connectors";
 import { ClaudeMark } from "../ProviderIcons";
 import { Switch } from "../SettingsPrimitives";
+import { cn, FULL_NAME_CLASS } from "@/lib/cn";
 
 /** A muted line under a row or switch saying why it is as it is. */
 function Reason({ text, className }: { text: string; className?: string }) {
@@ -76,8 +77,8 @@ export function ClaudeConnectorsCard({ bot }: { bot: Bot }) {
             {view.connectors.map((connector) => (
               <div key={connector.name} className="flex items-center justify-between gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-[13px] text-ink">{connector.name}</span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={cn(FULL_NAME_CLASS, "text-[13px] text-ink")} data-mcp-name>{connector.name}</span>
                     <ConnectedViaClaudeBadge />
                   </div>
                   {connector.state !== "connected" && (

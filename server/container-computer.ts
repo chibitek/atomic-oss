@@ -20,6 +20,7 @@ import { DATA_DIR } from "./config.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { localVmStartableWhenStopped } from "./local-vm-start.ts";
 import { viewerSecretToEnv } from "./local-vm-run.ts";
+import { imageBuildArgs } from "./image-build-args.ts";
 export { localVmStartableWhenStopped };
 
 const run = promisify(execFile);
@@ -1045,8 +1046,7 @@ async function rescueFirefoxProfile(
     await mkdir(dirname(durable), { recursive: true, mode: 0o700 });
     await rm(durable, { recursive: true, force: true });
     await rename(copied, durable);
-  } catch {
-    // No profile to rescue, or the runtime refused the copy.
+  } catch { // No profile to rescue, or the runtime refused the copy.
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
@@ -1057,7 +1057,7 @@ async function prepareManagedImage(runtime: Runtime, runner: CommandRunner): Pro
   const context = await mkdtemp(join(tmpdir(), "openmausbot-cua-image-"));
   try {
     await writeFile(join(context, "Dockerfile"), managedImageDockerfile(), { mode: 0o600 });
-    await runner(runtime, ["build", "-t", IMAGE, context], 10 * 60_000);
+    await runner(runtime, imageBuildArgs(runtime, IMAGE, context), 10 * 60_000);
   } finally {
     await rm(context, { recursive: true, force: true });
   }

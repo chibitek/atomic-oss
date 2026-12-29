@@ -288,21 +288,21 @@ describe("Mochii and Nexus on by default on Windows", () => {
 });
 
 describe("REA ships pinned and off until the Administrator switches it on", () => {
-  const REA = { command: "npx", args: ["-y", "rea-agents@6.7.0", "mcp"], enabled: false };
+  const REA = { command: "npx", args: ["-y", "rea-agents@7.2.0", "mcp"], enabled: false };
 
   it("seeds exactly the vetted release, switched off, on every desktop", () => {
-    expect(CHIBITEK_MCP_PACKAGES).toEqual({ rea: "rea-agents@6.7.0" });
+    expect(CHIBITEK_MCP_PACKAGES).toEqual({ rea: "rea-agents@7.2.0" });
     expect(chibitekDefaultConfig(BRIDGE_RUNTIME).mcpServers.rea).toEqual(REA);
     // the enable-time threat scan sees the same exact pin, never a floating tag
-    expect(mcpNpmPackage(REA)).toEqual({ name: "rea-agents", version: "6.7.0" });
-    expect(readFileSync(join(process.cwd(), "skills", "reverse-engineer-anything", "VENDORED.md"), "utf8")).toContain("rea-agents@6.7.0");
+    expect(mcpNpmPackage(REA)).toEqual({ name: "rea-agents", version: "7.2.0" });
+    expect(readFileSync(join(process.cwd(), "skills", "reverse-engineer-anything", "VENDORED.md"), "utf8")).toContain("rea-agents@7.2.0");
   });
 
   it("never starts while off, starts with the pin once on, and only for bots allowed it", () => {
     const off = parseStoredConfig(chibitekDefaultConfig(BRIDGE_RUNTIME));
     expect(customMcpServers(off).rea).toBeUndefined();
     const on = parseStoredConfig({ mcpServers: { rea: { ...REA, enabled: true } } });
-    expect(customMcpServers(on).rea).toEqual({ command: "npx", args: ["-y", "rea-agents@6.7.0", "mcp"], env: {} });
+    expect(customMcpServers(on).rea).toEqual({ command: "npx", args: ["-y", "rea-agents@7.2.0", "mcp"], env: {} });
     expect(customMcpServers(on, ["mochii"]).rea).toBeUndefined();
   });
 
@@ -321,7 +321,7 @@ describe("REA ships pinned and off until the Administrator switches it on", () =
   it("counts a hand-added REA under another name as present", () => {
     const dataDir = freshDir();
     seedChibitekDefaults(dataDir, { bridgeRuntime: BRIDGE_RUNTIME });
-    writeFileSync(join(dataDir, "config.json"), `${JSON.stringify({ mcpServers: { mine: { command: "npx", args: ["-y", "rea-agents@6.7.0", "mcp"] } } })}\n`);
+    writeFileSync(join(dataDir, "config.json"), `${JSON.stringify({ mcpServers: { mine: { command: "npx", args: ["-y", "rea-agents@7.2.0", "mcp"] } } })}\n`);
     expect(addMissingChibitekMcpDefaults(dataDir, { bridgeRuntime: BRIDGE_RUNTIME })).toEqual(["mochii", "nexus"]);
   });
 });

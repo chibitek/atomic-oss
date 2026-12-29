@@ -23,10 +23,34 @@ public struct BotWorkModeOption: Identifiable, Sendable {
         .init(id: "plan", label: "Plan", symbol: "list.bullet.clipboard"),
         .init(id: "ask", label: "Ask", symbol: "hand.raised"),
         .init(id: "edits", label: "Auto edits", symbol: "pencil"),
-        .init(id: "full", label: "God Mode", symbol: "bolt.fill")
+        .init(id: "full", label: "Full access", symbol: "checkmark.shield")
     ]
     public static func label(_ mode: String?) -> String {
         all.first { $0.id == mode }?.label ?? (mode == "auto" ? "Auto permissions" : mode == "custom" ? "Custom" : "Mode unavailable")
+    }
+    public static func isFullAccess(workMode: String?, approvalMode: String?, phoneWorkspace: Bool = false) -> Bool {
+        SessionGodMode.isOn(workMode: workMode, approvalMode: approvalMode, phoneWorkspace: phoneWorkspace)
+    }
+}
+
+/// GOD MODE for one conversation, as the server runs it for that thread.
+///
+/// workMode is the server's effective mode for the bot: "full" when the
+/// thread's own level is GOD MODE or when workspace GOD MODE actually covers
+/// this bot. The workspace switch alone (Settings > GOD MODE) never decides
+/// this: a bot with its own paired mode selection, or one in Plan, is not
+/// covered. When the server is too old to send workMode, fall back to the
+/// thread's own approval level, never to the workspace flag.
+public enum SessionGodMode {
+    public static func isOn(workMode: String?, approvalMode: String?, phoneWorkspace: Bool = false) -> Bool {
+        if phoneWorkspace { return false }
+        if let workMode { return workMode == "full" }
+        return approvalMode == "full"
+    }
+
+    /// The words shown beside the model in the composer chip.
+    public static func label(isOn: Bool) -> String {
+        isOn ? "GOD MODE: On" : "GOD MODE: Off"
     }
 }
 
@@ -64,22 +88,21 @@ public final class BotWorkModeState: ObservableObject {
         }
     }
 
+    /// One short line, one action: a menu row truncates anything longer.
     public static func message(for error: Error) -> String {
         if case let APIError.status(code, _) = error {
             switch code {
-            case 401: return "Pair this iPhone with the computer again to use mode controls."
-            case 403: return "Mode controls require an Administrator pairing with the desktop app. Check this device's access on the computer."
-            case 404: return "Mode controls were not found. Update Atomic on the computer, then reopen this chat."
-            default: return "The computer couldn't load mode controls (HTTP \(code)). Try again."
+            case 401: return "Pair this iPhone again to change modes."
+            case 403: return "Pair from the desktop app to change modes."
+            case 404: return "Update Atomic on the computer."
+            default: return "Couldn't load modes. Reopen this chat."
             }
         }
-        if error is DecodingError {
-            return "The computer sent an unreadable mode response. Update Atomic on both devices and try again."
-        }
+        if error is DecodingError { return "Update Atomic on both devices." }
         if case APIError.transport(let detail) = error,
            detail == "The computer sent something this app couldn't read." {
-            return "The computer sent an unreadable mode response. Update Atomic on both devices and try again."
+            return "Update Atomic on both devices."
         }
-        return "Couldn't reach mode controls. Check the connection and try again."
+        return "Can't reach the computer. Check the connection."
     }
 }

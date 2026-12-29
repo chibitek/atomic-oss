@@ -6,9 +6,9 @@ import { createConfiguredBot } from "./create-configured-bot";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("configured bot creation", () => {
-  function fixture(mode: "ask" | "auto" | "full" | "custom", fail = 0, selection?: Bot["modelSelection"]) {
+  function fixture(mode?: "ask" | "auto" | "full" | "custom", fail = 0, selection?: Bot["modelSelection"]) {
     const draft = new BotCreationDraft(EMPTY_BOT_DEFAULTS, vi.fn());
-    draft.patch({ name: "Fixture", approvalMode: mode, notifications: false, confirmFullAccess: true });
+    draft.patch({ name: "Fixture", ...(mode ? { approvalMode: mode } : {}), notifications: false, confirmFullAccess: true });
     let bot = { ...draft.bot, id: "created", threadId: "initial", approvalMode: "ask" } as Bot;
     if (selection) bot.modelSelection = selection;
     const events: string[] = [];
@@ -75,5 +75,23 @@ describe("configured bot creation", () => {
     await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals)).rejects.toThrow("was not granted");
     expect(f.approvals.setMode).toHaveBeenCalledTimes(1);
     expect(f.events.at(-1)).toBe("DELETE /api/bots/created");
+  });
+
+  it("keeps a saved Auto on this computer, confirmed in the dialog", async () => {
+    const f = fixture();
+    const draft = new BotCreationDraft({ ...EMPTY_BOT_DEFAULTS, profile: { name: "Local", computer: "local", approvalMode: "auto" } }, vi.fn());
+    draft.consent.acknowledgeLocalAuto = true;
+    await createConfiguredBot(draft, f.request, persistBotUpdate, f.approvals);
+    expect(f.bodies[1]).toMatchObject({ approvalMode: "auto", acknowledgeLocalAuto: true });
+  });
+
+  it("sends a level only when the person picked one, so a new bot starts in workspace GOD MODE", async () => {
+    const f = fixture();
+    await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+    expect(f.bodies.some(body => "approvalMode" in (body as object))).toBe(false);
+    const g = fixture("auto");
+    expect(g.draft.bot.workModeWorkspaceOverride).toBe(false);
+    await createConfiguredBot(g.draft, g.request, persistBotUpdate, g.approvals);
+    expect(g.bodies.some(body => (body as { approvalMode?: string }).approvalMode === "auto")).toBe(true);
   });
 });

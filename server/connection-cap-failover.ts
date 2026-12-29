@@ -1,6 +1,6 @@
 // Connection-cap failover: stay on one approved connection while it can
 // still serve the thread; switch only after a genuine plan or quota
-// exhaustion; never treat a brief rate limit as a reason to swap.
+// exhaustion, or when a rate limit outlasts the driver's own retries.
 //
 // This is Capy's documented run-out behavior adapted to Atomic, where each
 // signed-in provider account is already an engine instance
@@ -9,7 +9,7 @@
 // skipped. A thread sticks to the same eligible connection until that
 // connection is exhausted, turned off, or no longer approved, then may
 // move to the next compatible one. Temporary 429s use the drivers' bounded,
-// cancellable backoff (server/drivers/retry.ts) and stay put. Pay-per-use
+// cancellable backoff (server/drivers/retry.ts) first. Pay-per-use
 // keys are not used unless the run-out policy allows them (default:
 // ask-before-paid), including on a brand-new turn when every subscription
 // is already resting and on automatic retries or resume. Tenant and user
@@ -139,6 +139,10 @@ export function transientThrottleStopLine(label: string): string {
   return `${label} is briefly rate-limited, so this turn stayed on it and stopped instead of switching connections.`;
 }
 
+export function rateLimitedAloneLine(label: string): string {
+  return `${label} is briefly rate-limited and no other engine is free, so this turn stopped. Try again in a minute.`;
+}
+
 export function unsupportedConnectionLine(label: string): string {
   return `${label} cannot be used: Atomic has no supported transport or stored credentials for that connection. This turn stopped.`;
 }
@@ -236,10 +240,13 @@ export function finalizeConnectionCapPick(input: {
   formatTime: (at: number) => string;
   bookChoice: () => void;
 }): { passthrough: true } | { line: string; category?: "account" | "failover_exhausted" } | { choice: FailoverChoice } {
-  if (input.failureKind === "rate_limited") {
+  const { choice } = input;
+  // The driver already waited and retried (server/drivers/retry.ts): a turn
+  // still refused moves on like any other failure (Erick, 2026-12-23). Only
+  // "ask before switching" keeps it here.
+  if (input.failureKind === "rate_limited" && choice && input.policy === "ask") {
     return { line: transientThrottleStopLine(input.currentLabel), category: "failover_exhausted" };
   }
-  const { choice } = input;
   if (!choice) {
     if (input.pausedUntil !== undefined && input.skipped.some((skip) => skip.reason === "paused")) {
       return { line: input.payPerUsePausedLine(input.pausedUntil) };
@@ -254,6 +261,9 @@ export function finalizeConnectionCapPick(input: {
     if (waiting.action === "ask") {
       input.announceWaiting?.();
       return { line: waiting.line, category: "failover_exhausted" };
+    }
+    if (input.failureKind === "rate_limited" && input.triedCount <= 1) {
+      return { line: rateLimitedAloneLine(input.currentLabel), category: "failover_exhausted" };
     }
     // The turn's only engine failed in a way nothing recognises and there is
     // nowhere to move: its own words say more than "no engine is free".

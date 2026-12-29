@@ -80,6 +80,20 @@ struct RootView: View {
         .onChange(of: session.pairingInvite) { _, invite in
             if invite != nil { welcomeSeen = true; onPhone = false; session.beginPairing() }
         }
+        // On both workspaces: a computer that cannot be opened leaves the person
+        // on This iPhone, which without this looks like the choice was ignored.
+        .alert(
+            "Something went wrong",
+            isPresented: Binding(
+                get: { session.actionError != nil },
+                set: { if !$0 { session.actionError = nil } }
+            ),
+            presenting: session.actionError
+        ) { _ in
+            Button("OK", role: .cancel) { session.actionError = nil }
+        } message: { message in
+            Text(message)
+        }
     }
 
     /// Quick actions land on This iPhone: they work with no computer paired.

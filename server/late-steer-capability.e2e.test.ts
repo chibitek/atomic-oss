@@ -75,7 +75,7 @@ describe("a steer the CLI answers after its result", () => {
 
     await control(["send", "--bot", bot.id, "--text", "Try again"]);
     await expect.poll(async () => (await tool("list_bots", {})).bots.find((b: any) => b.id === bot.id)?.busy, { timeout: 10_000 }).toBe(true);
-    const steer = await api("POST", `/api/bots/${bot.id}/messages`, { text: "Use the work mailbox for Outlook tasks.", threadId: bot.threadId });
+    const steer = await api("POST", `/api/bots/${bot.id}/messages`, { text: "Use the work mailbox for Outlook tasks.", threadId: bot.threadId, followUp: "steer" });
     expect(steer.body).toMatchObject({ steered: true });
     await expect.poll(() => existsSync(received), { timeout: 10_000 }).toBe(true);
     writeFileSync(gate, "finish");

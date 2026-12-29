@@ -48,7 +48,13 @@ describe("the Apple account record", () => {
     expect(appleAccountRecord({})).toBeNull();
     expect(appleAccountRecord({ addedAt: 5, families: ["appleCalendar", "appleCalendar", "gmail"] })).toEqual({ addedAt: 5, families: ["appleCalendar"] });
     expect(withAppleFamily(null, "appleContacts", 9)).toEqual({ addedAt: 9, families: ["appleContacts"] });
-    expect(appleConnectedAccount({ addedAt: 9, families: ["appleContacts"] }).missing).toEqual(["appleCalendar", "appleReminders", "icloudDrive"]);
+    expect(appleConnectedAccount({ addedAt: 9, families: ["appleContacts"] }).missing).toEqual(["appleCalendar", "appleCalendarWrite", "appleReminders", "appleRemindersWrite", "icloudDrive"]);
+  });
+
+  it("turns on reading with changes, and never changes with reading", () => {
+    expect(withAppleFamily(null, "appleCalendar", 9).families).toEqual(["appleCalendar"]);
+    expect(withAppleFamily(null, "appleCalendarWrite", 9).families).toEqual(["appleCalendar", "appleCalendarWrite"]);
+    expect(withAppleFamily(null, "appleRemindersWrite", 9).families).toEqual(["appleReminders", "appleRemindersWrite"]);
   });
 
   it("lives in the Personal settings and survives other Personal changes", () => {
@@ -58,13 +64,13 @@ describe("the Apple account record", () => {
     expect(personalConfig({ appleAccount: {} }).appleAccount).toBeUndefined();
   });
 
-  it("is an Apple id, Apple families and read-only tools", () => {
+  it("is an Apple id, Apple families, and tools that only read except the calendar and reminder ones that add or change", () => {
     expect(accountProvider(APPLE_ACCOUNT_ID)).toBeNull();
     for (const family of APPLE_FAMILIES) expect(isAccountToolFamily("apple", family)).toBe(true);
     expect(isAccountToolFamily("apple", "gmail")).toBe(false);
     const tools = accountToolList(["apple"]).map((tool) => tool.name);
-    expect(tools).toEqual(["list_accounts", "apple_calendar_list_events", "apple_reminders_list", "apple_contacts_search", "icloud_drive_list", "icloud_drive_read"]);
-    for (const name of tools) expect(isReadOnlyAccountTool(name)).toBe(true);
+    expect(tools).toEqual(["list_accounts", "apple_calendar_list_calendars", "apple_calendar_create_event", "apple_calendar_update_event", "apple_calendar_list_events", "apple_reminders_list", "apple_reminders_create", "apple_contacts_search", "icloud_drive_list", "icloud_drive_read"]);
+    expect(tools.filter((name) => !isReadOnlyAccountTool(name))).toEqual(["apple_calendar_create_event", "apple_calendar_update_event", "apple_reminders_create"]);
   });
 });
 

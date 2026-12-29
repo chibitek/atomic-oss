@@ -14,6 +14,14 @@ android/app/src/main/kotlin/com/openmausbot/companion/ui/MausBodies.kt text eol=
 # Vendor patch hashes and original notices must survive Windows checkout
 # byte-for-byte. Do not let core.autocrlf rewrite these reviewed inputs.
 third_party/browser/** text eol=lf
+# Bundled skills and add-on rules are shipped and injected verbatim; a CRLF
+# Windows checkout would change every line of what an engine reads.
+skills/** text eol=lf
+resources/skills/** text eol=lf
+resources/plugins/** text eol=lf
 # pnpm hashes patch files into pnpm-lock.yaml; a CRLF checkout on the Legion would
 # change the hash and fail `pnpm install --frozen-lockfile`.
 patches/** text eol=lf
+# cmd.exe misreads labels and goto in LF batch files; keep Windows scripts CRLF everywhere.
+resources/atomic-cli/*.cmd text eol=crlf
+resources/atomic-cli/*.ps1 text eol=crlf

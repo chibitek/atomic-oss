@@ -16,6 +16,7 @@ export interface TeamSetupOperation {
   threadId?: string;
   fields: TeamSetupFields;
   expectedRevision?: string;
+  modelRecovery?: { requested: ModelSelection; selection: ModelSelection; reason: string };
 }
 
 export interface TeamSetupResult {

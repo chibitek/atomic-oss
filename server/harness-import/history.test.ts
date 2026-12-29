@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import { rmSync } from "node:fs";
-import { relative } from "node:path";
+import { relative, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { extensionForFileMime } from "../attachments.ts";
@@ -23,6 +23,9 @@ import {
 import { createSecretReferencer } from "./secrets.ts";
 import type { ReaderFs } from "./source-reader.ts";
 import { CANARY, fakeHistoryDeps, HISTORY, IDS, makeGrokFixture } from "./test-fixtures.ts";
+
+/** Recorded paths in one spelling, so the allowlists read the same on Windows. */
+const posixPath = (path: string) => path.split(sep).join("/");
 
 const cleanup: string[] = [];
 afterEach(() => {
@@ -194,7 +197,7 @@ describe("history reader", () => {
     expect(preview.bots).toEqual([]);
     expect(preview.available).toBeGreaterThanOrEqual(2);
     expect(paths.filter((path) => path.startsWith("read:") || path.startsWith("list:"))).toEqual([]);
-    expect(paths.map((path) => relative(root, path)).every((path) => /\/store\.db$|^agent-data(\/agents(\/[0-9a-f-]{36})?)?$/.test(path))).toBe(true);
+    expect(paths.map((path) => posixPath(relative(root, path))).every((path) => /\/store\.db$|^agent-data(\/agents(\/[0-9a-f-]{36})?)?$/.test(path))).toBe(true);
   });
 
   it("previews counts per bot and marks a store it cannot read", () => {

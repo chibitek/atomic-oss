@@ -120,3 +120,20 @@ and automatic restore safety copies must be protected separately.
 ## Disposable computer filesystems
 
 Local VM workspaces are mounted durably, but a self-hosted VPS container filesystem is intentionally disposable. Move important artifacts to a durable workspace, repository, or connected app before removing or upgrading a container.
+
+## Audit trail: export and SIEM streaming
+
+The decision log (`<data>/decisions/`) and the admin activity log
+(`<data>/admin-activity/`) are part of a full workspace backup. Admins (and
+the owner in the desktop app) can export them from **Settings → Activity**
+as CSV or JSON, or through `/api/admin-activity.csv`, `/api/admin-activity`,
+`/api/decisions.csv` and `/api/decisions`. Each export is itself recorded as
+an `audit.exported` row: who, when, which log, the range and filters, the
+row count, and whether a JSON list was truncated at its limit.
+
+To stream both logs to a SIEM as they are written, set
+`OMB_AUDIT_OTLP_URL` (OTLP/HTTP logs, with optional `OMB_AUDIT_OTLP_HEADERS`)
+and/or `OMB_AUDIT_SYSLOG_URL` (`udp://`, `tcp://` or `tls://`, RFC 5424) in
+the server's environment. Streaming is off by default, sends only redacted
+rows, and never blocks a tool call or admin change when the SIEM is down.
+See `docs/self-hosting.md` in the repository for every setting.

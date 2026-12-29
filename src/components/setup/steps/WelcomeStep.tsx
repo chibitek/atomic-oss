@@ -1,9 +1,9 @@
-// Step 1: your name, and whether you work at Chibitek. Chibitek's defaults
-// (its engine and company tools) are already in place on a new install
-// (electron/chibitek-defaults.mjs); the answer only shapes the advice later,
-// such as who to ask about a company plan. Signed in with Chibitek (Stiki),
-// Atomic already knows the person's name and company: the screen greets them
-// by first name with their company's logo and skips the Chibitek question.
+// Step 1: your name, and the chieOS sign-in for people who subscribe. Anyone
+// chieOS recognises can sign in here, and Atomic then connects their chieOS
+// apps (Nexus, Mochii) and already knows the person's name and company: the
+// screen greets them by first name with their company's logo. The sign-in is
+// optional; Atomic works without a subscription.
+import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import type { WelcomeIdentity } from "@/lib/setup-wizard";
 import { cn } from "@/lib/cn";
@@ -13,16 +13,15 @@ import { AnimatedChibiMark } from "../../AnimatedChibiMark";
 
 export function WelcomeStep({
   name,
-  chibitek,
   identity = {},
   onName,
-  onChibitek,
+  signIn,
 }: {
   name: string;
   identity?: WelcomeIdentity;
-  chibitek: boolean | undefined;
   onName: (name: string) => void;
-  onChibitek: (value: boolean) => void;
+  /** The chieOS sign-in panel; absent where there is none (a browser). */
+  signIn?: ReactNode;
 }) {
   return (
     <div className="flex flex-col">
@@ -47,27 +46,7 @@ export function WelcomeStep({
         placeholder={t("onboarding.name")}
         className={cn("mt-1.5", inputClass)}
       />
-      {identity.chibitek === undefined && <fieldset className="mt-5">
-        <legend className="text-[12px] font-medium text-ink-secondary">{t("setup.welcome.chibitekQuestion")}</legend>
-        <div role="radiogroup" aria-label={t("setup.welcome.chibitekQuestion")} className="mt-2 grid grid-cols-2 gap-2">
-          {([true, false] as const).map((value) => (
-            <button
-              key={String(value)}
-              type="button"
-              role="radio"
-              aria-checked={chibitek === value}
-              onClick={() => onChibitek(value)}
-              className={cn(
-                "rounded-xl border px-3 py-2.5 text-[13.5px] font-medium transition-colors",
-                chibitek === value ? "border-accent bg-accent/10 text-ink" : "border-hairline/50 bg-card text-ink-secondary hover:bg-raised/50 hover:text-ink",
-              )}
-            >
-              {value ? t("setup.welcome.yes") : t("setup.welcome.no")}
-            </button>
-          ))}
-        </div>
-        {chibitek && <p className="mt-2 text-[12px] text-ink-secondary">{t("setup.welcome.chibitekYes")}</p>}
-      </fieldset>}
+      {signIn && <div className="mt-5">{signIn}</div>}
       <WhatIsThis>
         <p>{t("setup.welcome.what")}</p>
       </WhatIsThis>

@@ -5,7 +5,7 @@ description: "Check web UI code or a local page for AI design slop (side-tab bor
 
 # Impeccable design check
 
-Impeccable 4.7.0 (github.com/pbakaus/impeccable, Apache-2.0) has a
+Impeccable 4.13.20 (github.com/pbakaus/impeccable, Apache-2.0) has a
 deterministic detector: rules, no model, no API key. Atomic is not one of
 Impeccable's supported harnesses, so this skill uses only that detector.
 
@@ -20,7 +20,7 @@ node "<skill root>/scripts/detect.mjs" detect <files, folders or http://localhos
 
 - Add `--json` when you need structured output.
 - The first run installs the pinned package into Atomic's data folder
-  (`addons/impeccable/4.7.0`). Nothing is written into the project.
+  (`addons/impeccable/4.13.20`). Nothing is written into the project.
 - Exit 0 means no primary findings, 2 means findings, 1 means a target could
   not be scanned, 126 means the engine could not run.
 - File scans are regex only and undercount. For the full rule set, scan the

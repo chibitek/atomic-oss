@@ -2,6 +2,8 @@
 // travel in environment variables, never command-line arguments or logs.
 import { runMcpBridge } from "./mcp-bridge.ts";
 import { augmentedPath } from "./env-path.ts";
+import { credentialFreeEnv } from "./child-env.ts";
+import { computerToolRefusal } from "./atomic-live/tool-policy.ts";
 import { turnTokenReader } from "./turn-token.ts";
 
 const {
@@ -32,7 +34,11 @@ try {
 runMcpBridge({
   command: command!,
   args,
-  env: { ...childEnv, PATH: augmentedPath() },
+  // Cua Driver needs no credentials; keys and tokens never reach it.
+  env: credentialFreeEnv(childEnv, { PATH: augmentedPath() }),
   label: "Local Cua Driver",
-  gate: { url: url!, token: turnTokenReader(process.env, "OMB_CONTROL_TOKEN") },
+  // open_app, focus_app, open_url and friends: the fast Mac tools next to the driver's own.
+  localTools: process.platform === "darwin",
+  // Atomic Live safety rules: no destructive command is typed into This computer.
+  gate: { url: url!, token: turnTokenReader(process.env, "OMB_CONTROL_TOKEN"), policy: computerToolRefusal },
 });

@@ -41,6 +41,7 @@ const OPENROUTER = "https://openrouter.ai/api/v1/models";
 // DeepSeek bills half price off-peak; these are the PEAK rates (01:00-04:00
 // and 06:00-10:00 UTC on weekdays), so an estimate never runs under the bill.
 const DEEPSEEK = "https://api-docs.deepseek.com/quick_start/pricing";
+const ABLITERATION = "https://docs.abliteration.ai/pricing";
 
 const price = (source: string, input: number, cached: number, output: number, extra: Partial<ListPrice> = {}): ListPrice => ({
   inputPerMillion: input,
@@ -119,6 +120,13 @@ export const LIST_PRICES: Readonly<Record<string, ListPrice>> = {
   // DeepSeek's own API, peak rates, read 2026-11-22.
   "deepseek-flash": price(DEEPSEEK, 0.3, 0.006, 1.2, { asOf: "2026-11-22" }),
   "deepseek-v4-pro": price(DEEPSEEK, 1.32, 0.044, 3.96, { asOf: "2026-11-22" }),
+  // Abliteration API, pay-as-you-go rates, read 2026-12-23.
+  "arlen-1": price(ABLITERATION, 3, 0.3, 10, { asOf: "2026-12-23" }),
+  "abliterated-model": price(ABLITERATION, 1, 0.1, 3, { asOf: "2026-12-23" }),
+  "abliterated-model-large-flash-v2": price(ABLITERATION, 1, 0.1, 2, { asOf: "2026-12-23" }),
+  "abliterated-model-large-flash": price(ABLITERATION, 1, 0.1, 2, { asOf: "2026-12-23" }),
+  "abliterated-model-large-v2": price(ABLITERATION, 3, 0.3, 5, { asOf: "2026-12-23" }),
+  "abliterated-model-large": price(ABLITERATION, 3, 0.3, 5, { asOf: "2026-12-23" }),
 };
 
 /** Catalog ids that name a listed model with a setting attached: the

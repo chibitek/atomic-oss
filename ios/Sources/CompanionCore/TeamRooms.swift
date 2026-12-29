@@ -86,6 +86,17 @@ public struct TeamRoomBot: Decodable, Equatable, Identifiable, Sendable {
     public let available: Bool
 }
 
+/// A file a message carries. The computer reads it from the room's private
+/// storage, which decides who may open it.
+public struct TeamRoomFile: Decodable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let name: String
+    public let mime: String
+    public let size: Int
+
+    public var isPicture: Bool { AttachmentPolicy.imageMIMETypes.contains(mime) }
+}
+
 public struct TeamRoomMessage: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
     public let seq: Int
@@ -98,6 +109,14 @@ public struct TeamRoomMessage: Decodable, Equatable, Identifiable, Sendable {
     public let imported: Bool
     public let mine: Bool
     public let turnStatus: String?
+    public let files: [TeamRoomFile]?
+
+    /// The words to show. A message sent without any carries its files'
+    /// names, which the files themselves already show.
+    public var words: String {
+        guard let files, !files.isEmpty else { return body }
+        return body == files.map(\.name).joined(separator: ", ") ? "" : body
+    }
 }
 
 public struct TeamRoomApproval: Decodable, Equatable, Identifiable, Sendable {
@@ -117,6 +136,12 @@ public struct TeamRoomDetail: Decodable, Equatable, Identifiable, Sendable {
     public let crossCompany: Bool
     public let companies: [String]
     public let archived: Bool
+    /// Set by computers that send files here. An older one would post the
+    /// file's path as text, so the phone does not offer to attach.
+    public let sendsFiles: Bool
+    /// Tags that reach a whole group, as the computer understands them. Empty
+    /// for an older computer, which would post them as plain text.
+    public let groupTags: [String]
     public let members: [TeamRoomMember]
     public let bots: [TeamRoomBot]
     public let messages: [TeamRoomMessage]
@@ -124,7 +149,7 @@ public struct TeamRoomDetail: Decodable, Equatable, Identifiable, Sendable {
 
     public var isChannel: Bool { kind == "channel" }
 
-    private enum CodingKeys: String, CodingKey { case kind, id, title, isOwner, crossCompany, companies, archived, members, bots, messages, approvals }
+    private enum CodingKeys: String, CodingKey { case kind, id, title, isOwner, crossCompany, companies, archived, sendsFiles, groupTags, members, bots, messages, approvals }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -135,6 +160,8 @@ public struct TeamRoomDetail: Decodable, Equatable, Identifiable, Sendable {
         crossCompany = try container.decode(Bool.self, forKey: .crossCompany)
         companies = try container.decode([String].self, forKey: .companies)
         archived = try container.decode(Bool.self, forKey: .archived)
+        sendsFiles = try container.decodeIfPresent(Bool.self, forKey: .sendsFiles) ?? false
+        groupTags = try container.decodeIfPresent([String].self, forKey: .groupTags) ?? []
         members = try container.decode([TeamRoomMember].self, forKey: .members)
         bots = try container.decode([TeamRoomBot].self, forKey: .bots)
         messages = try container.decode([TeamRoomMessage].self, forKey: .messages)
@@ -150,6 +177,12 @@ public struct TeamRoomDetail: Decodable, Equatable, Identifiable, Sendable {
             bot.personal != true && bot.hidden != true && !inRoom.contains(bot.id)
                 && (!isChannel || bot.builtin == "chibi")
         }
+    }
+
+    /// Who "@" offers: the bots, everyone but the person typing, then the tags
+    /// that reach all of them at once.
+    public var taggableNames: [String] {
+        bots.map(\.displayName) + members.filter { !$0.isMe }.map(\.name) + groupTags
     }
 
     /// Room bot ids named with "@<display name>" in `text`, longest name

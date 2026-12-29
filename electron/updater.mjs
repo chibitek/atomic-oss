@@ -29,6 +29,7 @@ import {
 import { createUpdaterCoordinator } from "./updater-coordinator.mjs";
 import { createIdleAutoInstall } from "./update-busy-gate.mjs";
 import { UNMANAGED, effectiveUpdateChannel, readManagedPreferences, updatePolicy } from "./managed-prefs.mjs";
+import { isApprovalCancelled, macUpdatePrivileges, repairBundleOwnership } from "./update-privileges.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -99,6 +100,39 @@ const autoInstall = createIdleAutoInstall({
   install: () => updaterCoordinator?.install(),
 });
 const scheduleAutoInstall = () => autoInstall.schedule();
+
+// macOS asks for an administrator password when the person running Atomic
+// cannot replace its bundle (a PKG install leaves it owned by root). On an
+// idle Mac that dialog waits forever and the update never finishes preparing,
+// so an automatic download holds back until the bundle is the person's own
+// (electron/update-privileges.mjs). Both are replaced in tests.
+let probeUpdatePrivileges = () => macUpdatePrivileges();
+let repairUpdatePrivileges = (probe) => repairBundleOwnership({ bundlePath: probe.bundlePath });
+let lastPrivileges = { needsAdministrator: false, repairable: false, bundlePath: null };
+let repairing = false;
+// The one-time ownership repair failed for a reason other than the person
+// saying no (macOS App Management can refuse the chown even after the right
+// password). One approval cannot fix this install, so the update goes through
+// Squirrel's own installer instead, which has its own password prompt.
+let repairBlocked = false;
+
+/** Re-read whether macOS would ask for a password, and broadcast it. True
+ * when it would. A probe that fails counts as "no": a guess must never stop
+ * an update that could have gone through. */
+function refreshAdminRequirement() {
+  try {
+    lastPrivileges = probeUpdatePrivileges() ?? lastPrivileges;
+  } catch {
+    lastPrivileges = { needsAdministrator: false, repairable: false, bundlePath: null };
+  }
+  const adminRequired = Boolean(lastPrivileges.needsAdministrator);
+  if (!adminRequired) repairBlocked = false;
+  const adminRepairable = adminRequired && Boolean(lastPrivileges.repairable) && !repairBlocked;
+  if (adminRequired !== Boolean(state.adminRequired) || adminRepairable !== Boolean(state.adminRepairable)) {
+    setState({ adminRequired, adminRepairable, adminMessage: undefined });
+  }
+  return adminRequired;
+}
 
 // The updater changes THIS app: only the local server's UI may drive it.
 const { localOnly } = localOriginModule;
@@ -208,16 +242,54 @@ export async function setAutoUpdate(next) {
   savedAutoUpdate = writeAutoUpdate(autoUpdateFile(), next);
   if (autoUpdater) autoUpdater.autoInstallOnAppQuit = installOnQuit();
   setState({ autoUpdate: savedAutoUpdate });
-  if (savedAutoUpdate && state.status === "available") void updaterCoordinator?.download();
+  if (savedAutoUpdate && state.status === "available" && !refreshAdminRequirement()) void updaterCoordinator?.download();
   if (savedAutoUpdate && state.status === "downloaded") scheduleAutoInstall();
   return state;
 }
 
-// A check, then (automatic updates on) the download of whatever it found.
+// A check, then (automatic updates on) the download of whatever it found. An
+// install that needs a password holds the download back: the person is asked
+// first, in the app, instead of finding a system dialog hours later.
 async function checkForUpdates(manual) {
   const coordinator = updaterCoordinator;
   await coordinator?.check(manual);
-  if (autoUpdateOn() && state.status === "available" && coordinator === updaterCoordinator) await coordinator?.download();
+  if (autoUpdateOn() && state.status === "available" && coordinator === updaterCoordinator && !refreshAdminRequirement()) await coordinator?.download();
+}
+
+/** "Allow updates": the person approves, once, that this account may replace
+ * the app. macOS shows its own administrator prompt; afterwards updates
+ * download, install and restart without anyone present. */
+export async function allowAutomaticUpdates() {
+  refreshAdminRequirement();
+  if (repairing || !lastPrivileges.needsAdministrator || !lastPrivileges.repairable || repairBlocked) return state;
+  repairing = true;
+  try {
+    await repairUpdatePrivileges(lastPrivileges);
+  } catch (error) {
+    if (isApprovalCancelled(error)) {
+      // The person said no: keep the update waiting and say so. Nothing loops.
+      setState({ adminMessage: error instanceof Error ? error.message : "Approval was cancelled." });
+      return state;
+    }
+    // Not a refusal, so asking again would fail the same way. Write down what
+    // macOS said and fall through to the normal download and install.
+    repairBlocked = true;
+    autoUpdater?.logger?.error?.(
+      `[ownership-repair] failed, falling back to the standard installer: ${error?.detail || (error instanceof Error ? error.message : String(error))}` +
+        (error?.exitCode != null ? ` (osascript exit ${error.exitCode})` : "") +
+        ` bundle=${lastPrivileges.bundlePath ?? "unknown"}`,
+    );
+    refreshAdminRequirement();
+    setState({ adminMessage: undefined });
+    if (state.status === "available") void updaterCoordinator?.download();
+    return state;
+  } finally {
+    repairing = false;
+  }
+  refreshAdminRequirement();
+  setState({ adminMessage: undefined });
+  if (state.status === "available") void updaterCoordinator?.download();
+  return state;
 }
 
 export function registerUpdaterIpc() {
@@ -225,7 +297,14 @@ export function registerUpdaterIpc() {
   ipcMain.handle("update:set-channel", localOnly("update:set-channel", (_event, next) => setUpdateChannel(next)));
   ipcMain.handle("update:set-auto", localOnly("update:set-auto", (_event, next) => setAutoUpdate(next)));
   ipcMain.handle("update:check", localOnly("update:check", async () => ((await stopIfManaged()) ? undefined : checkForUpdates(true))));
-  ipcMain.handle("update:download", localOnly("update:download", async () => ((await stopIfManaged()) ? undefined : updaterCoordinator?.download())));
+  // The person pressing Download is at the keyboard, so macOS's own password
+  // prompt is fine. A bundle one approval can fix is offered that fix first.
+  ipcMain.handle("update:download", localOnly("update:download", async () => {
+    if (await stopIfManaged()) return undefined;
+    if (refreshAdminRequirement() && lastPrivileges.repairable) return allowAutomaticUpdates();
+    return updaterCoordinator?.download();
+  }));
+  ipcMain.handle("update:allow-updates", localOnly("update:allow-updates", async () => ((await stopIfManaged()) ? state : allowAutomaticUpdates())));
   ipcMain.handle("update:install", localOnly("update:install", async () => ((await stopIfManaged()) ? undefined : autoInstall.installNow())));
 }
 
@@ -246,8 +325,11 @@ export function updateFeedConfigured(resourcesPath = process.resourcesPath) {
 // readManaged: the organisation's MDM settings, read again before every
 // automatic check so a profile that switches updates to managed stops them
 // without waiting for a relaunch.
-export async function startUpdater({ beforeInstall = null, readManaged = readManagedPreferences, systemIdleSeconds = null, botsBusy: busyCheck = null } = {}) {
+export async function startUpdater({ beforeInstall = null, readManaged = readManagedPreferences, systemIdleSeconds = null, botsBusy: busyCheck = null, privileges = null, repairPrivileges = null } = {}) {
   readManagedNow = readManaged;
+  if (privileges) probeUpdatePrivileges = privileges;
+  if (repairPrivileges) repairUpdatePrivileges = repairPrivileges;
+  repairBlocked = false;
   if (systemIdleSeconds) idleSeconds = systemIdleSeconds;
   if (busyCheck) botsBusy = busyCheck;
   // UpdateMode=managed: the organisation's MDM installs new versions, so
@@ -279,6 +361,7 @@ export async function startUpdater({ beforeInstall = null, readManaged = readMan
   const packageType = linuxPackageType({ readMarker: (file) => (existsSync(file) ? readFileSync(file, "utf8") : null) });
   const handOff = HAND_OFF_TYPES.has(packageType);
   setState({ installMode: handOff ? "handoff" : "restart" });
+  refreshAdminRequirement();
   // Squirrel.Mac has a second, native staging pass after the ZIP download.
   // Start it immediately so "Restart to update" never has to begin that slow
   // pass and wait indefinitely. Windows installs at quit only when automatic

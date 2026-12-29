@@ -150,6 +150,93 @@ final class PhoneWorkspaceUITests: XCTestCase {
         XCTAssertEqual(picker.value as? String, "This iPhone")
     }
 
+    /// The Chats, Teams and Channels menu clears the open chat itself rather
+    /// than going Back, so Home has nothing open the moment it reappears.
+    @MainActor
+    func testChatsMenuLeavesThePhoneChatForHome() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-store-preview", "-threads-preview", "-local-chat-preview", "-local-chat-preview-reset",
+            "-phone-workspace-preview-reset", "-companion.onboarding.notificationsSeen", "YES",
+            "-companion.onboarding.welcomeSeen", "YES", "-atomic.primaryBot.introSeen", "YES",
+            "-companion.prefs.islandIntro", "never", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let whatsNew = app.buttons["whats-new-done"]
+        if whatsNew.waitForExistence(timeout: 3) { whatsNew.tap() }
+        let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
+        let picker = app.buttons["workspace-picker"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15), "the phone opens into its chat")
+
+        for view in ["chats", "teams", "chats"] {
+            app.buttons["home-view-switcher"].tap()
+            app.buttons["home-view-\(view)"].tap()
+            XCTAssertFalse(input.waitForExistence(timeout: 4), "\(view) stays on Home")
+            XCTAssertTrue(picker.waitForExistence(timeout: 5) && picker.isHittable)
+        }
+
+        picker.tap()
+        app.buttons["workspace-preview-current"].tap()
+        XCTAssertTrue(app.buttons["home.preview-pepper"].waitForExistence(timeout: 10))
+    }
+
+    /// Choosing a computer whose pairing is gone from this iPhone used to
+    /// close the sheet and stay on This iPhone without a word.
+    @MainActor
+    func testAComputerThatCannotBeOpenedSaysWhy() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-computer-switcher-preview", "-local-chat-preview", "-local-chat-preview-reset",
+            "-phone-workspace-preview-reset", "-companion.onboarding.notificationsSeen", "YES",
+            "-companion.onboarding.welcomeSeen", "YES", "-atomic.primaryBot.introSeen", "YES",
+            "-companion.prefs.islandIntro", "never", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let whatsNew = app.buttons["whats-new-done"]
+        if whatsNew.waitForExistence(timeout: 3) { whatsNew.tap() }
+        if app.buttons["Back"].waitForExistence(timeout: 10) { app.buttons["Back"].tap() }
+        app.buttons["workspace-picker"].tap()
+        let computer = app.buttons["workspace-preview-other"]
+        XCTAssertTrue(computer.waitForExistence(timeout: 5))
+        computer.tap()
+
+        let alert = app.alerts["Something went wrong"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), "the failed switch is explained")
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'pair again'")).firstMatch.exists)
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["workspace-picker"].waitForExistence(timeout: 5))
+    }
+
+    /// The device title on Home is the only way to a computer, so Back from
+    /// the phone's chat must reach it and stay there.
+    @MainActor
+    func testBackFromThePhoneChatStaysOnHomeSoAComputerCanBeChosen() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-store-preview", "-threads-preview", "-local-chat-preview", "-local-chat-preview-reset",
+            "-phone-workspace-preview-reset", "-companion.onboarding.notificationsSeen", "YES",
+            "-companion.onboarding.welcomeSeen", "YES", "-atomic.primaryBot.introSeen", "YES",
+            "-companion.prefs.islandIntro", "never", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let whatsNew = app.buttons["whats-new-done"]
+        if whatsNew.waitForExistence(timeout: 3) { whatsNew.tap() }
+        let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
+        let picker = app.buttons["workspace-picker"]
+        XCTAssertTrue(input.waitForExistence(timeout: 15), "the phone opens into its chat")
+
+        app.buttons["Back"].tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertFalse(input.waitForExistence(timeout: 4), "Home stays open after Back")
+
+        picker.tap()
+        app.buttons["workspace-preview-current"].tap()
+        XCTAssertTrue(app.buttons["home.preview-pepper"].waitForExistence(timeout: 10))
+        XCTAssertFalse(input.waitForExistence(timeout: 4), "the computer stays selected")
+
+        // Choosing this iPhone again opens its chat again, once.
+        picker.tap()
+        app.buttons["phone-workspace"].tap()
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertFalse(input.waitForExistence(timeout: 4), "Home stays open after Back")
+    }
+
     @MainActor
     func testHomeDevicesSheetSwitchRenameAndReopenTheLastDevice() {
         let app = XCUIApplication()
@@ -161,6 +248,9 @@ final class PhoneWorkspaceUITests: XCTestCase {
         let title = app.buttons["workspace-picker"]
         let phone = app.buttons["phone-workspace"]
         let computer = app.buttons["workspace-preview-current"]
+        // Release notes show once per build and can cover the chat.
+        let whatsNew = app.buttons["whats-new-done"]
+        if whatsNew.waitForExistence(timeout: 3) { whatsNew.tap() }
         // The phone preview opens its chat; Home is one step back.
         if app.buttons["Back"].waitForExistence(timeout: 10) { app.buttons["Back"].tap() }
         XCTAssertTrue(title.waitForExistence(timeout: 15))
@@ -435,6 +525,57 @@ final class PhoneWorkspaceUITests: XCTestCase {
         app.buttons["Start chatting"].tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "message-input").firstMatch.waitForExistence(timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "local-chat-input").firstMatch.exists)
+    }
+
+    @MainActor
+    func testThisIPhoneSelectionSticksAndIsHonestAboutWhereItRuns() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-store-preview", "-threads-preview", "-local-chat-preview", "-local-chat-preview-reset",
+            "-phone-workspace-preview-reset", "-companion.onboarding.notificationsSeen", "YES",
+            "-companion.onboarding.welcomeSeen", "YES", "-atomic.primaryBot.introSeen", "YES",
+            "-companion.prefs.islandIntro", "never", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let title = app.buttons["workspace-picker"]
+        let phone = app.buttons["phone-workspace"]
+        let computer = app.buttons["workspace-preview-current"]
+        // Release notes show once per build and can cover the chat.
+        let whatsNew = app.buttons["whats-new-done"]
+        if whatsNew.waitForExistence(timeout: 3) { whatsNew.tap() }
+        if app.buttons["Back"].waitForExistence(timeout: 10) { app.buttons["Back"].tap() }
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+
+        // Go to a computer, then back to this iPhone.
+        title.tap()
+        XCTAssertTrue(computer.waitForExistence(timeout: 5))
+        computer.tap()
+        XCTAssertTrue(app.buttons["home.preview-pepper"].waitForExistence(timeout: 10))
+        title.tap()
+        XCTAssertTrue(phone.waitForExistence(timeout: 5))
+        phone.tap()
+        if app.buttons["Done"].waitForExistence(timeout: 2) { app.buttons["Done"].tap() }
+        if app.buttons["Back"].waitForExistence(timeout: 5) { app.buttons["Back"].tap() }
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.value as? String, "This iPhone", "choosing this iPhone sticks")
+        XCTAssertFalse(app.buttons["home.preview-pepper"].waitForExistence(timeout: 3), "it does not revert to the computer")
+
+        // Relaunch keeps this iPhone.
+        app.terminate()
+        app.launchArguments.append("-keep-last-workspace")
+        app.launch()
+        if whatsNew.waitForExistence(timeout: 3) { whatsNew.tap() }
+        let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 15), "relaunch reopens this iPhone's chat")
+
+        // No GOD MODE pill above the composer: GOD MODE never runs on this iPhone,
+        // and the pill read as platform-wide state (Erick, 2026-12-19).
+        let indicator = app.descendants(matching: .any).matching(identifier: "phone-run-mode-indicator").firstMatch
+        XCTAssertFalse(indicator.exists)
+        input.tap()
+        input.typeText("/goal ship the release")
+        app.buttons["Send"].tap()
+        let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'run on a paired computer, not on this iPhone'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 10), "/goal is answered honestly instead of pretending to run here")
+        XCTAssertFalse(app.staticTexts["Fixture reply."].exists, "the goal request never reaches a model")
     }
 
 }

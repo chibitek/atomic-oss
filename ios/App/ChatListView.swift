@@ -12,6 +12,7 @@ import CompanionCore
 struct ChatListView: View {
     @Environment(Session.self) private var session
     @State private var query = ""
+    @State private var homeView = "Chats"
     @AppStorage(PrefKey.activityDetail) private var activityDetail = ActivityDetail.hidden.rawValue
     /// Driven so that making a bot can open it. Value-based navigation alone
     /// cannot push without a tap, and a new bot appearing silently at the
@@ -39,25 +40,28 @@ struct ChatListView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            HStack(spacing: 0) {
-                if layout.showsSplit {
-                    NavigationStack { rosterContent.toolbar(.hidden, for: .navigationBar) }
-                        .frame(width: 300)
-                        .accessibilityIdentifier("duo-roster")
-                    Divider()
+            VStack(spacing: 0) {
+                if !fullScreen { homeSwitcher }
+                HStack(spacing: 0) {
+                    if layout.showsSplit {
+                        NavigationStack { rosterContent.toolbar(.hidden, for: .navigationBar) }
+                            .frame(width: 300)
+                            .accessibilityIdentifier("duo-roster")
+                        Divider()
+                    }
+                    conversationStack
+                    if showsRail && layout.sideInset == 0 {
+                        shortcutRail.frame(height: min(railContentHeight, geometry.size.height - 24))
+                    }
                 }
-                conversationStack
-                if showsRail && layout.sideInset == 0 {
-                    shortcutRail.frame(height: min(railContentHeight, geometry.size.height - 24))
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if showsRail && layout.sideInset > 0 {
-                    shortcutRail
-                        // Keep the top of the system status column clear.
-                        .frame(height: min(railContentHeight, max(44, geometry.size.height - 192)))
-                        .padding(.bottom, 12)
-                        .offset(x: layout.sideInset)
+                .overlay(alignment: .bottomTrailing) {
+                    if showsRail && layout.sideInset > 0 {
+                        shortcutRail
+                            // Keep the top of the system status column clear.
+                            .frame(height: min(railContentHeight, max(44, geometry.size.height - 192)))
+                            .padding(.bottom, 12)
+                            .offset(x: layout.sideInset)
+                    }
                 }
             }
             .onGeometryChange(for: DuoLayout.self) {
@@ -81,6 +85,42 @@ struct ChatListView: View {
         }
     }
 
+    private var homeSwitcher: some View {
+        HStack {
+            Menu {
+                ForEach(["Chats", "Teams", "Channels"], id: \.self) { view in
+                    Button {
+                        homeView = view
+                        path = []
+                        openTeamRoom = nil
+                        query = ""
+                        searchOpen = false
+                    } label: {
+                        if homeView == view {
+                            Label(LocalizedStringKey(view), systemImage: "checkmark")
+                        } else {
+                            Text(LocalizedStringKey(view))
+                        }
+                    }
+                    .accessibilityIdentifier("home-view-\(view.lowercased())")
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(LocalizedStringKey(homeView)).font(.headline)
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Chats, Teams and Channels")
+            .accessibilityValue(Text(LocalizedStringKey(homeView)))
+            .accessibilityIdentifier("home-view-switcher")
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .background(.bar)
+    }
+
     private var rosterContent: some View {
             GeometryReader { geo in
             VStack(spacing: 0) {
@@ -96,7 +136,7 @@ struct ChatListView: View {
                             let readyCount = ReadyQueue30Day.badgeCount(
                                 ReadyQueueView.entries(session.state.bots),
                                 nowMillis: Date().timeIntervalSince1970 * 1000)
-                            if readyCount > 0 {
+                            if readyCount > 0, homeView == "Chats" {
                                 Button { showingReady = true } label: {
                                     HStack {
                                         Label("Ready for you", systemImage: "tray.full")
@@ -115,10 +155,22 @@ struct ChatListView: View {
                                 .accessibilityValue(BadgeCount.text(readyCount))
                                 .accessibilityIdentifier("ready-queue-open")
                             }
-                            if !searchOpen, let pill = activityPill { pill.padding(.bottom, 6) }
-                            if !roster.pinned.isEmpty { pinnedRow }
-                            homeRows(roster.list)
-                            teamRoomSections
+                            if homeView == "Channels" {
+                                if teamRoomsReady {
+                                    teamRoomSections
+                                } else {
+                                    ContentUnavailableView("Channels unavailable", systemImage: "number",
+                                        description: Text("Connect to your computer with Team Rooms enabled and signed in."))
+                                }
+                            } else if homeView == "Teams" {
+                                teamSections
+                            } else {
+                                if !searchOpen, let pill = activityPill { pill.padding(.bottom, 6) }
+                                let roster = self.roster
+                                if !roster.pinned.isEmpty { pinnedRow(roster.pinned) }
+                                if PocketChibiDevices.shared.isPaired, session.hasPocketChibiChat { pocketChibiRow }
+                                homeRows(roster.list)
+                            }
                         } else {
                             searchResults
                         }
@@ -130,14 +182,14 @@ struct ChatListView: View {
                     await reloadTeamRooms()
                 }
                 .overlay {
-                    if rosterIsEmpty, query.isEmpty, case .connecting = session.status {
+                    if homeView != "Channels", rosterIsEmpty, query.isEmpty, case .connecting = session.status {
                         // The first load after launch: Chibi's animated mark, like
                         // the desktop startup window, until the roster arrives.
                         // The words live in the status line under the title.
                         AnimatedChibiMark(size: 120)
                             .accessibilityElement()
                             .accessibilityLabel("Connecting")
-                    } else if rosterIsEmpty, session.isPhoneWorkspace, query.isEmpty {
+                    } else if homeView != "Channels", rosterIsEmpty, session.isPhoneWorkspace, query.isEmpty {
                         ContentUnavailableView {
                             Label("Couldn't open this workspace", systemImage: "exclamationmark.triangle")
                         } description: {
@@ -147,13 +199,13 @@ struct ChatListView: View {
                         } actions: {
                             Button("Try again") { session.reloadPhoneAccount() }
                         }
-                    } else if rosterIsEmpty {
+                    } else if homeView != "Channels", rosterIsEmpty {
                         ContentUnavailableView(
                             query.isEmpty ? "No bots yet" : "Nothing matches",
                             systemImage: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass",
                             description: Text(
                                 query.isEmpty
-                                    ? "Bots you create on your computer show up here."
+                                    ? (session.isPhoneWorkspace ? "Start a chat with the + button. It runs on this iPhone." : "Bots you create on your computer show up here.")
                                     : "No chat matches \u{201C}\(query)\u{201D}."
                             )
                         )
@@ -531,10 +583,11 @@ struct ChatListView: View {
 
     // MARK: - Pinned
 
-    private var pinnedRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+    private func pinnedRow(_ pinned: [HomeEntry]) -> some View {
+        let movable = session.isPhoneWorkspace ? [] : session.state.movablePins(in: pinned).map(\.id)
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 20) {
-                ForEach(roster.pinned) { entry in
+                ForEach(pinned) { entry in
                     Button {
                         open(entry)
                     } label: {
@@ -542,13 +595,31 @@ struct ChatListView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("pinned.\(entry.id)")
-                    .modifier(PinMoveActions(entry: entry))
+                    .modifier(PinMoveActions(entry: entry, movable: movable))
                 }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
         }
         .padding(.bottom, 6)
+    }
+
+    /// On every device's list, because the talks are on this iPhone only.
+    private var pocketChibiRow: some View {
+        Button { Task { await session.openPocketChibiChat() } } label: {
+            HStack(spacing: 12) {
+                Image("ChibiOrchestrator").resizable().scaledToFit().frame(width: 44, height: 44).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Pocket Chibi").font(.body.weight(.semibold)).foregroundStyle(Color.primary)
+                    Text("What you said to it, on this iPhone").font(.subheadline).foregroundStyle(Color.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.pocket-chibi")
     }
 
     // MARK: - List
@@ -568,6 +639,22 @@ struct ChatListView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("home.\(entry.id)")
             .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+    }
+
+    @ViewBuilder
+    private var teamSections: some View {
+        let sections = session.state.sidebarSections
+        let sectionIDs = Set(sections.flatMap { $0.chiefs.map(\.id) + $0.bots.map(\.id) + $0.channels.map(\.id) })
+        let general = roster.all.filter { !sectionIDs.contains($0.id) }
+        if !general.isEmpty {
+            sectionLabel(Text("General")).padding(.vertical, 8)
+            homeRows(general)
+        }
+        ForEach(sections) { section in
+            let ids = Set(section.chiefs.map(\.id) + section.bots.map(\.id) + section.channels.map(\.id))
+            sectionLabel(Text(verbatim: section.name)).padding(.vertical, 8)
+            homeRows(roster.all.filter { ids.contains($0.id) })
         }
     }
 
@@ -763,7 +850,7 @@ struct ChatListView: View {
 
     private var rosterIsEmpty: Bool {
         if query.isEmpty {
-            return roster.all.isEmpty
+            return session.state.rooms.isEmpty && !session.state.bots.contains { $0.hidden != true }
         }
         return !roster.all.contains(where: matches) && matchingThreads.isEmpty
             && searchHits.isEmpty && !searching
@@ -1122,6 +1209,7 @@ private struct ReadyQueueView: View {
 private struct PinMoveActions: ViewModifier {
     @Environment(Session.self) private var session
     let entry: HomeEntry
+    let movable: [String]
 
     /// Chibi is the built-in orchestrator; unpinning it would not stick.
     private var unpinnable: Bool {
@@ -1131,9 +1219,8 @@ private struct PinMoveActions: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let movable = !session.isPhoneWorkspace
-        let left = movable && session.state.pinOrder(moving: entry.id, by: -1) != nil
-        let right = movable && session.state.pinOrder(moving: entry.id, by: 1) != nil
+        let left = movable.contains(entry.id) && movable.first != entry.id
+        let right = movable.contains(entry.id) && movable.last != entry.id
         let unpin = unpinnable
         if left || right || unpin {
             content

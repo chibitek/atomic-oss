@@ -7,6 +7,7 @@ import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 
 export async function preparedBotTemplate(draft: BotCreationDraft) {
   const template = draft.export();
+  if (!draft.approvalChosen) delete template.profile.approvalMode;
   if (template.profile.avatarUrl?.startsWith("blob:")) {
     if (!draft.avatarFile) throw new Error("Choose the avatar image again");
     const uploaded = await imageAttachmentFromFile(draft.avatarFile);
@@ -32,6 +33,7 @@ export async function createConfiguredBot(
   const response = await request<{ bot: Bot }>("/api/bots", {
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, modelSelection: profile.modelSelection, section: profile.section,
+      ...(!draft.approvalChosen && profile.computer === "local" ? { settings: { computer: "local" } } : {}),
       requireAvailableModel: true, useDefaults: false, enginePin: draft.modelChosen,
       ...(visibility !== undefined ? { visibility } : {}) }),
   });

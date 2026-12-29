@@ -2,6 +2,7 @@
 // path validation; local files and videos only load after an explicit action
 // through the server's exact-message file authorization.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PointedChips } from "./PointedChips";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { ChevronDown, ChevronUp, Film, LoaderCircle, Play, X } from "lucide-react";
 import { attachmentBasename, FILE_MAX_BYTES, type TranscriptFileAttachment, type TranscriptImageAttachment } from "@/lib/composer-attachments";
@@ -218,7 +219,11 @@ type GalleryItem = { key: string } & (
   | { kind: "video" | "file"; file: GalleryFile }
 );
 
-export function AttachmentGallery({ images = [], files = [], message, eager = false, className }: {
+export function AttachmentGallery({ pointed = [], ...gallery }: Parameters<typeof Gallery>[0] & { pointed?: readonly string[] }) {
+  return <><PointedChips labels={pointed} /><Gallery {...gallery} /></>;
+}
+
+function Gallery({ images = [], files = [], message, eager = false, className }: {
   images?: Array<string | TranscriptImageAttachment>;
   files?: GalleryFile[];
   message?: MessageAttachmentContext;

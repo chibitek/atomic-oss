@@ -23,6 +23,7 @@ it("recovers queued/due work without resurrecting an interrupted routine after r
     return await response.json() as any;
   };
   try {
+    await api("PATCH", "/api/config", { features: { allBotCollaboration: true } });
     const scheduledBot = (await api("POST", "/api/bots", { name: "Restart scheduled" })).bot;
     const cronBot = (await api("POST", "/api/bots", { name: "Restart cron" })).bot;
     const queuedBot = (await api("POST", "/api/bots", { name: "Restart queued" })).bot;

@@ -6,6 +6,8 @@ import { createServer } from "vite";
 import type { InstanceInfo } from "../src/state/store.tsx";
 import { launchVerificationServer } from "./control-omb.ts";
 import { providerIconError, type ProviderIcon } from "../shared/provider-icon.ts";
+import { ACCOUNT_PROVIDERS } from "../shared/provider-accounts.ts";
+import type { EngineTestResponse } from "../shared/engine-test.ts";
 
 async function requestJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -49,6 +51,24 @@ instances[5].install!.server = { package: "kimi-fixture" };
 instances[3].install!.server = { package: "opencode-fixture" };
 instances[3].snapshot.update = { title: "OpenCode update available", message: "A sample update for this isolated preview.", command: "echo 'Preview only'" };
 instances.push({ ...instances[0], instanceId: "claude-local", displayName: "Claude · Local", access: "custom", claudeAccount: undefined, snapshot: { state: "available", authenticated: false } });
+// Who each sample account is signed in as, and what its Test answers
+// (src/components/AccountTest.tsx). Cursor reports a team as well.
+instances[2].snapshot.account = { email: "team-seat@example.test" };
+instances[7].snapshot = { state: "available", authenticated: true, version: "2026.12.1", account: { email: "dev@example.test", organization: "Example Team" } };
+instances.push({ ...instances[0], instanceId: "claude-work", displayName: "Claude · Work", snapshot: { ...instances[0].snapshot, account: { email: "work@example.test" } } });
+const sampleAccounts: Record<string, string[]> = { claude: ["claude", "claude-work"], codex: ["codex"], grok: ["grok"] };
+const providers = ACCOUNT_PROVIDERS.map((provider) => ({
+  id: provider.id, kind: provider.kind, label: provider.label, billing: provider.billing, driver: provider.driver,
+  accounts: (sampleAccounts[provider.id] ?? []).map((instanceId, index) => ({
+    instanceId, displayName: instances.find((instance) => instance.instanceId === instanceId)!.displayName, removable: index > 0, signedIn: true,
+  })),
+}));
+function sampleTest(instanceId: string): EngineTestResponse {
+  const account = instances.find((instance) => instance.instanceId === instanceId)?.snapshot.account;
+  return instanceId === "grok"
+    ? { ok: false, cause: "provider", failure: "usage_limited", message: "Sample: usage balance exhausted for this seat.", ...(account ? { account } : {}) }
+    : { ok: true, restCleared: instanceId === "claude-work", ...(account ? { account } : {}) };
+}
 const controller = new AbortController();
 const cancel = () => controller.abort();
 process.once("SIGINT", cancel);
@@ -92,6 +112,9 @@ try {
           instances[4].snapshot.authenticated = !instances[4].snapshot.authenticated;
           return json({ ok: true });
         }
+        if (path === "/api/provider-accounts" && req.method === "GET") return json({ providers });
+        const engineTest = /^\/api\/engines\/([\w.-]+)\/test$/.exec(path ?? "");
+        if (engineTest && req.method === "POST") return json(sampleTest(engineTest[1]!));
         if (path === "/api/cli-candidates") return json({ candidates: ["/preview/bin/claude"] });
         if (path?.startsWith("/api/instances/") || path === "/api/cli-test") {
           return json({ error: "Preview only: no real account or installation is changed." }, 400);

@@ -1,0 +1,60 @@
+#!/bin/sh
+# Atomic CLI launcher — bundled with Atomic desktop.
+# Resolves a Python runtime that can run `python -m hermes_cli.main`.
+# Order: bundled engine adjacent to this script, then mac app bundle,
+# then managed Atomic Engine under ~/.atomic-app/tools/atomic-engine.
+# Never interpolates untrusted input into a shell word.
+set -eu
+# Resolve symlink-safe directory of this script.
+SELF="$0"
+# Follow symlinks one hop at most? Loop safely for chained symlinks.
+i=0
+while [ -L "$SELF" ] && [ "$i" -lt 20 ]; do
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in
+    /*) SELF="$LINK" ;;
+    *) SELF="$(dirname "$SELF")/$LINK" ;;
+  esac
+  i=$((i+1))
+done
+SCRIPT_DIR="$(cd "$(dirname "$SELF")" && pwd -P)"
+# Bundled engine sibling: resources/atomic-cli is next to atomic-engine
+# macOS: /Applications/Atomic.app/Contents/Resources/atomic-cli/atomic
+#          -> ../atomic-engine/python/bin/python3
+# Linux deb: /opt/Atomic/resources/atomic-cli/atomic
+#          -> ../atomic-engine/python/bin/python3
+# Linux AppImage first-run copy: ~/.local/bin/atomic sees managed install.
+BUNDLED_ENGINE_PYTHON=""
+for cand in \
+  "$SCRIPT_DIR/../atomic-engine/python/bin/python3" \
+  "$SCRIPT_DIR/../../Resources/atomic-engine/python/bin/python3" \
+  "$SCRIPT_DIR/../Resources/atomic-engine/python/bin/python3"
+do
+  if [ -x "$cand" ]; then BUNDLED_ENGINE_PYTHON="$cand"; break; fi
+done
+if [ -n "$BUNDLED_ENGINE_PYTHON" ]; then
+  exec "$BUNDLED_ENGINE_PYTHON" -m hermes_cli.main "$@"
+fi
+# No bundled runtime beside this script (for example a copy in ~/.local/bin
+# from an AppImage). Fall back to the managed Atomic Engine.
+# Mirrors server/atomic-engine-runtime.ts: DATA_DIR/tools/atomic-engine/<version>
+# DATA_DIR is ~/.atomic-app (or OMB_DATA_DIR). Do not read auth tokens.
+if [ -n "${OMB_DATA_DIR:-}" ]; then DATA_DIR="$OMB_DATA_DIR"; else DATA_DIR="$HOME/.atomic-app"; fi
+ENGINE_HOME="$DATA_DIR/tools/atomic-engine"
+if [ -d "$ENGINE_HOME" ]; then
+  # Find the single installed version (marker validates it is complete).
+  # Use lex order newest; the runtime keeps one version at a time.
+  BEST=""
+  for d in "$ENGINE_HOME"/*; do
+    [ -d "$d" ] || continue
+    case "$(basename "$d")" in .*) continue;; esac
+    if [ -f "$d/.atomic-engine-installed" ] && [ -x "$d/atomic-engine/python/bin/python3" ]; then
+      BEST="$d"
+    fi
+  done
+  if [ -n "$BEST" ] && [ -x "$BEST/atomic-engine/python/bin/python3" ]; then
+    exec "$BEST/atomic-engine/python/bin/python3" -m hermes_cli.main "$@"
+  fi
+fi
+echo "Atomic Engine is not installed. Open Atomic to install it, or reinstall Atomic." >&2
+exit 127

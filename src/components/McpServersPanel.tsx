@@ -14,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { cn } from "@/lib/cn";
+import { cn, FULL_NAME_CLASS } from "@/lib/cn";
 import { claudeUserMcpEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -23,6 +23,9 @@ import { api, useStore, type ConfigStatus } from "@/state/store";
 
 import { MCP_REMOTE_PACKAGE } from "../../shared/mcp-featured";
 import type { ThreatScanResult } from "../../shared/threat-scan";
+import { McpConnectionScopePicker } from "./McpConnectionScopePicker";
+import { ServiceBotPicker } from "./ServiceBotPicker";
+import { McpReadOnlyRow } from "./McpReadOnlyRow";
 import { McpRemoteOptions } from "./McpRemoteOptions";
 import { McpImportDetected } from "./McpImportDetected";
 import { ThreatScanVerdict, threatScanOf } from "./ThreatScanVerdict";
@@ -264,6 +267,8 @@ export function McpServersPanel({ embedded = false }: { embedded?: boolean } = {
   const [probe, setProbe] = useState<Record<string, ProbeResult>>({});
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
+  /** The server just turned on here: its row asks which bots can use it. */
+  const [turnedOn, setTurnedOn] = useState<string | null>(null);
   const [threat, setThreat] = useState<ThreatNotice | null>(null);
   const [secretStorage, setSecretStorage] = useState<McpSecretStorage | null>(null);
   /** The variable name typed for each server's moved command-line token. */
@@ -422,6 +427,7 @@ export function McpServersPanel({ embedded = false }: { embedded?: boolean } = {
         params: { name: server.name },
         stateKey: server.enabled ? "mcp.state.off" : "mcp.state.on",
       });
+      setTurnedOn(server.enabled ? null : server.name);
       noted(result);
     } catch (cause) {
       failed(cause, { label: "threatScan.enableAnyway", run: () => toggle(server, true) });
@@ -766,26 +772,22 @@ export function McpServersPanel({ embedded = false }: { embedded?: boolean } = {
             )}
             {servers.map((server) => {
               const result = probe[server.name];
+              const isPersonal = personal.connections.mcpServers.includes(server.name);
               return (
                 <div key={server.name} className="rounded-2xl border border-hairline/50 bg-card px-4 py-4 sm:px-5">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-4">
                     <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", server.enabled ? "bg-success/10 text-success" : "bg-raised text-ink-secondary")}>
                       {isRemoteMcpListing(server) ? <Globe size={19} /> : <ServerCog size={19} />}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-[14px] font-medium text-ink">{server.name}</span>
+                    <div className="min-w-0 wrap-anywhere">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className={cn(FULL_NAME_CLASS, "basis-full text-[14px] font-medium text-ink")} data-mcp-name>{server.name}</span>
                         <span className={cn("rounded-full px-2 py-0.5 text-[10.5px]", server.enabled ? "bg-success/10 text-success" : "bg-raised text-ink-secondary")}>{t(server.enabled ? "mcp.badge.on" : "mcp.badge.off")}</span>
                         {server.managedBy && <span className="rounded-full bg-raised px-2 py-0.5 text-[10.5px] text-ink-secondary">{t("policy.managedBy", { organization: server.managedBy })}</span>}
-                        {server.auth ? <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10.5px] text-warning" data-mcp-needs-reconnect>{t("mcp.auth.badge")}</span> : server.chibitekSignIn && <span className="truncate rounded-full bg-success/10 px-2 py-0.5 text-[10.5px] text-success" data-mcp-chibitek-signin>{t("mcp.chibitek.badge", { name: server.chibitekSignIn.name })}</span>}
+                        {server.auth ? <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10.5px] text-warning" data-mcp-needs-reconnect>{t("mcp.auth.badge")}</span> : server.chibitekSignIn && <span className={cn(FULL_NAME_CLASS, "rounded-full bg-success/10 px-2 py-0.5 text-[10.5px] text-success")} data-mcp-chibitek-signin>{t("mcp.chibitek.badge", { name: server.chibitekSignIn.name })}</span>}
                         {!server.managedBy && (
-                          <label className="ml-auto flex shrink-0 items-center gap-1.5 text-[11.5px] text-ink-secondary" title={t("owner.connectionHint")}>
-                            <span>{t("owner.personal")}</span>
-                            <Switch checked={personal.connections.mcpServers.includes(server.name)} disabled={busy !== null}
-                              aria-label={t("owner.connectionToggle", { name: server.name })}
-                              onClick={() => void personal.set("mcpServers", server.name, !personal.connections.mcpServers.includes(server.name))
-                                .catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)))} />
-                          </label>
+                          <McpConnectionScopePicker name={server.name} personal={isPersonal} disabled={busy !== null}
+                            onChange={(value) => { if (value !== isPersonal) void personal.set("mcpServers", server.name, value).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause))); }} />
                         )}
                       </div>
                       {server.managedBy && <div className="mt-1 text-[11.5px] text-ink-secondary">{t("policy.mcpBlocked", { organization: server.managedBy })}</div>}
@@ -794,12 +796,12 @@ export function McpServersPanel({ embedded = false }: { embedded?: boolean } = {
                         return <div role="status" className="mt-1 text-[11.5px] leading-relaxed text-ink-secondary" data-mcp-auth>{t(message.key, message.params)}</div>;
                       })()}
                       {server.unavailable && <div role="status" className="mt-1 text-[11.5px] leading-relaxed text-ink-secondary" data-mcp-unavailable>{server.unavailable}</div>}
-                      <div className="mt-1 truncate font-mono text-[11.5px] text-ink-secondary">{isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ")}</div>
+                      <div className="mt-1 whitespace-pre-wrap font-mono text-[11.5px] text-ink-secondary" title={isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ")}>{isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ")}</div>
                       {isRemoteMcpListing(server)
-                        ? server.headerKeys.length > 0 && <div className="mt-1 truncate text-[11px] text-ink-secondary">{t("mcp.headersSaved", { keys: server.headerKeys.join(", ") })}</div>
-                        : server.envKeys.length > 0 && <div className="mt-1 truncate text-[11px] text-ink-secondary">{t("mcp.secretsSaved", { keys: server.envKeys.join(", ") })}</div>}
+                        ? server.headerKeys.length > 0 && <div className="mt-1 text-[11px] text-ink-secondary">{t("mcp.headersSaved", { keys: server.headerKeys.join(", ") })}</div>
+                        : server.envKeys.length > 0 && <div className="mt-1 text-[11px] text-ink-secondary">{t("mcp.secretsSaved", { keys: server.envKeys.join(", ") })}</div>}
                       {server.secureKeys && server.secureKeys.length > 0 && (
-                        <div className="mt-1 truncate text-[11px] text-success" data-mcp-secure-keys>{t("mcp.secure.stored", { keys: server.secureKeys.join(", ") })}</div>
+                        <div className="mt-1 text-[11px] text-success" data-mcp-secure-keys>{t("mcp.secure.stored", { keys: server.secureKeys.join(", ") })}</div>
                       )}
                       {server.needsFix === "missing-secret" && (
                         <div role="status" className="mt-1 text-[11.5px] leading-relaxed text-warning" data-mcp-needs-fix="missing-secret">{t("mcp.secure.missing")}</div>
@@ -822,7 +824,7 @@ export function McpServersPanel({ embedded = false }: { embedded?: boolean } = {
                         </div>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="col-span-2 flex flex-wrap items-center gap-2">
                       {server.auth && (
                         <button type="button" disabled={busy !== null} onClick={() => void reconnect(server)} className="flex items-center gap-1.5 rounded-lg bg-warning/10 px-2.5 py-2 text-[12px] text-warning hover:bg-warning/15 disabled:opacity-40" aria-label={t("mcp.reconnectAria", { name: server.name })} title={t("mcp.reconnectHint")}>
                           {busy === `reconnect:${server.name}` ? <Loader2 size={14} className="animate-spin" /> : <PlugZap size={14} />} {t("mcp.reconnect")}
@@ -841,19 +843,8 @@ export function McpServersPanel({ embedded = false }: { embedded?: boolean } = {
                       <button type="button" disabled={busy !== null} onClick={() => void remove(server)} className="rounded-lg p-2 text-ink-secondary hover:bg-danger/10 hover:text-danger disabled:opacity-40" aria-label={t("mcp.removeAria", { name: server.name })}><Trash2 size={14} /></button>
                     </div>
                   </div>
-                  <div className="mt-3 flex items-start justify-between gap-4 border-t border-hairline/30 pt-3">
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-medium text-ink">{t("mcp.readOnly.title")}</div>
-                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-secondary">{t("mcp.readOnly.desc")}</p>
-                    </div>
-                    <Switch
-                      checked={server.autoAllowReadOnly !== false}
-                      aria-label={t("mcp.readOnly.aria", { name: server.name })}
-                      disabled={busy !== null}
-                      onClick={() => void toggleReadOnly(server)}
-                      className="mt-0.5 shrink-0 disabled:cursor-wait disabled:opacity-50"
-                    />
-                  </div>
+                  {turnedOn === server.name && server.enabled && <ServiceBotPicker name={server.name} personal={isPersonal} />}
+                  <McpReadOnlyRow name={server.name} on={server.autoAllowReadOnly !== false} disabled={busy !== null} onToggle={() => void toggleReadOnly(server)} />
                   {result && (
                     <div role="status" className={cn("mt-3 rounded-lg px-3 py-2 text-[12px]", result.ok ? "bg-success/10 text-success" : "bg-danger/10 text-danger")}>
                       {result.ok ? (

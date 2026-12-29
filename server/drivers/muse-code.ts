@@ -16,8 +16,8 @@
 // - Turns: one `muse serve` host per thread, holding that thread's MCP
 //   servers and sandbox posture; its native session resumes on a later turn
 //   through resumeCursor. Approvals and questions become cards.
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { MspError, spawnMspConnection, type Connection } from "@muse-code/sdk";
@@ -35,6 +35,7 @@ import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { askQuestionSummary, parseAskQuestions, questionAnswersByQuestion, type AskQuestion } from "../../shared/ask-question.ts";
 import type { EffortLevel } from "../../shared/wire.ts";
+import { museStop } from "./god-mode-stops.ts";
 import { MuseLoginController } from "./muse-code-login.ts";
 import { turnMcpServers } from "./turn-mcp.ts";
 import { volatileNote, volatileSectionsOf, withNote, type DeliveredVolatile } from "./volatile-notes.ts";
@@ -166,12 +167,10 @@ export function museListedFromAccount(result: unknown): boolean {
   return record.source !== "bundledCatalog" && Array.isArray(record.models) && record.models.length > 0;
 }
 
-/** Each approval level as Muse's own approval mode: Ask stops for anything
- * its rules do not already allow; Auto is Muse's own on-request reviewer;
- * Full runs without asking (and without Muse's sandbox, as Full does on
- * every engine). */
-export function museApprovalMode(mode: ApprovalMode | undefined): "allowAll" | "onRequest" | "promptUnmatched" {
-  return mode === "full" ? "allowAll" : mode === "auto" ? "onRequest" : "promptUnmatched";
+/** Muse's own approval mode per level: Ask stops for anything its rules do not
+ * allow; Auto is its on-request reviewer; Full asks too, and Atomic answers. */
+export function museApprovalMode(mode: ApprovalMode | undefined): "onRequest" | "promptUnmatched" {
+  return mode === "auto" ? "onRequest" : "promptUnmatched";
 }
 
 /** `muse serve` flags for a turn. Contributor mode stays off: Atomic runs
@@ -344,6 +343,7 @@ interface ThreadState {
   sessionId?: string;
   model?: string;
   approvalMode?: string;
+  approvesItself?: { cwd: string }; // Full: Atomic answers Muse's approvals, in this folder
   active?: ActiveTurn;
   pending: Map<string, Pending>;
   instructions?: { sessionId: string; stable: string; turns: number; seen: DeliveredVolatile };
@@ -422,8 +422,7 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
     };
 
     let refreshing: Promise<void> | null = null;
-    let lastRefresh = 0;
-    /** One `model/list` at a time; a snapshot asks at most once a minute. */
+    let lastRefresh = 0; // One model/list at a time; snapshots refresh at most once a minute.
     const refreshModels = () => refreshing ??= listModels().finally(() => { refreshing = null; lastRefresh = Date.now(); });
     const listModels = async () => {
       const cwd = mkdtempSync(join(tmpdir(), "atomic-muse-models-"));
@@ -448,7 +447,8 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
         // Keep the last usable catalog when Muse cannot answer right now.
       } finally {
         await host?.close().catch(() => {});
-        rmSync(cwd, { recursive: true, force: true });
+        // Retry Windows launcher locks; cleanup failure must not crash discovery.
+        await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch((error: NodeJS.ErrnoException) => console.warn("Muse model-list scratch cleanup failed:", error.code));
       }
     };
 
@@ -580,21 +580,20 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
         case "approval/requested": {
           const approval = params as unknown as MuseApproval;
           if (!active || !Array.isArray(approval.availableChoices) || typeof approval.approvalId !== "string") return;
-          if (state.approvalMode === "allowAll") {
-            // Full access answers what Muse still asks, as Full does everywhere.
+          const subject = approval.subject ?? {}, command = subject.command;
+          const stop = state.approvesItself && museStop(approval.toolName, subject, state.approvesItself.cwd);
+          if (stop === null) {
             const choice = museChoice(approval.availableChoices, "allow");
             if (choice) void decide(state, approval, choice).catch(() => {});
             return;
           }
-          const subject = approval.subject ?? {};
-          const command = subject.command;
           state.pending.set(approval.approvalId, { kind: "approval", sessionId: approval.sessionId, approval });
           emit({
             type: "request.opened", threadId, turnId: active.turnId, requestId: approval.approvalId, requestType: "permission",
             tool: approval.toolName || subject.toolName || subject.kind || "tool",
             summary: redactSecretsInText(String(command ?? subject.path ?? subject.host ?? subject.target ?? approval.toolName ?? "Muse Code asks to continue").slice(0, 500)),
             allowSession: approval.availableChoices.some((choice) => choice.decision === "approvedForSession" || choice.scope === "session"),
-            nativeReview: state.approvalMode === "onRequest" ? "active" : "inactive",
+            nativeReview: state.approvalMode === "onRequest" ? "active" : "inactive", ...(stop ? { stop } : {}),
           });
           return;
         }
@@ -648,6 +647,7 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
      * turn's resumeCursor), else a new session. */
     const ensureSession = async (state: ThreadState, turn: SendTurnInput): Promise<{ text: string; rebuilt: boolean; started: boolean }> => {
       const cwd = turn.cwd ?? process.cwd();
+      state.approvesItself = turn.approvalMode === "full" ? { cwd } : undefined;
       const servers = turnMcpServers(turn);
       const mcpServers = Object.fromEntries(servers.map((server) => [server.name, "url" in server
         ? { transport: "streamableHttp", url: server.url, headers: server.headers, mode: "optional" }

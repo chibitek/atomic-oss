@@ -92,7 +92,7 @@ export const OllamaCloudDriver: ProviderDriver<OllamaCloudConfig> = {
     if (apiKey) void refreshModels();
     return createOpenAIChatRuntime({
       input, driverKind: OLLAMA_CLOUD_DRIVER_KIND, apiKey, apiUrl: config.url,
-      tools: config.tools, models: () => catalog, refreshModels,
+      tools: config.tools, computerUse: true, models: () => catalog, refreshModels,
       requestBody: (model, messages, stream) => ({
         model, messages, stream,
         stream_options: stream ? { include_usage: true } : undefined,

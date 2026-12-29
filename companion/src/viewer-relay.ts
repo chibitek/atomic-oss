@@ -103,12 +103,12 @@ function acceptUpgrade(socket: Duplex, response: IncomingMessage): void {
 export class CompanionViewerRelay {
   readonly #sessions = new Map<string, ViewerSession>();
 
-  #prune(): void {
+  #prune(reservedSlots = 0): void {
     const now = Date.now();
     for (const session of this.#sessions.values()) {
       if (session.expiresAt <= now) this.#remove(session);
     }
-    while (this.#sessions.size >= MAX_SESSIONS) {
+    while (this.#sessions.size + reservedSlots > MAX_SESSIONS) {
       const oldest = this.#sessions.values().next().value as ViewerSession | undefined;
       if (!oldest) break;
       this.#remove(oldest);
@@ -145,8 +145,8 @@ export class CompanionViewerRelay {
     if (!viewer) return value;
     if (!deviceId) throw new Error("the paired device has no viewer identity");
 
-    this.#prune();
     this.close(deviceId, botId);
+    this.#prune(1);
     const id = randomBytes(24).toString("base64url");
     this.#sessions.set(id, {
       id,

@@ -50,6 +50,14 @@ data class AttachedMessageContent(
                 } else if (marker != null) {
                     fence = Fence(marker.character, marker.length)
                 } else {
+                    // Show and tell's block is for the bot; the person sees what they pointed at.
+                    val pointed = POINTED_SCREEN.matchEntire(line)
+                    val pointedEnd = if (pointed == null) -1 else source.indexOf(POINTED_SCREEN_END, lineEnd)
+                    if (pointed != null && pointedEnd >= 0) {
+                        visible.append('[').append(pointed.groupValues[1]).append(']')
+                        cursor = pointedEnd + POINTED_SCREEN_END.length
+                        continue
+                    }
                     val match = TAG.matchEntire(line)
                     if (match != null) {
                         val kind = if (match.groupValues[1] == "image") {
@@ -78,6 +86,9 @@ data class AttachedMessageContent(
                 attachments = attachments,
             )
         }
+
+        private const val POINTED_SCREEN_END = "\n</pointed-screen>"
+        private val POINTED_SCREEN = Regex("""^<pointed-screen label="([^"<>\r\n]{1,200})">$""")
 
         private data class Fence(val character: Char, val length: Int)
         private data class FenceMarker(val character: Char, val length: Int, val remainder: String)

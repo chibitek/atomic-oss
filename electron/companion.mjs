@@ -464,6 +464,12 @@ export async function companionRevoke(deviceId) {
   return companionState();
 }
 
+/** Tell the server a phone was unpaired, so bot modes it raised return to Ask. */
+export function notifyCompanionRevoked(serverProc, deviceId) {
+  if (!serverProc || !/^[\w-]{1,64}$/.test(String(deviceId ?? ""))) return;
+  try { serverProc.postMessage({ type: "openmausbot:companion-device-revoked", deviceId: String(deviceId) }); } catch { /* the server is restarting; the phone is already unpaired and can no longer change modes */ }
+}
+
 /** Turn one per-device capability on or off for a paired phone:
  * "cloud-desktop" (interactive cloud desktop) or "terminal" (Terminal). */
 export async function companionDeviceAccess(capability, deviceId, allowed) {

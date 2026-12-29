@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { APPLE_ACCOUNT_ID, APPLE_FAMILIES, type AccountToolFamily, type AccountsProviderStatus, type ConnectedAccount } from "../shared/oauth-providers.ts";
 import type { AccountsManager } from "./oauth-account-internal.ts";
 import { withPersonalConnection, type PersonalConfig } from "./personal-bot.ts";
+import type { ICloudCalendar } from "./icloud-calendar/account.ts";
 import { SERVER_ROOT } from "./proxy-paths.ts";
 import type { AccountRouteDeps } from "./routes/accounts.ts";
 
@@ -25,8 +26,8 @@ export interface AppleDataClient {
 
 export class AppleDataError extends Error {
   readonly code: string;
-  constructor(code: string) {
-    super(appleErrorMessage(code));
+  constructor(code: string, message = appleErrorMessage(code)) {
+    super(message);
     this.name = "AppleDataError";
     this.code = code;
   }
@@ -44,6 +45,19 @@ const MESSAGES: Record<string, string> = {
   "bad-query": "Give a name or email address to look for.",
   "no-such-calendar": "There is no calendar with that name.",
   "no-such-list": "There is no Reminders list with that name.",
+  "mac-only": "That is only available on a Mac.",
+  "which-calendar": "Say which calendar to use: a name or id from apple_calendar_list_calendars.",
+  "bad-event-times": "start and end must both be dates (an all-day event) or both be times with a time zone.",
+  "bad-event-window": "end must be after start. For an all-day event, end is the day after its last day.",
+  "ambiguous-calendar": "More than one calendar has that name. Use the id from apple_calendar_list_calendars.",
+  "calendar-read-only": "That calendar cannot be changed: it is shared read only or a subscription.",
+  "no-such-event": "That event is not in the calendar any more. List the events again.",
+  "which-occurrence": "That event repeats. Give occurrence: the listed start of the one to change.",
+  "has-guests": "That event has guests, and changing it would email them. Ask the person to change it in Calendar.",
+  "save-failed": "Calendar did not save the event, so nothing changed.",
+  "reminder-not-saved": "Reminders did not save it, so nothing was added.",
+  "reminders-write-timeout": "Reminders took too long. It may have been added: list the reminders before trying again.",
+  "write-timeout": "Calendar took too long. The event may have been saved: list the events before trying again.",
   "not-a-folder": "That path is not a folder in iCloud Drive.",
   "not-a-file": "That path is a folder, not a file.",
 };
@@ -133,7 +147,7 @@ export function createAppleDataClient(options: { command: string | null; args?: 
       return new Promise<AppleReply>((resolve, reject) => {
         // A permission prompt waits for the person, so allow it minutes.
         const timer = setTimeout(() => {
-          if (pending.delete(id)) reject(new AppleDataError("timeout"));
+          if (pending.delete(id)) reject(new AppleDataError(op === "eventCreate" || op === "eventUpdate" ? "write-timeout" : op === "reminderCreate" ? "reminders-write-timeout" : "timeout"));
         }, options.requestTimeoutMs ?? (op === "request" ? 300_000 : 60_000));
         pending.set(id, {
           resolve: (reply) => { clearTimeout(timer); resolve(reply); },
@@ -179,32 +193,54 @@ export function appleAccountRecord(raw: unknown): AppleAccountRecord | null {
  * this path, and a bot never needs one: there is only one Apple account. */
 export const APPLE_ACCOUNT_LABEL = "iCloud on this Mac";
 
+/** Where the Apple data comes from, and which families it has. */
+export interface AppleSource {
+  label: string;
+  offers: readonly AppleFamily[];
+  /** iCloud refused the saved sign-in. */
+  reauth?: boolean;
+}
+const THIS_MAC: AppleSource = { label: APPLE_ACCOUNT_LABEL, offers: APPLE_FAMILIES };
+/** Without the Mac helper: iCloud's calendars, by Apple ID (icloud-calendar/account.ts). */
+const ICLOUD_FAMILIES = ["appleCalendar", "appleCalendarWrite"] as const satisfies readonly AppleFamily[];
+
 /** The account in the same shape the tools use for Google and Microsoft.
  * `scopes` holds the families turned on, so a family check reads alike. */
-export function appleAllowedAccount(record: AppleAccountRecord) {
-  return { id: APPLE_ACCOUNT_ID, provider: "apple" as const, email: APPLE_ACCOUNT_LABEL, addedAt: record.addedAt, scopes: [...record.families] };
+export function appleAllowedAccount(record: AppleAccountRecord, source: AppleSource = THIS_MAC) {
+  return {
+    id: APPLE_ACCOUNT_ID, provider: "apple" as const, email: source.label, addedAt: record.addedAt, scopes: [...record.families], offers: source.offers,
+    ...(source.reauth ? { status: "reauth" as const } : {}),
+  };
 }
 
 export type AppleAccount = ReturnType<typeof appleAllowedAccount>;
 
-export function appleConnectedAccount(record: AppleAccountRecord): ConnectedAccount {
-  const missing = APPLE_FAMILIES.filter((family) => !record.families.includes(family));
-  return { id: APPLE_ACCOUNT_ID, provider: "apple", email: APPLE_ACCOUNT_LABEL, addedAt: record.addedAt, status: "ok", ...(missing.length ? { missing: missing as AccountToolFamily[] } : {}) };
+export function appleConnectedAccount(record: AppleAccountRecord, source: AppleSource = THIS_MAC): ConnectedAccount {
+  const missing = source.offers.filter((family) => !record.families.includes(family));
+  return { id: APPLE_ACCOUNT_ID, provider: "apple", email: source.label, addedAt: record.addedAt, status: source.reauth ? "reauth" : "ok", ...(source === THIS_MAC ? {} : { families: [...source.offers] }), ...(missing.length ? { missing: missing as AccountToolFamily[] } : {}) };
 }
 
-export function appleProviderStatus(record: AppleAccountRecord | null, configured: boolean): AccountsProviderStatus {
-  return { id: "apple", label: "Apple", configured, accounts: record ? [appleConnectedAccount(record)] : [] };
+export function appleProviderStatus(record: AppleAccountRecord | null, configured: boolean, source: AppleSource = THIS_MAC): AccountsProviderStatus {
+  return { id: "apple", label: "Apple", configured, accounts: record ? [appleConnectedAccount(record, source)] : [], ...(source === THIS_MAC ? {} : { signIn: "apple-id" as const }) };
 }
+
+/** The macOS permission a family rests on: changing uses the same one as reading. */
+const readFamily = (family: AppleFamily): AppleFamily =>
+  family === "appleCalendarWrite" ? "appleCalendar" : family === "appleRemindersWrite" ? "appleReminders" : family;
 
 /** The record after one family is turned on. */
 export function withAppleFamily(record: AppleAccountRecord | null, family: AppleFamily, now: number): AppleAccountRecord {
   const current = record ?? { addedAt: now, families: [] };
-  return { ...current, families: current.families.includes(family) ? current.families : [...current.families, family] };
+  // A bot must see what it changes, so turning on changes turns on reading too.
+  const reads = readFamily(family);
+  const wanted: AppleFamily[] = reads === family ? [family] : [reads, family];
+  return { ...current, families: [...new Set([...current.families, ...wanted])] };
 }
 
 /** Everything index.ts needs for the Apple account: the account manager bots
  * are checked against (OAuth plus Apple), the helper client, and the
- * Settings → Accounts routes (only where the helper is). The record lives in
+ * Settings → Accounts routes. Without the helper, `icloud` serves the same
+ * calendar tools from an Apple ID. The record lives in
  * the Personal settings, and the account is marked Personal when added, so
  * only the Private Bot can be given it (connectionsFor keeps company bots out). */
 export function createAppleAccount(deps: {
@@ -212,21 +248,32 @@ export function createAppleAccount(deps: {
   personal(): PersonalConfig;
   savePersonal(value: PersonalConfig): void;
   helper?: string | null;
+  icloud?: ICloudCalendar;
 }) {
   const helper = deps.helper === undefined ? resolveAppleDataHelper() : deps.helper;
-  const client = createAppleDataClient({ command: helper });
-  const stored = () => deps.personal().appleAccount ?? null;
+  const icloud = helper ? undefined : deps.icloud;
+  const client: AppleDataClient = icloud ?? createAppleDataClient({ command: helper });
+  const source = (): AppleSource => icloud ? { label: "iCloud Calendar", offers: ICLOUD_FAMILIES, reauth: icloud.problem() } : THIS_MAC;
+  const stored = () => icloud && !icloud.signedIn() ? null : deps.personal().appleAccount ?? null;
   const save = (record: AppleAccountRecord | null) =>
     deps.savePersonal({ ...withPersonalConnection(deps.personal(), "accounts", APPLE_ACCOUNT_ID, record !== null), appleAccount: record ?? undefined });
-  const routes: AccountRouteDeps["apple"] = helper ? {
-    status: () => appleProviderStatus(stored(), true),
+  const routes: AccountRouteDeps["apple"] = helper || icloud ? {
+    status: () => appleProviderStatus(stored(), true, source()),
+    ...(icloud ? { signIn: async (appleId: string, password: string) => {
+      const refused = await icloud.signIn(appleId, password);
+      if (refused) return refused;
+      if (!stored()) save(withAppleFamily(null, "appleCalendar", Date.now()));
+      return null;
+    } } : {}),
     turnOn: async (family) => {
+      if (!(source().offers as readonly AccountToolFamily[]).includes(family)) return appleErrorMessage("mac-only");
       let reply: AppleReply;
       try {
-        reply = await client.call("request", { family });
+        reply = await client.call("request", { family: readFamily(family as AppleFamily) });
       } catch (error) {
         return error instanceof AppleDataError ? error.message : "Atomic could not ask macOS for this. Try again.";
       }
+      if (icloud && reply.granted !== true) return "Sign in with your Apple ID first.";
       if (reply.granted !== true) return "macOS did not allow Atomic to read this. Allow Atomic in System Settings → Privacy & Security, then try again.";
       const before = stored();
       // Turning on another family keeps whatever Personal choice the person made.
@@ -236,6 +283,7 @@ export function createAppleAccount(deps: {
     },
     remove: () => {
       if (!stored()) return false;
+      icloud?.signOut();
       save(null);
       return true;
     },
@@ -244,7 +292,7 @@ export function createAppleAccount(deps: {
     account: (id) => {
       if (id !== APPLE_ACCOUNT_ID) return deps.oauth.account(id);
       const current = stored();
-      return current ? appleAllowedAccount(current) : null;
+      return current ? appleAllowedAccount(current, source()) : null;
     },
     accessToken: (id) => deps.oauth.accessToken(id),
     invalidate: (id) => deps.oauth.invalidate(id),
@@ -252,8 +300,14 @@ export function createAppleAccount(deps: {
   return {
     accounts,
     client,
+    /** A reminder the person asked for in their own words; false until they turn adding on. */
+    remind: async (title: string, at: number | null): Promise<boolean> => {
+      if (!helper || !stored()?.families.includes("appleRemindersWrite")) return false;
+      await client.call("reminderCreate", { title, ...(at === null ? {} : { due: new Date(at).toISOString() }) });
+      return true;
+    },
     routes,
     connectedIds: (): string[] => (stored() ? [APPLE_ACCOUNT_ID] : []),
-    status: () => appleProviderStatus(stored(), Boolean(helper)),
+    status: () => appleProviderStatus(stored(), Boolean(helper ?? icloud), source()),
   };
 }

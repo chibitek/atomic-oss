@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { classifyEngineFailure, engineFailureFromCode, isCredentialDead, isOpaqueRequestRejection, rollingWindowMs, engineFailureFromCodexInfo, logAuthFailure, mayBeReplyFailure, parseReset, parseResetAt, replyEngineFailure,
   resetHintFromData, statedReset } from "./engine-failure.ts";
 import { isModelAccessRefused } from "./model-access-refusal.ts";
+import { antigravityModelRejectionMessage } from "./drivers/antigravity.ts";
 
 // 2026-09-25 15:00 UTC (11:00 in New York, 08:00 in Los Angeles).
 const NOW = Date.parse("2026-09-25T15:00:00Z");
@@ -82,6 +83,10 @@ describe("classifyEngineFailure", () => {
       "API Error: 404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-fable-5-2\"}}",
       "Claude Fable 5.2 is not available on your current plan.",
       "The model `gpt-6-sol` does not exist or you do not have access to it.",
+      // Antigravity on a Google sign-in that cannot use the pinned model
+      "Model 'gemini-3.8-flash-high' is not available for the current authentication method. (session/set_config_option)",
+      // what the person is then told: still only the model resting, never the login
+      antigravityModelRejectionMessage("gemini-3.8-flash-high", "Model 'gemini-3.8-flash-high' is not available for the current authentication method. (session/set_config_option)"),
     ]) {
       expect(kind(text), text).toBe("request_rejected");
       expect(isModelAccessRefused(text), text).toBe(true);
@@ -323,14 +328,16 @@ describe("structured codes", () => {
     expect(engineFailureFromCode("invalid_credentials")).toBe("auth_failed");
     expect(engineFailureFromCode("inactive_subscription")).toBe("auth_failed");
     expect(engineFailureFromCode("quota_or_region_restriction")).toBe("usage_limited");
-    expect(engineFailureFromCode("upstream_outage")).toBeUndefined();
+    expect(engineFailureFromCode("upstream_outage")).toBe("provider_error");
+    expect(engineFailureFromCode("model_catalog_outage")).toBe("provider_error");
+    expect(engineFailureFromCode("missing_cli")).toBe("provider_error");
     expect(engineFailureFromCode(undefined)).toBeUndefined();
   });
 
   it("maps Codex app-server codexErrorInfo, as a string or a keyed object", () => {
     expect(engineFailureFromCodexInfo("usageLimitExceeded")).toBe("usage_limited");
     expect(engineFailureFromCodexInfo({ unauthorized: {} })).toBe("auth_failed");
-    expect(engineFailureFromCodexInfo({ httpConnectionFailed: { httpStatusCode: 502 } })).toBeUndefined();
+    expect(engineFailureFromCodexInfo({ httpConnectionFailed: { httpStatusCode: 502 } })).toBe("provider_error");
     expect(engineFailureFromCodexInfo(null)).toBeUndefined();
   });
 });
@@ -361,6 +368,17 @@ describe("logAuthFailure", () => {
     expect(logAuthFailure("GET https://example.com/page 401 12ms")).toBeUndefined();
     expect(logAuthFailure("fetched 401 rows")).toBeUndefined();
     expect(logAuthFailure("")).toBeUndefined();
+  });
+});
+
+describe("payment wall", () => {
+  it("reads Add a payment method to continue as a dead subscription, including as the whole reply", () => {
+    expect(kind("Add a payment method to continue")).toBe("usage_limited");
+    expect(kind("Please add a payment method in Cursor to keep going.")).toBe("usage_limited");
+    expect(replyEngineFailure("Add a payment method to continue")).toEqual({ kind: "usage_limited" });
+    expect(replyEngineFailure("Add a payment method to continue.")).toEqual({ kind: "usage_limited" });
+    expect(mayBeReplyFailure("Add a payment")).toBe(true);
+    expect(replyEngineFailure("The box stopped and said add a payment method to continue.")).toBeNull();
   });
 });
 
@@ -470,5 +488,26 @@ describe("quota exhaustion sent as a rate limit (Grok, 2026-10-02)", () => {
 
   it("keeps a short rate limit's retry time", () => {
     expect(classifyEngineFailure("429 Too Many Requests. Retry-After: 30", NOW)).toMatchObject({ kind: "rate_limited", resetAt: NOW + 30_000 });
+  });
+});
+
+describe("payment method refusals", () => {
+  it("classifies 'Add a payment method to continue' as usage_limited both in errors and as a reply failure", () => {
+    for (const text of ["Add a payment method to continue", "Please add a payment method to continue."]) {
+      expect(classifyEngineFailure(text, NOW)).toMatchObject({ kind: "usage_limited" });
+      expect(replyEngineFailure(text, NOW)).toMatchObject({ kind: "usage_limited" });
+      expect(mayBeReplyFailure(text.slice(0, 12))).toBe(true);
+      expect(mayBeReplyFailure(text)).toBe(true);
+    }
+    expect(replyEngineFailure("To fix billing, ask the customer to add a payment method to continue.", NOW)).toBeNull();
+  });
+});
+
+
+describe("spend cap and limit replies", () => {
+  it("classifies Codex workspace spend cap as usage_limited", () => {
+    const msg = "You hit your spend cap set in your workspace. Increase your spend cap to continue.";
+    expect(classifyEngineFailure(msg)?.kind).toBe("usage_limited");
+    expect(replyEngineFailure(msg)?.kind).toBe("usage_limited");
   });
 });

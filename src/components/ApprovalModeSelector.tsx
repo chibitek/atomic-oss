@@ -1,87 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, FilePen, Hand, Settings, ShieldAlert, ShieldCheck } from "lucide-react";
 
-import { approvalModeFor, hasNativeAutoReview, supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode";
+import { approvalModeFor, supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode";
 import { cn } from "@/lib/cn";
-import { APPROVAL_LEVELS_URL, openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
-import type { LocaleKey } from "@/locales";
+import { approvalMenuModel } from "./approval-mode-menu";
+import { approvalModeOptions, approvalModeOptionsFor } from "./approval-mode-options";
+import { ApprovalModeMenu } from "./ApprovalModeMenu";
+import { COMPOSER_POPOVER_ANCHOR, COMPOSER_POPOVER_PANEL } from "./ComposerPopover";
 
-/** Keys, not labels — these are the words the held notes quote back to the
- * reader ("… so Approve for me stopped to ask"), and a label resolved in this
- * module-scope array would freeze the language the app booted in. */
-const APPROVAL_MODE_KEYS: ReadonlyArray<{
-  mode: ApprovalMode;
-  labelKey: LocaleKey;
-  chipKey: LocaleKey;
-  descriptionKey: LocaleKey;
-  Icon: typeof Hand;
-}> = [
-  { mode: "plan", labelKey: "approvalMode.plan.label", chipKey: "approvalMode.plan.chip", descriptionKey: "approvalMode.plan.desc", Icon: Hand },
-  { mode: "ask", labelKey: "approvalMode.ask.label", chipKey: "approvalMode.ask.chip", descriptionKey: "approvalMode.ask.desc", Icon: Hand },
-  { mode: "edits", labelKey: "approvalMode.edits.label", chipKey: "approvalMode.edits.chip", descriptionKey: "approvalMode.edits.desc", Icon: FilePen },
-  { mode: "auto", labelKey: "approvalMode.auto.label", chipKey: "approvalMode.auto.chip", descriptionKey: "approvalMode.auto.desc", Icon: ShieldCheck },
-  { mode: "full", labelKey: "approvalMode.full.label", chipKey: "approvalMode.full.chip", descriptionKey: "approvalMode.full.desc", Icon: ShieldAlert },
-  { mode: "custom", labelKey: "approvalMode.custom.label", chipKey: "approvalMode.custom.chip", descriptionKey: "approvalMode.custom.desc", Icon: Settings },
-];
-
-export interface ApprovalModeOption {
-  mode: ApprovalMode;
-  label: string;
-  chip: string;
-  description: string;
-  Icon: typeof Hand;
-}
-
-/** The levels, in the reader's language. A function rather than a
- * constant: it has to answer to the language in effect when it is called. */
-export function approvalModeOptions(): ApprovalModeOption[] {
-  return APPROVAL_MODE_KEYS.map(({ mode, labelKey, chipKey, descriptionKey, Icon }) => ({
-    mode,
-    label: t(labelKey),
-    chip: t(chipKey),
-    description: t(descriptionKey),
-    Icon,
-  }));
-}
-
-export function approvalModeOptionsFor(driverKind: string, trustedModesAvailable = true) {
-  return approvalModeOptions()
-    .filter((option) => supportsApprovalMode(driverKind, option.mode)
-      // Antigravity has no native reviewer. Offer its explicit full-access
-      // grant as Auto instead of a second choice that actually behaves as Ask.
-      && (driverKind !== "antigravityAgent" || option.mode !== "auto")
-      && (trustedModesAvailable || option.mode === "plan" || option.mode === "ask" || option.mode === "edits" || option.mode === "auto"))
-    .map((option) => {
-      if (driverKind === "antigravityAgent" && option.mode === "full") {
-        return {
-          ...option,
-          label: t("approvalMode.antigravity.label"),
-          chip: t("approvalMode.auto.chip"),
-          description: t("approvalMode.antigravity.desc"),
-        };
-      }
-      return option.mode === "auto" && !hasNativeAutoReview(driverKind)
-        ? { ...option, description: t("approvalMode.noNativeReview") }
-        : option;
-    });
-}
-
-export function approvalModeSelectionRequiresLocalDesktop(
-  currentMode: ApprovalMode,
-  trustedModesAvailable: boolean,
-) {
-  // A persisted bot can temporarily lose its provider instance. Custom still
-  // cannot leave through HTTP in that state, so the lock follows the durable
-  // mode rather than today's provider lookup.
-  return currentMode === "custom" && !trustedModesAvailable;
-}
+export {
+  approvalModeOptions, approvalModeOptionsFor, approvalModeSelectionRequiresLocalDesktop, type ApprovalModeOption,
+} from "./approval-mode-options";
 
 /** How much this bot may do on its own, shown beside the composer with the
- * current mode as its icon. Opens a menu that lists every available mode with
- * its label and description and returns the chosen mode to the caller. Compact
- * (icon-only) by default; `wide` renders the labeled variant used on bot
- * settings. */
+ * current mode as its icon. Opens a menu that lists GOD MODE first and then
+ * every other level, each with its label and description, marks the one in
+ * force, and returns the chosen mode to the caller. Compact (icon-only) by
+ * default; `wide` renders the labeled variant used on bot settings. */
 export function ApprovalModeSelector({
   approvalMode,
   autoApprove,
@@ -94,8 +29,12 @@ export function ApprovalModeSelector({
   showLabel = false,
   disabled = false,
   trustedModesAvailable = true,
-  trustedModesNotice,
   godMode = false,
+  godModeAvailable = true,
+  workspaceOn = false,
+  quietFullAccess = false,
+  onOpenGoal,
+  defaultOpen = false,
 }: {
   approvalMode?: ApprovalMode;
   autoApprove?: boolean;
@@ -108,15 +47,30 @@ export function ApprovalModeSelector({
   /** Keep the active mode readable beside the composer's other tools. */
   showLabel?: boolean;
   disabled?: boolean;
+  /** This client may grant GOD MODE and Custom: the packaged desktop app on
+   * the computer running the workspace. Elsewhere GOD MODE is still listed,
+   * with the reason it cannot be turned on here. */
   trustedModesAvailable?: boolean;
-  trustedModesNotice?: string;
-  /** Workspace GOD MODE is on: this bot runs in GOD MODE whatever its own
+  /** Workspace GOD MODE covers this bot: it runs in GOD MODE whatever its own
    * level, on every engine (one without a Full of its own has each tool
-   * permission answered by the harness), so the trigger shows that. The menu
-   * still edits the bot's own level, which applies again once GOD MODE is off. */
+   * permission answered by the harness), so the trigger and the checked row
+   * show that. Choosing another row takes this bot or conversation out of
+   * GOD MODE and into that level. */
   godMode?: boolean;
+  /** False on a shared workspace, which refuses GOD MODE. */
+  godModeAvailable?: boolean;
+  /** The workspace switch is on, even where another level was picked here. */
+  workspaceOn?: boolean;
+  /** Composer: full access has its own amber badge beside this trigger
+   * (ComposerFullAccessBadge), so the trigger stays a plain icon and only one
+   * mark is lit. */
+  quietFullAccess?: boolean;
+  /** Composer: open the Goal control, which is what keeps a bot working turn
+   * after turn. GOD MODE only stops the approval prompts. */
+  onOpenGoal?: () => void;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const savedMode = approvalModeFor({ approvalMode, autoApprove });
   // Old Antigravity Auto settings still ask. Do not display or silently grant
@@ -128,11 +82,9 @@ export function ApprovalModeSelector({
     ?? approvalModeOptionsFor(driverKind).find((option) => option.mode === mode)
     ?? allOptions.find((option) => option.mode === mode)
     ?? allOptions[0];
-  const visibleOptions = approvalModeOptionsFor(driverKind, trustedModesAvailable);
-  const requiresLocalDesktop = approvalModeSelectionRequiresLocalDesktop(
-    mode,
-    trustedModesAvailable,
-  );
+  const menu = open
+    ? approvalMenuModel({ driverKind, providerName, mode, workspaceGodMode, trustedModesAvailable, godModeAvailable, workspaceOn })
+    : null;
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -152,21 +104,32 @@ export function ApprovalModeSelector({
   }, [open]);
 
   const CurrentIcon = current.Icon;
+  const fullAccess = workspaceGodMode || mode === "full";
+  const lit = fullAccess && !quietFullAccess;
+  const hint = fullAccess ? "Full access active" : disabled ? t("approvalMode.busy") : wide ? undefined : current.chip;
   return (
-    <div className={cn("relative flex items-center", wide && "w-full")} ref={wrapperRef}>
+    <div className={wide ? "relative flex w-full items-center" : COMPOSER_POPOVER_ANCHOR} ref={wrapperRef}>
       <button
         type="button"
+        data-testid="approval-mode-trigger"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t("approvalMode.triggerAria", { mode: current.label, provider: providerName })}
         disabled={disabled}
-        title={disabled ? t("approvalMode.busy") : wide ? undefined : current.chip}
+        title={hint}
         onClick={() => setOpen((value) => !value)}
         className={cn(
           wide
             ? "flex h-10 w-full items-center justify-between rounded-lg border border-hairline/40 bg-inset px-3.5 text-[13px] text-ink hover:bg-raised"
-            : cn("flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full text-ink-secondary hover:bg-control hover:text-ink", showLabel ? "px-3 text-[13px]" : "w-8"),
-          disabled && "cursor-not-allowed opacity-45 hover:bg-transparent hover:text-ink-secondary",
+            : cn(
+                "flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full text-ink-secondary hover:bg-control hover:text-ink",
+                // A trigger that carries text is as wide as that text. The
+                // fixed icon box is only for the icon alone: text in it spills
+                // over the neighbouring controls.
+                showLabel ? "px-3 text-[13px]" : "w-8",
+              ),
+          lit && "border border-accent/50 bg-accent/15 font-semibold text-accent",
+          disabled && (lit ? "cursor-not-allowed" : "cursor-not-allowed opacity-45 hover:bg-transparent hover:text-ink-secondary"),
         )}
       >
         {wide ? (
@@ -177,86 +140,31 @@ export function ApprovalModeSelector({
         ) : (
           <>
             <CurrentIcon size={16} className="shrink-0 opacity-80" aria-hidden="true" />
-            {showLabel && <span className="whitespace-nowrap">{current.chip}</span>}
+            {showLabel && <span className="whitespace-nowrap">{current.chip}{fullAccess ? ": Active" : ""}</span>}
           </>
         )}
         {wide && <span aria-hidden className="text-[11px] text-ink-secondary">⌄</span>}
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          aria-label={t("approvalMode.menuAria", { provider: providerName })}
-          className={cn(
-            "absolute z-40 w-[340px] overflow-hidden rounded-2xl border border-hairline/40 bg-raised shadow-2xl",
-            menuDirection === "up" ? "bottom-full mb-2" : "top-full mt-2",
-            align === "right" ? "right-0" : "left-0",
-            wide && "w-full min-w-[340px]",
-          )}
-        >
-          <div className="border-b border-hairline/20 px-4 py-3">
-            <div className="text-[14px] font-medium text-ink">
-              {t("approvalMode.question", { provider: providerName })}
-            </div>
-            <button
-              type="button"
-              onClick={() => void openExternalLink(APPROVAL_LEVELS_URL)}
-              className="mt-1 text-[12px] text-ink-secondary underline underline-offset-2 hover:text-ink"
-            >
-              {t("approvalMode.learnMore")}
-            </button>
-            {workspaceGodMode && (
-              <div className="mt-2 text-[12px] leading-snug text-danger">{t("approvalMode.godModeOn")}</div>
-            )}
-          </div>
-          <div className="flex flex-col py-1.5">
-            {!supportsApprovalMode(driverKind, "plan") && <p className="px-4 py-2 text-xs text-ink-secondary">{t("approvalMode.plan.unavailable")}</p>}
-            {visibleOptions.map((option) => {
-              const selected = option.mode === mode;
-              const Icon = option.Icon;
-              return (
-                <button
-                  key={option.mode}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={selected}
-                  disabled={requiresLocalDesktop}
-                  title={
-                    requiresLocalDesktop ? t("approvalMode.customLocalOnly") : undefined
-                  }
-                  onClick={() => {
-                    onSelect(option.mode);
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    "flex items-start gap-3 px-4 py-3 text-left hover:bg-raised-hover",
-                    requiresLocalDesktop && "cursor-not-allowed opacity-45 hover:bg-transparent",
-                  )}
-                >
-                  <Icon size={18} className="mt-0.5 shrink-0 opacity-80" />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex items-center justify-between gap-3 text-[14px] text-ink">
-                      {option.label}
-                      {selected && <Check size={15} className="shrink-0" />}
-                    </span>
-                    <span className="text-[12.5px] leading-snug text-ink-secondary">
-                      {option.description}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            {!trustedModesAvailable && (trustedModesNotice || driverKind === "codex" || driverKind === "antigravityAgent" || requiresLocalDesktop) && (
-              <div className="border-t border-hairline/20 px-4 py-2.5 text-[11.5px] leading-snug text-ink-secondary">
-                {trustedModesNotice ?? (requiresLocalDesktop
-                  ? t("approvalMode.customLocalOnlyDot")
-                  : driverKind === "antigravityAgent"
-                    ? t("approvalMode.antigravityLocalOnly")
-                    : t("approvalMode.trustedLocalOnly"))}
-              </div>
-            )}
-          </div>
-        </div>
+      {menu && (
+        <ApprovalModeMenu
+          model={menu}
+          providerName={providerName}
+          planUnavailable={!supportsApprovalMode(driverKind, "plan")}
+          onSelect={onSelect}
+          onClose={() => setOpen(false)}
+          onOpenGoal={onOpenGoal}
+          className={wide
+            ? cn(
+                "absolute z-40 w-full min-w-[340px] overflow-hidden rounded-2xl border border-hairline/40 bg-raised shadow-2xl",
+                menuDirection === "up" ? "bottom-full mb-2" : "top-full mt-2",
+                align === "right" ? "right-0" : "left-0",
+              )
+            // Beside the composer the menu is one of its popovers: it hangs
+            // from the trigger in a wide composer and lines up with the pill
+            // in a narrow one, so it never reaches past the composer.
+            : cn(COMPOSER_POPOVER_PANEL, "w-[340px]")}
+        />
       )}
     </div>
   );

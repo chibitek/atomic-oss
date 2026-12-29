@@ -20,6 +20,9 @@ export interface ControlState {
   helpOpen: boolean;
   /** A different thread owns the same physical computer, not a human hold. */
   blockedReason?: string;
+  /** Nobody could say who is driving: the check failed, was refused, or gave
+   * an unreadable answer. Held, because unknown is never permission. */
+  unconfirmed?: boolean;
   /** This turn's claim on the computer is still landing (queued behind
    * another turn, or the desktop is starting): the bridge may hold the one
    * tool call and ask again instead of refusing it outright. */
@@ -40,7 +43,25 @@ export interface ControlClient {
 }
 
 const DISENGAGED: ControlState = { held: false, helpOpen: false };
-const UNAVAILABLE: ControlState = { held: true, helpOpen: false };
+
+/** Two tries: the server can be busy for a few seconds, and the read changes
+ * nothing, so asking again is safe. Together they stay under a minute even
+ * after a full PENDING_CLAIM_WAIT_MS (mcp-bridge.ts). */
+const READ_TIMEOUTS_MS = [2_000, 6_000] as const;
+const READ_RETRY_DELAY_MS = 200;
+
+const unconfirmed = (blockedReason: string): ControlState => ({ held: true, helpOpen: false, unconfirmed: true, blockedReason });
+
+/** No person is involved here, and the text must not say one is. `cause` is a
+ * short code with no credential in it. */
+export const controlUnconfirmedText = (cause: string): string =>
+  `Atomic could not confirm that this computer is free (${cause}), so this call was NOT performed. ` +
+  "This does not mean a person has taken control. " +
+  "Take a fresh screenshot and try again; if it is refused again, tell the person Atomic could not check the computer.";
+export const CONTROL_EXPIRED_TEXT =
+  "This turn's access to the computer has ended, so this call was NOT performed. " +
+  "This does not mean a person has taken control. " +
+  "Do not retry it in this turn; tell the person what is left to do so they can continue it with a new message.";
 
 export function createControlClient(options?: {
   url?: string;
@@ -55,26 +76,45 @@ export function createControlClient(options?: {
   const cacheMs = options?.cacheMs ?? 750;
   const fetchImpl = options?.fetchImpl ?? fetch;
   const configured = Boolean(url && token());
-  const headers = () => ({ authorization: `Bearer ${token()}`, "content-type": "application/json" });
+  const headers = (bearer = token()) => ({ authorization: `Bearer ${bearer}`, "content-type": "application/json" });
 
   let cachedAt = 0;
   let cached: ControlState = DISENGAGED;
 
-  async function read(): Promise<ControlState> {
+  async function readOnce(timeoutMs: number): Promise<{ state: ControlState; retry: boolean }> {
+    const bearer = token();
     try {
-      const res = await fetchImpl(url, { headers: headers(), signal: AbortSignal.timeout(2_000) });
-      if (!res.ok) return UNAVAILABLE;
+      const res = await fetchImpl(url, { headers: headers(bearer), signal: AbortSignal.timeout(timeoutMs) });
+      // A refused credential is final, unless the turn token rotated under this request.
+      if (res.status === 401 || res.status === 403) return { state: unconfirmed(CONTROL_EXPIRED_TEXT), retry: token() !== bearer };
+      if (!res.ok) return { state: unconfirmed(controlUnconfirmedText(`HTTP ${res.status}`)), retry: res.status >= 500 };
       const body: any = await res.json().catch(() => null);
-      if (typeof body?.held !== "boolean" || typeof body?.helpOpen !== "boolean") return UNAVAILABLE;
+      if (typeof body?.held !== "boolean" || typeof body?.helpOpen !== "boolean") {
+        return { state: unconfirmed(controlUnconfirmedText("unreadable answer")), retry: true };
+      }
       return {
-        held: body.held,
-        helpOpen: body.helpOpen,
-        ...(typeof body.blockedReason === "string" && body.blockedReason.trim() ? { blockedReason: body.blockedReason } : {}),
-        ...(body.pending === true ? { pending: true } : {}),
+        retry: false,
+        state: {
+          held: body.held,
+          helpOpen: body.helpOpen,
+          ...(typeof body.blockedReason === "string" && body.blockedReason.trim() ? { blockedReason: body.blockedReason } : {}),
+          ...(body.pending === true ? { pending: true } : {}),
+        },
       };
-    } catch {
-      return UNAVAILABLE;
+    } catch (error) {
+      const timedOut = (error as Error)?.name === "TimeoutError";
+      return { state: unconfirmed(controlUnconfirmedText(timedOut ? "no answer in time" : "no connection")), retry: true };
     }
+  }
+
+  async function read(): Promise<ControlState> {
+    let last = await readOnce(READ_TIMEOUTS_MS[0]);
+    for (const timeoutMs of READ_TIMEOUTS_MS.slice(1)) {
+      if (!last.retry) break;
+      await new Promise((resolve) => setTimeout(resolve, READ_RETRY_DELAY_MS));
+      last = await readOnce(timeoutMs);
+    }
+    return last.state;
   }
 
   return {
@@ -120,7 +160,8 @@ export function createControlClient(options?: {
   };
 }
 
-/** The one sentence every refused action gets. Deliberately does not vary
+/** The one sentence every action refused for a PERSON's hold gets (any other
+ * cause carries its own blockedReason). Deliberately does not vary
  * per tool: the model needs the same three facts every time — nothing
  * happened, don't retry blindly, and how to wait properly. */
 export const CONTROL_REFUSAL =

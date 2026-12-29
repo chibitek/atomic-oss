@@ -12,6 +12,7 @@ import { useStore, type Bot, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
+import { AdobeEditPreview } from "@/components/AdobeEditPreview";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
 import { toolLabel } from "./ApprovalCard";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
@@ -102,7 +103,7 @@ export function spokenApprovalPrompt(pending: Pending, requester: string): strin
 }
 
 function label(pending: Pending): string {
-  if (pending.message.card?.teamSetupRequest) return pending.message.card.title;
+  if (pending.message.card?.teamSetupRequest || pending.message.card?.adobeEdit) return pending.message.card.title;
   if (isSkillApproval(pending)) {
     return pending.message.card?.skillRequest?.action === "update"
       ? t("approval.label.updateSkill")
@@ -197,6 +198,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       {pending.message.card?.skillRequest && (
         <SkillRequestPreview request={pending.message.card.skillRequest} />
       )}
+      {pending.message.card?.adobeEdit && <AdobeEditPreview edit={pending.message.card.adobeEdit} />}
       {heldNote && <div className="mt-2 text-[12px] text-warning">{heldNote}</div>}
       <div className="mt-2 text-[12px] text-ink-secondary">{t("approval.pause.waitNote")}</div>
     </div>
@@ -226,6 +228,7 @@ export function PendingApprovalActions({
   const isSkillRequest = isSkillApproval(pending);
   const isProfileRequest = isProfileApproval(pending);
   const isTeamSetup = Boolean(pending.message.card?.teamSetupRequest);
+  const adobeResult = pending.message.card?.adobeEdit?.stage === "result";
   const durableRequest = isRoutineRequest || isSkillRequest || isProfileRequest || isTeamSetup;
   const reviewedSha256 = pending.message.card?.skillRequest
     ? reviewedSkillSha256(pending.message.card.skillRequest)
@@ -266,7 +269,7 @@ export function PendingApprovalActions({
         autoFocus={isTeamSetup}
         className={cn(base, "border border-danger/40 text-danger hover:bg-danger/10")}
       >
-        {isRoutineRequest || isProfileRequest || isTeamSetup ? t("approval.action.cancel") : t("approval.action.deny")}
+        {adobeResult ? t("approval.adobe.revert") : isRoutineRequest || isProfileRequest || isTeamSetup ? t("approval.action.cancel") : t("approval.action.deny")}
       </button>
       {!durableRequest && bot && pending.allowKey && (
         <button
@@ -294,7 +297,7 @@ export function PendingApprovalActions({
           "bg-accent font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40",
         )}
       >
-        {isTeamSetup ? pending.message.card?.options[0] : isSkillRequest
+        {adobeResult ? t("approval.adobe.keep") : isTeamSetup ? pending.message.card?.options[0] : isSkillRequest
           ? pending.message.card?.skillRequest?.action === "update"
             ? t("approval.action.update")
             : t("approval.action.enable")

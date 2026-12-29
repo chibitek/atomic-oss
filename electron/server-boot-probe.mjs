@@ -19,7 +19,17 @@
 //   async `spawn` event, so a value grabbed right after fork() is still
 //   undefined and our own freshly-bound child would fail the identity match
 //   and be reaped as a "foreign owner" on its very first health answer.
+// - A child that has said it is listening is booting, not hung: a loaded
+//   machine or a large data dir can keep it from answering for well past the
+//   budget (milind-soni/OpenMausBot#2825), and reaping it only restarts the same slow boot on
+//   the next port. It gets `listeningGraceMs` more before it times out.
 
+// A healthy child usually binds within a few seconds of fork, and a refused
+// loopback connect costs well under a millisecond, so poll briskly over that
+// window. Slower boots fall back to the old interval, which keeps a boot that
+// never listens to a few hundred probes over the whole budget.
+export const BOOT_PROBE_FAST_INTERVAL_MS = 25;
+export const BOOT_PROBE_FAST_WINDOW_MS = 5_000;
 export const BOOT_PROBE_INTERVAL_MS = 500;
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -30,6 +40,8 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  *   pid: () => number | undefined,
  *   bootTimeoutMs: number,
  *   isExited?: () => boolean,
+ *   isListening?: () => boolean,
+ *   listeningGraceMs?: number,
  *   now?: () => number,
  *   sleep?: (ms: number) => Promise<void>,
  *   fetchImpl?: typeof fetch,
@@ -41,14 +53,17 @@ export async function pollServerIdentity({
   pid,
   bootTimeoutMs,
   isExited = () => false,
+  isListening = () => false,
+  listeningGraceMs = 0,
   now = Date.now,
   sleep = defaultSleep,
   fetchImpl = globalThis.fetch,
 }) {
   const startedAt = now();
-  const deadline = startedAt + bootTimeoutMs;
+  let deadline = startedAt + bootTimeoutMs;
   for (;;) {
     if (isExited()) return { outcome: "exited" };
+    if (isListening()) deadline = startedAt + bootTimeoutMs + listeningGraceMs;
     const remainingMs = Math.max(0, deadline - now());
     if (remainingMs <= 0) return { outcome: "timeout" };
 
@@ -59,8 +74,11 @@ export async function pollServerIdentity({
       });
     } catch {
       // Not up yet, or this probe ran into the wall-clock budget — either way
-      // back off to the poll interval, then let the loop condition decide.
-      await sleep(Math.min(BOOT_PROBE_INTERVAL_MS, Math.max(1, deadline - now())));
+      // back off (fast inside the usual boot window, the slow interval after
+      // it), then let the loop condition decide.
+      const intervalMs =
+        now() - startedAt < BOOT_PROBE_FAST_WINDOW_MS ? BOOT_PROBE_FAST_INTERVAL_MS : BOOT_PROBE_INTERVAL_MS;
+      await sleep(Math.min(intervalMs, Math.max(1, deadline - now())));
       continue;
     }
     const body = await res.json().catch(() => null);

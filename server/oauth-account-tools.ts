@@ -12,6 +12,7 @@ import {
 } from "./oauth-account-core.ts";
 import { CALENDAR_RUNNERS, GOOGLE_CALENDAR_TOOLS, OUTLOOK_CALENDAR_TOOLS } from "./oauth-calendar-tools.ts";
 import { officeKind, officeText } from "./office-text.ts";
+import { gateSend, SendRefused, type OutboundSend } from "./send-gate.ts";
 
 export type { AllowedAccount, McpToolAnnotations, ToolContext, ToolOutcome } from "./oauth-account-core.ts";
 export { ToolInputError } from "./oauth-account-core.ts";
@@ -237,7 +238,26 @@ async function gmailCreateDraft(ctx: ToolContext, account: AllowedAccount, args:
   return json({ account: account.email, draftId: draft.id, messageId: draft.message?.id, note: "Draft saved. Nothing was sent." });
 }
 
+/** RFC 2047 encoded words, as the draft tools write them, back to text. */
+function decodeWords(value: string): string {
+  return value.replace(/=\?UTF-8\?([BQ])\?([^?]*)\?=/gi, (_, kind: string, data: string) => kind.toUpperCase() === "B"
+    ? Buffer.from(data, "base64").toString("utf8")
+    : Buffer.from(data.replace(/_/g, " ").replace(/=([0-9A-F]{2})/gi, (__, hex: string) => String.fromCharCode(parseInt(hex, 16))), "latin1").toString("utf8"));
+}
+
+const PLAIN_ONLY = "Atomic sends only a plain-text draft with no attachments, so the person approves exactly what goes out. Create it with the draft tool. Nothing was sent.";
+
+/** The Gmail draft as the send gate shows it. Anything it cannot show in full is refused. */
+async function gmailDraftForSend(ctx: ToolContext, account: AllowedAccount, draftId: string): Promise<OutboundSend> {
+  const draft = parse(z.object({ message: gmailMessageSchema }), await call(ctx, account, `${GMAIL}/drafts/${encodeURIComponent(draftId)}?format=full`, { expect: "json" }), "Gmail draft");
+  const payload = draft.message.payload;
+  if (!payload || payload.mimeType !== "text/plain" || payload.parts?.length || payload.body?.attachmentId) throw new SendRefused(PLAIN_ONLY);
+  const list = (name: string) => addresses(decodeWords(header(payload, name) ?? ""), name.toLowerCase());
+  return { channel: "Gmail", account: account.email, to: list("To"), cc: list("Cc"), bcc: list("Bcc"), subject: decodeWords(header(payload, "Subject") ?? ""), body: decodeBase64Url(payload.body?.data) };
+}
+
 async function gmailSendDraft(ctx: ToolContext, account: AllowedAccount, args: { draftId: string }) {
+  await gateSend(ctx.approveSend, await gmailDraftForSend(ctx, account, args.draftId), () => gmailDraftForSend(ctx, account, args.draftId));
   const sent = parse(
     z.object({ id: z.string(), threadId: z.string().optional() }),
     await call(ctx, account, `${GMAIL}/drafts/send`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: args.draftId }), expect: "json" }),
@@ -373,7 +393,24 @@ async function outlookCreateDraft(ctx: ToolContext, account: AllowedAccount, arg
   return json({ account: account.email, draftId: created.id, note: "Draft saved. Nothing was sent." });
 }
 
+const graphAddresses = z.array(z.object({ emailAddress: z.object({ address: z.string() }) })).optional();
+const outlookDraftSchema = z.object({
+  subject: z.string().nullable().optional(), hasAttachments: z.boolean().optional(),
+  body: z.object({ contentType: z.string(), content: z.string() }),
+  toRecipients: graphAddresses, ccRecipients: graphAddresses, bccRecipients: graphAddresses,
+});
+
+/** The Outlook draft as the send gate shows it. Anything it cannot show in full is refused. */
+async function outlookDraftForSend(ctx: ToolContext, account: AllowedAccount, draftId: string): Promise<OutboundSend> {
+  const select = "subject,body,hasAttachments,toRecipients,ccRecipients,bccRecipients";
+  const draft = parse(outlookDraftSchema, await call(ctx, account, `${GRAPH}/me/messages/${encodeURIComponent(draftId)}?$select=${select}`, { expect: "json" }), "Outlook draft");
+  if (draft.hasAttachments || draft.body.contentType.toLowerCase() !== "text") throw new SendRefused(PLAIN_ONLY);
+  const list = (items: z.infer<typeof graphAddresses>) => (items ?? []).map((item) => item.emailAddress.address);
+  return { channel: "Outlook", account: account.email, to: list(draft.toRecipients), cc: list(draft.ccRecipients), bcc: list(draft.bccRecipients), subject: draft.subject ?? "", body: draft.body.content };
+}
+
 async function outlookSendDraft(ctx: ToolContext, account: AllowedAccount, args: { draftId: string }) {
+  await gateSend(ctx.approveSend, await outlookDraftForSend(ctx, account, args.draftId), () => outlookDraftForSend(ctx, account, args.draftId));
   await call(ctx, account, `${GRAPH}/me/messages/${encodeURIComponent(args.draftId)}/send`, { method: "POST", expect: "none" });
   return json({ account: account.email, sent: true, draftId: args.draftId });
 }
@@ -443,6 +480,22 @@ const FAMILY_LABEL: Record<AccountToolFamily, string> = {
   ...APPLE_FAMILY_LABEL,
 };
 
+/** What to ask the person to do for one account, in the words of the screen
+ * they will use, or undefined when nothing is wrong. list_accounts carries it
+ * so a bot that finds an account unusable says the fix instead of only the
+ * fault. */
+export function accountFix(account: AllowedAccount, missing: readonly AccountToolFamily[]): string | undefined {
+  if ("status" in account && account.status === "reauth") {
+    return "Ask the person to open Settings → Accounts and choose Sign in again next to " + account.email + ". Until they do, none of this account's tools work.";
+  }
+  if (!missing.length) return undefined;
+  const names = missing.map((family) => FAMILY_LABEL[family]).join(", ");
+  if (account.provider === "apple" || OAUTH_PROVIDERS[account.provider].incremental) {
+    return "Ask the person to open Settings → Accounts and choose Turn on" + (missing.length > 1 ? " (or Turn on all)" : "") + " next to " + names + " for " + account.email + ".";
+  }
+  return "Ask the person to open Settings → Accounts, choose Sign in again next to " + account.email + " and allow " + names + ".";
+}
+
 /** Validate, pick the account, and run one tool. Never throws: every
  * failure comes back as an error result the model can read. */
 export async function runAccountTool(ctx: ToolContext, name: string, rawArgs: unknown): Promise<ToolOutcome> {
@@ -460,6 +513,7 @@ export async function runAccountTool(ctx: ToolContext, name: string, rawArgs: un
             provider: providerLabel(account.provider),
             status: "status" in account && account.status === "reauth" ? "needs sign-in again" : "signed in",
             missing: accountMissing(account), ...(account.provider === "apple" ? { sensitivity: "personal" } : {}),
+            ...(accountFix(account, accountMissing(account)) ? { fix: accountFix(account, accountMissing(account)) } : {}),
           })),
           ...(!ctx.allowed.length ? {
             guidance: "This bot cannot use any Google or Microsoft account right now. If none is connected, ask the person to connect one in Settings → Accounts; a connected account works in every bot by default. If one is connected but this bot still sees none, the bot's own Settings → Access list is restricting it. Do not use an LLM account’s connectors instead.",

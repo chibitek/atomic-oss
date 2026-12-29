@@ -1,4 +1,4 @@
-// Real server and fake Claude CLI: the RTK and Reticle add-ons.
+// Real server and fake Claude CLI: the RTK add-on.
 //
 // RTK: a Claude bot at the default approval level asks about every shell
 // command. The card a person answers, and the decision log, carry the command
@@ -6,10 +6,7 @@
 // RTK launcher (the approval answer's updatedInput). A denied command never
 // runs, rewritten or not. Needs the pinned RTK build (`pnpm build:rtk`).
 //
-// Reticle: once the pinned version is installed, a bot set to On gets it as
-// an MCP server run by this app's Node with telemetry off, and its tools are
-// not pre-allowed, so every call reaches the normal approval flow.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -98,45 +95,5 @@ it.skipIf(process.platform !== "darwin" || !existsSync(BUILT_RTK))("RTK runs an 
   } finally {
     await fixture.close();
     rmSync(scratch, { recursive: true, force: true });
-  }
-}, 120_000);
-
-it("mounts an installed Reticle for a bot set to On, run by this app's Node with telemetry off and never pre-allowed", async () => {
-  const fixture = await launchVerificationServer(process.env);
-  const api = client(fixture.info.url);
-  try {
-    expect((await api("GET", "/api/config")).addons.reticle).toMatchObject({ enabled: false, install: { state: "not-installed" } });
-    // what `npm ci` leaves for the pinned version; nothing is downloaded here
-    const pkg = join(fixture.info.dataDir, "addons", "reticle", "node_modules", "@reticlehq", "server");
-    mkdirSync(join(pkg, "bin"), { recursive: true });
-    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "@reticlehq/server", version: "3.3.0" }));
-    writeFileSync(join(pkg, "bin", "reticle.js"), "");
-    expect((await api("GET", "/api/config")).addons.reticle.install).toEqual({ state: "installed", version: "3.3.0" });
-
-    const dump = join(fixture.info.dataDir, "fake-claude-dump.json");
-    const turn = async (botId: string) => {
-      rmSync(dump, { force: true });
-      await runControlOmb(["send", "--bot", botId, "--text", "check the app", "--url", fixture.info.url]);
-      const settled = await runControlOmb(["wait", "--bot", botId, "--timeout", "20", "--url", fixture.info.url]) as any;
-      expect(settled.status, JSON.stringify(settled)).toBe("settled");
-      return JSON.parse(readFileSync(dump, "utf8")) as { argv: string[]; mcpConfig?: { mcpServers: Record<string, any> }; systemPrompt?: string };
-    };
-    const engineer = (await api("POST", "/api/bots", { name: "Builder", title: "Engineer", tier: "engineering" }, 201)).bot;
-    // off by default: nothing mounted
-    expect((await turn(engineer.id)).mcpConfig?.mcpServers.atomic_reticle).toBeUndefined();
-
-    await api("PATCH", `/api/bots/${engineer.id}`, { addons: { reticle: "on" } });
-    const launched = await turn(engineer.id);
-    // Claude reaches it through Atomic's result-size gate, like any bot-owned server
-    const mounted = launched.mcpConfig!.mcpServers.atomic_reticle;
-    const server = mounted.env?.OMB_GATE_UPSTREAM ? JSON.parse(mounted.env.OMB_GATE_UPSTREAM) : mounted;
-    expect(server.command).toBe(process.execPath);
-    expect(server.args).toEqual([join(pkg, "bin", "reticle.js"), "mcp"]);
-    expect(server.env).toMatchObject({ RETICLE_TELEMETRY: "0", RETICLE_FEEDBACK: "0", DO_NOT_TRACK: "1" });
-    const allowed = launched.argv[launched.argv.indexOf("--allowedTools") + 1] ?? "";
-    expect(allowed.split(",").some((tool) => tool.includes("reticle"))).toBe(false);
-    expect(launched.systemPrompt).toContain("Do not run reticle init");
-  } finally {
-    await fixture.close();
   }
 }, 120_000);

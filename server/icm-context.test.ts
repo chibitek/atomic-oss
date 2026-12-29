@@ -241,7 +241,7 @@ describe("finding an existing ICM folder", () => {
     writeFileSync(join(home, ".claude", "CLAUDE.md"), pointer);
     expect(resolveIcmPath({}, home)).toBe(elsewhere);
     expect(icmStatus({}, home)).toMatchObject({ path: elsewhere, found: true, exists: true });
-    expect(icmSystemPrompt({}, home)).toContain(elsewhere);
+    expect(icmSystemPrompt({}, home)).toContain(JSON.stringify(elsewhere));
     expect(readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8")).toBe(pointer);
     rmSync(home, { recursive: true, force: true });
   });

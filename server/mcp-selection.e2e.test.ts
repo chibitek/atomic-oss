@@ -83,7 +83,7 @@ it("imports atomically and mounts the selected MCP servers in fresh direct and r
       clearDump();
       await control(["send", "--bot", bot.id, "--text", "Reply briefly."]);
       const mounted = await dump();
-      expect(Object.keys(mounted.mcpConfig.mcpServers).filter((name) => ["notes", "constructor"].includes(name))).toEqual(expected);
+      expect(Object.keys(mounted.mcpConfig.mcpServers).filter((name) => ["notes", "constructor"].includes(name)).sort()).toEqual([...expected].sort());
       expect((await control(["wait", "--bot", bot.id, "--timeout", "30"])).status).toBe("settled");
       return mounted;
     };

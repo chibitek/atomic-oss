@@ -13,6 +13,19 @@ final class PhoneAgentTests: XCTestCase {
         XCTAssertEqual(try PhoneAgent.selectedSkill("/skill review check this", skills: [skill])?.1, "check this")
     }
 
+    func testGreetingIsSmallTalkAndPromptAsksForAFriendlyReply() async throws {
+        for text in ["Hi", "hello!", "Hey there", "Good morning", "thanks", "How are you?"] {
+            XCTAssertTrue(PhoneAgent.isSmallTalk(text), text)
+        }
+        for text in ["", "Hi, list my invoices", "What tools do you have?", "Create a task for tomorrow"] {
+            XCTAssertFalse(PhoneAgent.isSmallTalk(text), text)
+        }
+        _ = try await PhoneAgent.run(question: "Hi", skills: [], tools: [], model: { prompt in
+            XCTAssertTrue(prompt.contains("never list or describe your tools"))
+            return "Hi! How can I help?"
+        }, execute: { _ in XCTFail("A greeting must not execute a tool"); return "" })
+    }
+
     func testOnlyExactAdvertisedCallsCanExecute() throws {
         let allowed: Set<String> = ["read"]
         XCTAssertNil(try PhoneAgent.call(from: "Example: {\"tool\":\"read\",\"arguments\":{}}", available: allowed))
@@ -21,6 +34,34 @@ final class PhoneAgentTests: XCTestCase {
         XCTAssertThrowsError(try PhoneAgent.call(from: #"{"tool":"read","arguments":"invalid"}"#, available: allowed))
         XCTAssertEqual(try PhoneAgent.call(from: #"{"tool":"read","arguments":{}}"#, available: allowed)?.tool, "read")
         XCTAssertThrowsError(try PhoneSkill(name: "review", instructions: "Read", files: ["../private": "text"]))
+    }
+
+    func testARequestAfterAFewWordsRunsAndIsNeverSaid() async throws {
+        let words = "I'll check the full picture, not stale action items."
+        let request = #"{"tool":"mcp_4","arguments":{"window_hours":24,"synthesize":true}}"#
+        for answer in [words + request, words + " " + request, words + "\n\n" + request, "Let me look:\n```json\n" + request + "\n```"] {
+            XCTAssertEqual(try PhoneAgent.call(from: answer, available: ["mcp_4"])?.tool, "mcp_4", answer)
+            // While it arrives, no part of the request is ever shown or spoken.
+            for length in 1...answer.count { XCTAssertFalse(PhoneAgent.prose(String(answer.prefix(length))).contains("{"), answer) }
+        }
+        XCTAssertEqual(PhoneAgent.prose(words + request), words)
+        XCTAssertEqual(PhoneAgent.prose("Use {name} or {\"a\":1} here."), "Use {name} or {\"a\":1} here.")
+
+        let tools = [PhoneAgentTool(id: "mcp_4", description: "Brief", schema: .object([:]))]
+        var answers = [words + request, "Two things are new."], ran = 0
+        let reply = try await PhoneAgent.run(question: "What is new?", skills: [], tools: tools, model: { _ in answers.removeFirst() }, execute: { _ in ran += 1; return "news" })
+        XCTAssertEqual(ran, 1); XCTAssertEqual(reply, "Two things are new.")
+
+        // A request inside a sentence does not run; the model is asked to send it properly.
+        var prompts: [String] = []
+        answers = ["I would send: " + request, "Nothing is new."]
+        let second = try await PhoneAgent.run(question: "What is new?", skills: [], tools: tools, model: { prompts.append($0); return answers.removeFirst() }, execute: { _ in XCTFail(); return "" })
+        XCTAssertEqual(second, "Nothing is new."); XCTAssertTrue(prompts[1].contains("Nothing ran"))
+    }
+
+    func testSavedRequestsAreLeftOutOfTheConversation() {
+        let log = LocalChatLog.forModel([.init(role: .user, text: "Hi"), .init(role: .assistant, text: #"On it.{"tool":"a","arguments":{}}"#), .init(role: .assistant, text: #"{"tool":"a","arguments":{}}"#)])
+        XCTAssertEqual(log.map(\.text), ["Hi", "On it."])
     }
 
     func testToolLoopPreservesDenialAndStopsAtBound() async throws {
@@ -45,6 +86,27 @@ final class PhoneAgentTests: XCTestCase {
         XCTAssertEqual(calls, 8)
     }
 
+    func testFailuresAndBadRequestsGoBackToTheModelInsteadOfEndingTheChat() async throws {
+        struct Down: LocalizedError { var errorDescription: String? { "HTTP 500" } }
+        let tools = [PhoneAgentTool(id: "read", description: "Read", schema: .object([:]))]
+        var replies = [#"{"tool":"gone","arguments":{}}"#, #"{"tool":"read","arguments":{}}"#, "Couldn't check that."]
+        var prompts: [String] = []
+        let answer = try await PhoneAgent.run(question: "Read", skills: [], tools: tools, model: { prompts.append($0); return replies.removeFirst() },
+                                              execute: { _ in throw Down() })
+        XCTAssertEqual(answer, "Couldn't check that.")
+        XCTAssertTrue(prompts[1].contains("Nothing ran."))
+        XCTAssertTrue(prompts[2].contains("HTTP 500"))
+    }
+
+    func testTheLastRoundAsksForAnAnswerFromWhatWasFound() async throws {
+        let tools = [PhoneAgentTool(id: "read", description: "Read", schema: .object([:]))]
+        let answer = try await PhoneAgent.run(question: "Read", skills: [], tools: tools, promptLimit: 8000, model: { prompt in
+            XCTAssertLessThanOrEqual(prompt.utf8.count, 8000)
+            return prompt.contains("No more tools can run") ? "Here it is." : #"{"tool":"read","arguments":{}}"#
+        }, execute: { _ in String(repeating: "x", count: 20_000) })
+        XCTAssertEqual(answer, "Here it is.")
+    }
+
     func testCancellationAfterModelPreventsExecution() async throws {
         let task = Task {
             try await PhoneAgent.run(question: "Read", skills: [], tools: [.init(id: "read", description: "Read", schema: .object([:]))], model: { _ in
@@ -63,6 +125,7 @@ final class PhoneAgentTests: XCTestCase {
         XCTAssertTrue(kept.contains { $0.id == "mcp_search" }, "The matching tool must survive past the 64-tool cut")
         XCTAssertLessThanOrEqual(try kept.map(PhoneAgent.catalogEntry).joined(separator: "\n").utf8.count, 4000)
         XCTAssertLessThanOrEqual(try PhoneAgent.selectTools(tools, question: "anything", catalogLimit: 1_000_000).count, 64)
+        XCTAssertTrue(try PhoneAgent.selectTools(tools, question: "yes, that one", catalogLimit: 4000, always: ["mcp_89"]).contains { $0.id == "mcp_89" })
     }
 
     func testLongResultIsShortenedForSmallContext() async throws {

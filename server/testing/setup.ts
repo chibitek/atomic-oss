@@ -9,10 +9,22 @@ import { afterAll, afterEach } from "vitest";
 
 import { removeTempDir } from "./cleanup.ts";
 import { leftoverTestProcesses, reap } from "./process-tree.ts";
+import { sanitizeTestEnv } from "./hermetic-env.ts";
+
+// No test may see the developer's real credentials: provider keys, tokens,
+// cloud profiles, agent sockets. Product code legitimately falls back to
+// process.env for keys (cli-setup.ts, config.ts), so a key exported in the
+// developer's shell would otherwise flow into assertions and their diffs.
+sanitizeTestEnv(process.env);
 
 const home = mkdtempSync(join(tmpdir(), "omb-test-home-"));
 process.env.HOME = home;
 process.env.USERPROFILE = home;
+// Config and data dirs follow HOME, never the developer's real ones.
+process.env.XDG_CONFIG_HOME = join(home, ".config");
+process.env.XDG_DATA_HOME = join(home, ".local", "share");
+process.env.XDG_STATE_HOME = join(home, ".local", "state");
+process.env.XDG_CACHE_HOME = join(home, ".cache");
 // OMB_DATA_DIR is an intentional production override, but tests must never
 // let it escape the throwaway home they are about to delete.
 delete process.env.OMB_DATA_DIR;
@@ -26,6 +38,7 @@ delete process.env.HERMES_HOME;
 // OMB_FIXTURE_*, OMB_MCP_CONFIG), so a blanket OMB_ wipe is not safe.
 for (const name of [
   "OMB_PORT", "OMB_HOOK_URL", "OMB_HOOK_TOKEN_FILE", "OMB_HOOK_NODE", "OMB_HOOK_HELPER",
+  "OMB_TOOL_CACHE", "OMB_DEFER_CONNECT", "OMB_CONTROL_URL", "OMB_CONTROL_TOKEN", "OMB_CONTROL_TOKEN_FILE",
   "OMB_RESOURCES_PATH", "OMB_STATIC_DIR", "OMB_SKILLS_DIR", "OMB_CREDENTIAL_STORE", "OMB_DESKTOP_PARENT",
   "OMB_RTK_COMMAND", "OMB_RTK_NODE", "OMB_RTK_HOOK", "OPENMAUSBOT_CUA_SDK_LIBRARY",
   "CLAUDE_CONFIG_DIR", "ANTHROPIC_CONFIG_DIR", "ELECTRON_RUN_AS_NODE", "NODE_AUTH_TOKEN",
@@ -37,17 +50,17 @@ for (const name of [
 // footing that delete should stand on.
 process.env.OMB_COMPANION_DIR = join(home, ".openmausbot-companion");
 
-// A test server whose fleet includes claude, grok or codex also gets
-// atomic-engine, and `atomic` on a developer's PATH is the real Atomic Engine.
-// Started in a throwaway home it has no saved Nexus or Mochii sign-in, so its
-// bundled MCP servers open a browser OAuth consent on every run. Every test
-// server copies PATH from here, so a stand-in `atomic` that is not an engine
-// keeps them all where CI already is: Atomic Engine not installed.
+// Product fleets acquire new default engines. Keep those defaults from
+// probing a developer's installed CLIs (or opening their OAuth flows).
+// Driver tests select their fixture binaries explicitly; every test server
+// inherits these unavailable defaults through PATH.
 if (process.platform !== "win32") {
   const bin = join(home, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "atomic"), "#!/bin/sh\nexit 127\n");
-  chmodSync(join(bin, "atomic"), 0o755);
+  for (const name of ["atomic", "claude", "codex", "grok", "kimi", "droid", "cursor-agent", "muse", "vibe", "vibe-acp", "qwen", "hermes", "pi", "agy", "gemini", "opencode"]) {
+    writeFileSync(join(bin, name), "#!/bin/sh\nexit 127\n");
+    chmodSync(join(bin, name), 0o755);
+  }
   process.env.PATH = [bin, process.env.PATH].filter(Boolean).join(delimiter);
 }
 process.env.ATOMIC_BUNDLED_DEFAULTS = "0";

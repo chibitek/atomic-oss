@@ -114,7 +114,7 @@ describe("message-db", () => {
     insertMessage("other-bot", msg("m4", "another bot's audit found broken links too"));
     insertMessage("own-a", { ...msg("m5", "audit broken links"), kind: "activity" });
 
-    // all query words must match; the richest match ranks first; the other
+    // all query words match here; the richest match ranks first; the other
     // bot's thread never appears because scoping happens in SQL
     const hits = recallMessages("audit broken links", ["own-a", "own-b"]);
     expect(hits.map((hit) => hit.messageId)).toEqual(["m1"]);
@@ -154,6 +154,40 @@ describe("message-db", () => {
     expect(recallMessages("broken links", ["own-a"])).toHaveLength(1);
     deleteThread("own-a");
     expect(recallMessages("audit", ["own-a", "own-b"])).toEqual([]);
+  });
+
+  it("recall falls back to any-word, word-start matches only when no message has every word", () => {
+    insertMessage("own-a", msg("m1", "Plan an email to clients about our commiemtbey ti our clients and the 2027 Managed Intelligence package", { role: "user" }));
+    insertMessage("own-a", msg("m2", "chieOS PDF is notarized for macOS; Windows and Linux builds do not exist yet", { role: "bot" }));
+    insertMessage("other-bot", msg("m3", "client announcement commitment draft"));
+
+    // every word present: the strict search answers, nothing is marked partial
+    const strict = recallMessages("chieOS PDF Windows", ["own-a"]);
+    expect(strict.map((hit) => hit.messageId)).toEqual(["m2"]);
+    expect(strict[0]!.partial).toBeUndefined();
+
+    // no message holds every word: the closest partial matches come back,
+    // the one carrying the most words first, each marked partial
+    const loose = recallMessages("client announcement draft chieOS PDF coming soon", ["own-a"]);
+    expect(loose.map((hit) => hit.messageId)).toEqual(["m2", "m1"]);
+    expect(loose.every((hit) => hit.partial === true)).toBe(true);
+
+    // a typo in the stored text still matches the word it meant
+    expect(recallMessages("commitment to our clients 2099", ["own-a"]).map((hit) => hit.messageId)).toEqual(["m1"]);
+    // and another ending of the same word
+    expect(recallMessages("announcing intelligent packages", ["own-a"]).map((hit) => hit.messageId)).toEqual(["m1"]);
+
+    // still scoped: the other bot's thread never comes back, even loosely
+    expect(recallMessages("announcement commitment", ["own-a"]).map((hit) => hit.messageId)).toEqual(["m1"]);
+    // filler alone never turns into a match-everything search
+    expect(recallMessages("the on what", ["own-a"])).toEqual([]);
+    // nothing related at all is still a miss
+    expect(recallMessages("quarterly payroll", ["own-a"])).toEqual([]);
+
+    // memory files get the same fallback
+    indexMemoryFile("bot-a", "MEMORY.md", "- the client announcment draft lives in Reports\n", { mtimeMs: 1000, bytes: 50 });
+    expect(recallMemory("client announcement draft", "bot-a")[0]).toMatchObject({ file: "MEMORY.md", partial: true });
+    expect(recallMemory("client draft", "bot-a")[0]!.partial).toBeUndefined();
   });
 
   it("recall by time: a window on ranked hits, a newest-first listing without words", () => {
@@ -368,6 +402,44 @@ describe("message-db", () => {
     expect(path.at(-1)?.text).toBe("edited");
     // both branches survive in the tree
     expect(reloaded.messagesFor(bot.threadId).filter((m) => m.parentId === first.parentId)).toHaveLength(2);
+  });
+});
+
+describe("messages_thread_at", () => {
+  beforeEach(() => {
+    closeMessageDb();
+    rmSync(DATA_DIR, { recursive: true, force: true });
+    mkdirSync(DATA_DIR, { recursive: true });
+  });
+
+  it("plans a thread's latest rows on messages_thread_at", () => {
+    for (let thread = 0; thread < 4; thread += 1) {
+      for (let n = 0; n < 50; n += 1) {
+        insertMessage(`thread-${thread}`, msg(`m-${thread}-${n}`, "hello from the bot", { role: "bot", at: n }));
+      }
+    }
+    closeMessageDb();
+    const raw = new DatabaseSync(join(DATA_DIR, "messages.db"));
+    const planOf = (sql: string) => raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all()
+      .map((row) => String((row as { detail: string }).detail))
+      .join("\n");
+    try {
+      // Same statements as latestSaidByBot and latestMessageAts.
+      const said = planOf(
+        "SELECT thread_id, id, at, head FROM (" +
+          "SELECT m.thread_id, m.id, m.at, substr(m.text, 1, 400) AS head, " +
+          "ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY m.at DESC) AS rn " +
+          "FROM messages m " +
+          "WHERE m.kind = 'text' AND m.role = 'bot' AND m.text IS NOT NULL AND m.at >= ? AND m.thread_id IN (?, ?) " +
+          "AND (json_extract(m.json, '$.from.botId') IS NULL OR json_extract(m.json, '$.from.botId') = ?)" +
+          ") WHERE rn = 1 ORDER BY at DESC LIMIT ?",
+      );
+      const ats = planOf("SELECT thread_id, MAX(at) AS at FROM messages WHERE thread_id IN (?, ?) GROUP BY thread_id");
+      expect(said).toContain("messages_thread_at");
+      expect(ats).toContain("messages_thread_at");
+    } finally {
+      raw.close();
+    }
   });
 });
 

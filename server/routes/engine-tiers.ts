@@ -2,7 +2,7 @@
 //   GET  /api/engine-tiers                 every tier's ladder, with each engine's health
 //   PUT  /api/engine-tiers/ladders/:tier   { ladder: LadderEntry[] | null }  (null resets it)
 //   PUT  /api/engine-tiers/classes/:tier   { modelClass: "Mezcal" | ... | null }  (null resets it)
-//   PUT  /api/engine-tiers/include-free     { includeFree: boolean }  ("Include free models in Auto", docs/specs/free-models-in-auto)
+//   PUT  /api/engine-tiers/include-free     { includeFree: boolean }  ("Allow free models", docs/specs/free-models-in-auto)
 //   PUT  /api/engine-tiers/connection-run-out { connectionRunOut: "ask" | "ask-before-paid" | "keep-going" }
 //   GET  /api/engine-tiers/rebalance       per visible bot: current engine, tier, proposals
 //   POST /api/engine-tiers/rebalance       { changes: RebalanceChange[] }; only the listed bots change
@@ -15,11 +15,11 @@
 // Ordinary settings (admin scope by path), but never from a bot: a request
 // that presents a bot's internal capability token is refused.
 import type { IncomingMessage } from "node:http";
-import { DEFAULT_CONNECTION_RUN_OUT, isBotTier, isConnectionRunOutPolicy, isModelClass, MODEL_CLASSES, type BotTier,
+import { ATOMIC_AUTO_RUNG, DEFAULT_CONNECTION_RUN_OUT, isBotTier, isConnectionRunOutPolicy, isModelClass, MODEL_CLASSES, type BotTier,
   type LadderEntry, type ModelClass, type RebalanceChange, type RebalanceResult } from "../../shared/engine-tiers.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import type { EngineCandidate } from "../harness-import/engine-policy.ts";
-import { checkedLadder, rebalanceRow, withLadder, withTierClass, type EngineTiersConfig, type LadderContext } from "../engine-tiers.ts";
+import { botTier, checkedLadder, needsDelegation, needsWorkspaceFiles, resolveLadder, rebalanceRow, withLadder, withTierClass, type EngineTiersConfig, type LadderContext } from "../engine-tiers.ts";
 import { engineTiersView, type EngineRestView } from "../engine-tiers-view.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -34,6 +34,8 @@ export interface EngineTierBot {
   chiefOfStaff?: boolean;
   tier?: BotTier;
   enginePin?: boolean;
+  modelClass?: ModelClass;
+  repoIds?: readonly string[];
   modelSelection: ModelSelection;
 }
 
@@ -57,7 +59,7 @@ export interface EngineTierRouteDeps {
   refuse(botId: string): LadderContext["refuse"];
   busy(botId: string): boolean;
   /** Durable tier change (Store.setEngineTier); returns false when the bot is gone. */
-  apply(botId: string, change: { tier: BotTier; enginePin: boolean; modelSelection?: ModelSelection }): boolean;
+  apply(botId: string, change: { tier: BotTier; enginePin: boolean; modelClass?: ModelClass; modelSelection?: ModelSelection }): boolean;
   /** Resting engines (server/engine-rest.ts), for health and history. */
   rests(): EngineRestView;
   /** Rest an installed engine as if it ran out of tokens (reason
@@ -170,6 +172,29 @@ export function createEngineTierRoutes(deps: EngineTierRouteDeps): RouteHandler 
       const { connectionRunOut: _was, ...rest } = (deps.engineTiers() as EngineTiersConfig | undefined) ?? { ladders: {} };
       deps.saveEngineTiers(value === DEFAULT_CONNECTION_RUN_OUT ? rest : { ...rest, connectionRunOut: value });
       return json(res, 200, await view());
+    }
+
+    if (path === "/api/engine-tiers/move-to-atomic" && method === "POST") {
+      if (deps.disabled()) return disabled();
+      const body = await readBody(req).catch(() => undefined);
+      const includePinned = Boolean(body && typeof body === "object" && !Array.isArray(body) && (body as Record<string, unknown>).includePinned === true);
+      const candidates = await deps.candidates();
+      const result: RebalanceResult = { applied: [], skipped: [] };
+      for (const bot of deps.bots(auth)) {
+        const skip = (reason: string) => result.skipped.push({ botId: bot.id, reason });
+        if (bot.enginePin && !includePinned) { skip("pinned; keeping your choice"); continue; }
+        if (deps.busy(bot.id)) { skip("working; try again when it finishes"); continue; }
+        const tier = botTier(bot);
+        const { choice } = resolveLadder([ATOMIC_AUTO_RUNG], bot.modelSelection, {
+          candidates, needsDelegation: needsDelegation(tier, bot), needsWorkspaceFiles: needsWorkspaceFiles(tier, bot), refuse: deps.refuse(bot.id),
+        });
+        if (!choice) { skip("Atomic Engine is not available for this bot"); continue; }
+        if (!deps.apply(bot.id, { tier, enginePin: false, ...(bot.modelClass ? { modelClass: bot.modelClass } : {}), modelSelection: choice.selection })) {
+          skip("no such bot"); continue;
+        }
+        result.applied.push(bot.id);
+      }
+      return json(res, 200, result);
     }
 
     if (path === "/api/engine-tiers/rebalance" && method === "GET") {

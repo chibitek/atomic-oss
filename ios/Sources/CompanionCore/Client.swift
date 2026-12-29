@@ -540,6 +540,15 @@ public struct SendReceipt: Decodable, Sendable {
     }
 }
 
+/// What a message sent while the bot is working should do.
+public enum BusyFollowUp: String, Hashable, Sendable {
+    /// Wait and run after the current turn finishes. Never interrupts.
+    case queue
+    /// Ask the running turn to take the words in. Never interrupts: when the
+    /// engine cannot, the computer queues the words instead.
+    case steer
+}
+
 /// The exact conversation a retriable send belongs to. Carrying the thread
 /// as well as the bot/room id prevents a Share Extension retry from landing
 /// in a different task if the desktop switches tasks while iOS is suspended.
@@ -1080,6 +1089,21 @@ public struct CompanionClient: Sendable {
         )
     }
 
+    public func remoteMarketplace(_ action: RemoteMarketplaceAction = .load) async throws -> RemoteMarketplace {
+        switch action {
+        case .load:
+            break
+        case let .claude(enabled):
+            return try await send(try makeRequest("PATCH", "/api/marketplace/preferences", body: ["claudeEnabled": enabled]), as: RemoteMarketplace.self)
+        case let .server(name, enabled):
+            guard name.range(of: #"^[a-z][a-z0-9_-]{0,31}$"#, options: .regularExpression) != nil else { throw APIError.badURL }
+            return try await send(try makeRequest("PATCH", "/api/marketplace/servers/\(name)", body: ["enabled": enabled]), as: RemoteMarketplace.self)
+        case let .add(featuredID):
+            _ = try await addFeaturedMcpServer(featuredID)
+        }
+        return try await send(try makeRequest("GET", "/api/marketplace/catalog"), as: RemoteMarketplace.self)
+    }
+
     public func instances() async throws -> [Instance] {
         try await send(try makeRequest("GET", "/api/instances"), as: InstanceList.self).instances
     }
@@ -1149,6 +1173,11 @@ public struct CompanionClient: Sendable {
         var body: [String: Any]? = mode.map { ["mode": $0] }
         if let nonce { body?["nonce"] = nonce }
         return try await send(try makeRequest(mode == nil ? "GET" : "POST", "/api/bots/\(botId)/work-mode", body: body), as: BotWorkModeStatus.self)
+    }
+
+    /// "Allow free models" for Atomic Engine (Auto), the desktop's same setting.
+    public func setIncludeFree(_ includeFree: Bool) async throws {
+        _ = try await send(try makeRequest("PUT", "/api/engine-tiers/include-free", body: ["includeFree": includeFree]), as: IncludeFreeResponse.self)
     }
 
     public func workModeSettings(allowed: [String]? = nil) async throws -> WorkModeSettings {
@@ -1221,6 +1250,68 @@ public struct CompanionClient: Sendable {
         return try await send(try makeRequest("POST", "/api/repos/github/clone", body: body), as: Started.self).job
     }
 
+
+    // MARK: Gemini Live Full-Duplex Voice (GeminiLive.swift)
+
+    public func geminiLiveStatus() async throws -> GeminiLiveStatus {
+        try await send(try makeRequest("GET", "/api/gemini-live/status"), as: GeminiLiveStatus.self)
+    }
+
+    public func createGeminiLiveSession(
+        botId: String,
+        model: String? = nil,
+        voice: String? = nil,
+        language: String? = nil
+    ) async throws -> GeminiLiveSession {
+        var body: [String: Any] = ["botId": botId]
+        if let model, !model.isEmpty { body["model"] = model }
+        if let voice, !voice.isEmpty { body["voice"] = voice }
+        if let language, !language.isEmpty { body["language"] = language }
+        return try await send(
+            try makeRequest("POST", "/api/gemini-live/session", body: body),
+            as: GeminiLiveSession.self
+        )
+    }
+
+    public func revokeGeminiLiveSession(interactionId: String, authToken: String) async throws {
+        try await send(
+            try makeRequest(
+                "POST",
+                "/api/gemini-live/session/revoke",
+                body: ["interactionId": interactionId, "authToken": authToken]
+            )
+        )
+    }
+
+    public func delegateGeminiLive(botId: String, request: String) async throws -> GeminiLiveDelegation {
+        try await send(
+            try makeRequest(
+                "POST",
+                "/api/gemini-live/delegate",
+                body: ["botId": botId, "request": String(request.prefix(4_000))]
+            ),
+            as: GeminiLiveDelegation.self
+        )
+    }
+
+    public func pollGeminiLiveDelegation(id: String) async throws -> GeminiLiveDelegation {
+        try await send(
+            try makeRequest("GET", "/api/gemini-live/delegations/\(id)"),
+            as: GeminiLiveDelegation.self
+        )
+    }
+
+    public func controlGeminiLive(botId: String, action: String) async throws -> GeminiLiveControlResponse {
+        try await send(
+            try makeRequest(
+                "POST",
+                "/api/gemini-live/control",
+                body: ["botId": botId, "action": action]
+            ),
+            as: GeminiLiveControlResponse.self
+        )
+    }
+
     // MARK: PAW (Paw.swift)
 
     public func paw() async throws -> PawStatus {
@@ -1281,6 +1372,16 @@ public struct CompanionClient: Sendable {
             "/api/threads/\(threadId)/messages/\(messageId)/file",
             body: ["path": path]
         )
+        return try await downloadedFile(request, fallbackPath: path)
+    }
+
+    /// One file of a Team Room or Channel, by the message that carries it.
+    public func teamRoomFile(roomId: String, file: TeamRoomFile) async throws -> DownloadedFile {
+        guard Self.validTeamRoomID(roomId), Self.validTeamRoomID(file.id) else { throw APIError.badURL }
+        return try await downloadedFile(try makeRequest("GET", "/api/team-rooms/\(roomId)/files/\(file.id)"), fallbackPath: file.name)
+    }
+
+    private func downloadedFile(_ request: URLRequest, fallbackPath: String) async throws -> DownloadedFile {
         let (data, response) = try await perform(request)
         try Self.check(response, data)
         guard let http = response as? HTTPURLResponse else {
@@ -1288,10 +1389,10 @@ public struct CompanionClient: Sendable {
         }
         if http.expectedContentLength > Self.maximumFileDownloadBytes ||
             data.count > Self.maximumFileDownloadBytes {
-            throw APIError.transport("That file is larger than 25 MB.")
+            throw APIError.transport("That file is larger than 1 GB.")
         }
         let disposition = http.value(forHTTPHeaderField: "Content-Disposition")
-        let filename = Self.downloadFilename(from: disposition, fallbackPath: path)
+        let filename = Self.downloadFilename(from: disposition, fallbackPath: fallbackPath)
         let rawContentType = http.value(forHTTPHeaderField: "Content-Type") ?? ""
         let contentType = AttachmentPolicy.validMIME(rawContentType)
             ? AttachmentPolicy.normalizedMIME(rawContentType)
@@ -1633,7 +1734,7 @@ public struct CompanionClient: Sendable {
               Self.validUploadMime(normalizedMime),
               data.count <= Self.maximumFileUploadBytes
         else {
-            throw APIError.transport("Choose a file up to 25 MB with a valid filename.")
+            throw APIError.transport("Choose a file up to 1 GB with a valid filename.")
         }
         var request = try makeRequest(
             "POST",
@@ -1794,7 +1895,8 @@ public struct CompanionClient: Sendable {
         text: String,
         to destination: MessageDestination,
         sendId: String,
-        replyToId: String? = nil
+        replyToId: String? = nil,
+        followUp: BusyFollowUp? = nil
     ) async throws -> SendReceipt {
         let route: String
         let threadId: String
@@ -1810,6 +1912,10 @@ public struct CompanionClient: Sendable {
         }
         guard Self.validRouteID(threadId), Self.validSendID(sendId) else { throw APIError.badURL }
         var body = ["text": text, "threadId": threadId, "sendId": sendId]
+        // Mid-turn sends: "queue" (the default, additional information that
+        // runs after this turn) or "steer" (fold into the running turn when
+        // the engine can). Neither stops the running turn.
+        if let followUp, case .bot = destination { body["followUp"] = followUp.rawValue }
         // The message this one answers, as the desktop's reply sends it. The
         // computer resolves it in the same thread and quotes it to the model.
         if let replyToId {
@@ -2279,3 +2385,6 @@ public struct CompanionClient: Sendable {
         return eventStream(request: streamRequest, session: streamingSession ?? Self.streaming)
     }
 }
+
+/// The engine-tiers view the include-free route answers with; only success matters here.
+struct IncludeFreeResponse: Decodable {}

@@ -1,18 +1,18 @@
-// Bot + thread persistence. bots.json holds bot records (including the
-// thread→instance binding and per-instance resume cursors — upstream's
-// ProviderSessionDirectory, recipe step 6: persist the binding from day
-// one). messages-<threadId>.json holds the folded transcript.
+import { applyEngineTier, type EngineTierChange } from "./store-engine-tier.ts";
+// Bot/thread persistence: bots.json keeps bindings and resume cursors;
+// messages-<threadId>.json holds the folded transcript.
+// Resume cursors are persisted separately for each provider instance.
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-
 import { writeFileAtomic } from "./atomic.ts";
+import { withChibiCoordination } from "../shared/chibi-coordination.ts";
 import { loadRegistry } from "./registry-load.ts";
 import { ensureSections, readSections, changeEmptySection } from "./section-context.ts";
 import type { TeamComputers } from "./team-computers.ts";
 import { removeBotFolder, soulFile, soulHash, writeSoulMirror } from "./bot-folder.ts";
 import type { BotProfilePatch } from "./bot-profile.ts";
-import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts";
+import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts"; import { keepPickedApprovalModes } from "./approval-picks.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import * as mdb from "./message-db.ts";
 import { REMOVED_INTEGRATION_KEY } from "../shared/removed-integration.ts";
@@ -29,8 +29,8 @@ import { PersonalBotError, personalBotViolation } from "./personal-bot.ts";
 import { PERSONAL_BOT_REFUSALS, personalBotNameError } from "../shared/personal-bot.ts";
 import { isSubscriptionBot } from "../shared/subscription-bots.ts";
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../shared/approval-mode.ts";
-import { botEngineMode, engineModeFields, isBotTier, isModelClass, type BotTier, type EngineMode, type ModelClass } from "../shared/engine-tiers.ts";
-import { botTier, deriveTier } from "./engine-tiers.ts";
+import { isBotTier, isModelClass, type ModelClass } from "../shared/engine-tiers.ts";
+import { deriveTier } from "./engine-tiers.ts";
 import { ATOMIC_ENGINE_INSTANCE, harnessDrivers, harnessForName, type EngineCandidate } from "./harness-import/engine-policy.ts";
 import type { ProfileRequestChanges } from "../shared/profile-request.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
@@ -42,6 +42,7 @@ import { personAuthored } from "./verified-authorization.ts";
 import { mainThreadEligible } from "../shared/main-thread.ts";
 import type { ThreadWorktree } from "../shared/repos.ts";
 import { WATCH_THREAD_KIND, watchVideoRef } from "../shared/watch-along.ts";
+import { newestLeaf } from "./newest-leaf.ts";
 import type {
   BotActivity, GroupDefaultResponder, GroupTask as GroupTaskRecord, MausColor,
   OptionCardData, TaskClosedBy, TaskOpenedBy, TaskUsage, WireBot, WireGroup,
@@ -107,12 +108,19 @@ export interface TaskRecord extends WireTask {
    * "tier" for its bot's tier ladder (shared/engine-tiers.ts,
    * threadEngineMode). Set only with modelAuto; absent follows the bot. */
   engineClass?: ModelClass | "tier";
+  /** A person picked this thread's model by hand (the thread's model picker,
+   * without making it the bot's default). A class or Automatic set for the
+   * bot moves every other thread and never this one; choosing a class for
+   * the thread, or Reset to default, clears it. Threads saved before it
+   * existed carry it when their model differs from the bot's default and
+   * they are not Atomic's to choose (modelPicksMarked). */
+  modelPicked?: true;
 }
 
 /** TaskRecord fields no client may see. Everything else must be on WireTask:
  * the exactness assertion below fails to compile when either side drifts,
  * so a new server field forces a decision — wire-visible or private here. */
-export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextFloor" | "lastContextModel" | "surfaceSource" | "modelAuto" | "engineClass";
+export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextFloor" | "lastContextModel" | "surfaceSource" | "modelAuto" | "engineClass" | "modelPicked";
 export type TaskWireProjection = Pick<TaskRecord, Exclude<keyof TaskRecord, TaskWirePrivateKeys>>;
 type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
@@ -126,12 +134,12 @@ export const taskWireProjectionIsExact: TaskWireProjectionIsExact = true;
 export function toWireTask(task: TaskRecord): WireTask {
   const { resumeCursors: _resumeCursors, lastInstanceId: _lastInstanceId, handedMessages: _handedMessages,
     appliedCompactionId: _appliedCompactionId, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
-    surfaceSource: _surfaceSource, modelAuto: _modelAuto, engineClass: _engineClass, ...wire } = task;
+    surfaceSource: _surfaceSource, modelAuto: _modelAuto, engineClass: _engineClass, modelPicked: _modelPicked, ...wire } = task;
   return wire;
 }
 
 const TASK_PATCH_FIELDS = [
-  "readyResult", "reviewedResultId", "title", "projectId", "modelSelection", "approvalMode", "autoApprove", "alwaysAllow",
+  "readyResult", "reviewedResultId", "title", "projectId", "modelSelection", "approvalMode", "approvalPicked", "autoApprove", "alwaysAllow",
   "unread", "rewound", "archivedAt", "autoClosedAt", "pinned", "pinnedMessageId", "resumeCursors", "lastInstanceId", "cwd",
   "routineRunId", "surface", "surfaceSource", "appliedCompactionId", "contextFloor", "lastContextModel", "modelAuto", "engineClass",
 ] as const satisfies readonly (keyof TaskRecord)[];
@@ -408,6 +416,9 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
   /** Set once a bot named after an engine has been put on it at boot, so a
    * later move by a person is never undone. */
   harnessAligned?: true;
+  /** Its threads' hand-picked models are recorded (TaskRecord.modelPicked):
+   * set on every new bot, and once on load for a bot saved before. */
+  modelPicksMarked?: true;
   /** Fingerprint of the profile the generated summary was written from
    * (server/bot-summary.ts). */
   summaryBasis?: string;
@@ -418,7 +429,7 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
  * WireTask[], avatarUrl is coerced to always-present). The exactness
  * assertion fails to compile when either side drifts, so a new server
  * field forces a decision — wire-visible or private here. */
-export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "harnessAligned" | "summaryBasis";
+export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "harnessAligned" | "modelPicksMarked" | "summaryBasis";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -875,6 +886,18 @@ export class Store {
           delete task.engineClass;
           botsMigrated = true;
         }
+        if (task.modelPicked !== undefined && (task.modelPicked !== true || task.modelAuto)) {
+          delete task.modelPicked;
+          botsMigrated = true;
+        }
+        // Saved before picks were recorded: a thread on a model other than
+        // the bot's default that Atomic does not choose for is taken as
+        // picked by hand, so a class set for the bot never moves it.
+        if (!b.modelPicksMarked && !task.modelAuto && task.modelSelection &&
+          (task.modelSelection.instanceId !== b.modelSelection.instanceId || task.modelSelection.model !== b.modelSelection.model)) {
+          task.modelPicked = true;
+          botsMigrated = true;
+        }
         if (!task.resumeCursors) {
           task.resumeCursors = task === active ? (b.resumeCursors ?? {}) : {};
           botsMigrated = true;
@@ -901,6 +924,10 @@ export class Store {
         task.busy = false;
         task.activity = "idle";
         task.turnStartedAt = undefined;
+      }
+      if (!b.modelPicksMarked) {
+        b.modelPicksMarked = true;
+        botsMigrated = true;
       }
       this.mirrorActiveTask(b, active);
       b.unread = b.tasks.some((task) => task.unread);
@@ -1720,7 +1747,7 @@ export class Store {
     const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId };
     const children = t.messages.filter((m) => m.parentId === anchorId);
     t.messages.push(full);
-    mdb.appendMessage(threadId, full);
+    mdb.insertMessage(threadId, full); // the leaf stays where it was, in SQLite too
     if (full.kind === "screen") {
       for (const pruned of this.pruneScreenFrames(t)) {
         mdb.updateMessage(threadId, pruned);
@@ -1801,12 +1828,7 @@ export class Store {
   setActiveLeaf(threadId: string, messageId: string): string | null {
     const t = this.thread(threadId);
     if (!t.messages.some((m) => m.id === messageId)) return null;
-    let cur = messageId;
-    for (;;) {
-      const children = t.messages.filter((m) => m.parentId === cur);
-      if (!children.length) break;
-      cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
-    }
+    const cur = newestLeaf(t.messages, messageId);
     t.activeLeafId = cur;
     mdb.setActiveLeaf(threadId, cur);
     this.emit({ type: "thread", threadId, activeLeafId: cur });
@@ -1868,8 +1890,8 @@ export class Store {
       name,
       title: profile.title ?? "",
       description: profile.description ?? "",
-      soul: profile.soul ?? "",
-      soulHash: soulHash(profile.soul ?? ""),
+      soul: withChibiCoordination(profile.soul ?? ""),
+      soulHash: soulHash(withChibiCoordination(profile.soul ?? "")),
       notifications: true,
       color: profile.color ?? COLORS[this.bots.length % COLORS.length],
       ...(profile.mascotExpression ? { mascotExpression: profile.mascotExpression } : {}),
@@ -1892,6 +1914,7 @@ export class Store {
       tier: profile.builtin === BUILTIN_CHIBI ? "orchestrator" : profile.tier ??
         deriveTier({ name, title: profile.title ?? "", description: profile.description, soul: profile.soul, chiefOfStaff: profile.chiefOfStaff }),
       ...(profile.enginePin ? { enginePin: true } : {}),
+      modelPicksMarked: true,
       resumeCursors: {},
       createdAt: Date.now(),
     };
@@ -1982,7 +2005,8 @@ export class Store {
       }
       if (operation.fields.chiefOfStaff === false) delete next.managedSections;
       next.section = sectionKey(next.section) || undefined;
-      if (operation.fields.soul !== undefined) { next.soulHash = soulHash(operation.fields.soul); next.soulDrift = false; }
+      if (operation.action === "create") next.soul = withChibiCoordination(next.soul ?? "");
+      if (operation.action === "create" || operation.fields.soul !== undefined) { next.soulHash = soulHash(next.soul ?? ""); next.soulDrift = false; }
       changed.push(next);
     }
     const result: TeamSetupResult = { state: "applied", newTeams: request.newTeams, bots: changed.map((bot, index) => ({
@@ -2571,7 +2595,7 @@ export class Store {
       approvalGrant: bot.approvalGrant?.threadOnly && bot.approvalGrant.threadId !== threadId ? undefined : bot.approvalGrant,
       modelSelection: structuredClone(task.modelSelection ?? bot.modelSelection),
       resumeCursors: structuredClone(task.resumeCursors),
-      approvalMode: task.approvalMode ?? (task.autoApprove === undefined ? bot.approvalMode : undefined),
+      approvalMode: task.approvalMode ?? (task.autoApprove === undefined ? bot.approvalMode : undefined), approvalPicked: task.approvalPicked ?? bot.approvalPicked,
       autoApprove: task.autoApprove ?? bot.autoApprove,
       alwaysAllow: structuredClone(task.alwaysAllow ?? bot.alwaysAllow),
       unread: Boolean(task.unread),
@@ -2633,8 +2657,10 @@ export class Store {
     const patch = { modelSelection: structuredClone(selection),
       ...(resetApprovalToAsk ? { approvalMode: "ask" as const, autoApprove: false, alwaysAllow: [] } : {}) };
     // A person chose this thread's model: it is theirs now, not the ladder's.
-    const { modelAuto: _modelAuto, engineClass: _engineClass, ...chosen } = task;
+    // Only this thread: picked by hand. As the bot's default: it follows the bot.
+    const { modelAuto: _modelAuto, engineClass: _engineClass, modelPicked: _modelPicked, ...chosen } = task;
     const nextTask = persistedPin({ ...chosen, ...taskPatch, ...patch,
+      ...(updateBotDefault ? {} : { modelPicked: true as const }),
       ...(typeof taskPatch.title === "string" ? { title: taskPatch.title.trim().slice(0, 80) || UNTITLED_THREAD } : {}) });
     // Older threads may still inherit settings. Freeze their effective
     // values before updating the default so "other threads unchanged" also
@@ -2657,6 +2683,7 @@ export class Store {
       Object.assign(candidate, nextTasks[index]);
       if (!nextTasks[index].modelAuto) delete candidate.modelAuto;
       if (!nextTasks[index].engineClass) delete candidate.engineClass;
+      if (!nextTasks[index].modelPicked) delete candidate.modelPicked;
     });
     if (updateBotDefault) {
       Object.assign(bot, defaults);
@@ -2666,12 +2693,12 @@ export class Store {
     return task;
   }
 
+  keepPickedApprovalModes(): void { keepPickedApprovalModes(this.bots); this.saveBots(); }
   /** One durable write: never leave only part of a bot's threads updated. */
   setAllThreadApprovalMode(botId: string, mode: ApprovalMode, preservePlan = false): BotRecord | null {
     const bot = this.bot(botId);
     if (!bot) return null;
-    const patch = { approvalMode: mode, autoApprove: false, alwaysAllow: [] };
-    const tasks = (bot.tasks ?? []).map(task => preservePlan && approvalModeFor(this.projectBotForTask(botId, task.threadId)!) === "plan" ? { ...task } : { ...task, ...patch });
+    const patch = { approvalMode: mode, approvalPicked: mode !== "full", autoApprove: false, alwaysAllow: [] }; const tasks = (bot.tasks ?? []).map(task => preservePlan && approvalModeFor(this.projectBotForTask(botId, task.threadId)!) === "plan" ? { ...task } : { ...task, ...patch });
     const next = { ...bot, ...(preservePlan && approvalModeFor(bot) === "plan" ? {} : patch), approvalGrant: undefined, tasks };
     this.saveBots(this.bots.map(candidate => candidate === bot ? next : candidate));
     bot.tasks?.forEach((task, index) => Object.assign(task, tasks[index]));
@@ -2730,51 +2757,17 @@ export class Store {
   }
 
   /** One durable write for a bot's engine tier: its tier, its pin, and
-   * optionally its default model. Unpinning hands the bot's idle threads
-   * that still run on its previous default to the ladder; a thread whose
-   * model a person chose keeps it. Pinning leaves every thread's model as it
+   * optionally its default model. Pinning leaves every thread's model as it
    * is. Chibi stays the orchestrator.
    *
    * A class (`modelClass`) is the bot's other automatic mode: it unpins, and
    * pinning or Automatic (`enginePin` true or false, or `modelClass: null`)
-   * clears it. `followThread` hands that thread back to the bot's mode: the
-   * one a person chose the bot's class from. */
-  setEngineTier(botId: string, change: { tier?: BotTier; enginePin?: boolean; modelClass?: ModelClass | null;
-    modelSelection?: ModelSelection; followThread?: string },
+   * clears it. `followThread` (or `followThreads`) hands those threads back to the bot's mode. */
+  setEngineTier(botId: string, change: EngineTierChange,
     busy: (threadId: string) => boolean = () => false): BotRecord | null {
     const bot = this.bot(botId);
     if (!bot) return null;
-    const tier = bot.builtin === BUILTIN_CHIBI ? "orchestrator" : change.tier ?? botTier(bot);
-    const mode: EngineMode = change.modelClass ? { kind: "class", modelClass: change.modelClass }
-      : (change.enginePin ?? (change.modelClass === null ? false : undefined)) === undefined ? botEngineMode(bot)
-        : change.enginePin === true ? { kind: "pinned" } : { kind: "tier" };
-    const fields = engineModeFields(mode);
-    const enginePin = fields.enginePin === true;
-    const previous = bot.modelSelection;
-    const follows = (task: TaskRecord) => task.modelSelection !== undefined &&
-      task.modelSelection.instanceId === previous.instanceId && task.modelSelection.model === previous.model;
-    const tasks = (bot.tasks ?? []).map((task) => {
-      if (task.threadId === change.followThread) {
-        const { engineClass: _engineClass, ...followed } = task;
-        return { ...followed, modelAuto: true as const };
-      }
-      if (enginePin || task.modelAuto || busy(task.threadId) || !follows(task)) return task;
-      return { ...task, modelAuto: true as const };
-    });
-    const { enginePin: _pin, modelClass: _class, ...rest } = bot;
-    const next: BotRecord = { ...rest, tier, ...fields, tasks,
-      ...(change.modelSelection ? { modelSelection: structuredClone(change.modelSelection) } : {}) };
-    this.saveBots(this.bots.map((candidate) => candidate === bot ? next : candidate));
-    bot.tasks?.forEach((task, index) => {
-      Object.assign(task, tasks[index]);
-      if (!tasks[index].engineClass) delete task.engineClass;
-    });
-    bot.tier = tier;
-    if (enginePin) bot.enginePin = true;
-    else delete bot.enginePin;
-    if (fields.modelClass) bot.modelClass = fields.modelClass;
-    else delete bot.modelClass;
-    if (change.modelSelection) bot.modelSelection = structuredClone(change.modelSelection);
+    applyEngineTier(bot, change, busy, next => this.saveBots(this.bots.map(candidate => candidate === bot ? next : candidate)));
     this.emit({ type: "bot", botId });
     return bot;
   }
@@ -2787,11 +2780,13 @@ export class Store {
     const bot = this.bot(botId);
     const task = this.taskByThread(botId, threadId);
     if (!bot || !task) return null;
-    const nextTask: TaskRecord = { ...task, modelAuto: true, engineClass,
+    const { modelPicked: _modelPicked, ...unpicked } = task;
+    const nextTask: TaskRecord = { ...unpicked, modelAuto: true, engineClass,
       ...(selection ? { modelSelection: structuredClone(selection) } : {}) };
     this.saveBots(this.bots.map((candidate) => candidate === bot
       ? { ...bot, tasks: bot.tasks!.map((entry) => entry === task ? nextTask : entry) } : candidate));
     Object.assign(task, nextTask);
+    delete task.modelPicked;
     this.emit({ type: "bot", botId });
     return task;
   }
@@ -2820,7 +2815,7 @@ export class Store {
       resumeCursors: {},
       modelSelection: structuredClone(bot.modelSelection),
       ...(bot.enginePin ? {} : { modelAuto: true as const }),
-      approvalMode: approvalMode ?? approvalModeFor(bot),
+      approvalMode: approvalMode ?? approvalModeFor(bot), ...(approvalMode === "ask" ? { approvalPicked: true } : {}),
       autoApprove: approvalMode ? false : Boolean(bot.autoApprove),
       alwaysAllow: approvalMode ? [] : [...(bot.alwaysAllow ?? [])],
       unread: false,
@@ -3150,7 +3145,7 @@ export class Store {
    *   team it came from.
    * - Chibi is General's Chief. Another bot holding that role gives it up
    *   (and is logged), since the orchestrator is not optional. */
-  ensureBuiltinChibi(selection: ModelSelection): { chibi: BotRecord; created: boolean; adopted: boolean; demoted: string[] } {
+  ensureBuiltinChibi(selection: ModelSelection, modelClass?: ModelClass): { chibi: BotRecord; created: boolean; adopted: boolean; demoted: string[] } {
     const existing = this.builtinChibi();
     if (existing) return { chibi: existing, created: false, adopted: false, demoted: [] };
     const named = this.bots.filter((bot) => bot.chiefOfStaff && bot.name.trim() === CHIBI_NAME);
@@ -3185,6 +3180,7 @@ export class Store {
       ...CHIBI_PROFILE, modelSelection: selection, builtin: BUILTIN_CHIBI, chiefOfStaff: true, pinned: true,
       avatarUrl: CHIEF_OF_STAFF_AVATAR_URL, avatarCrop: CHIEF_OF_STAFF_AVATAR_CROP,
     });
+    if (modelClass) this.setEngineTier(chibi.id, { modelClass }); // CHIBI_DEFAULT_CLASS; a hosted workspace passes none
     console.log(`[chibi] created Atomic's built-in orchestrator (${chibi.id})`);
     return { chibi, created: true, adopted: false, demoted: demoted.map((bot) => bot.id) };
   }

@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,7 +70,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -102,6 +100,7 @@ import com.openmausbot.companion.core.ChatTarget
 import com.openmausbot.companion.core.LocalMessageLink
 import com.openmausbot.companion.core.PendingMessageAttachment
 import com.openmausbot.companion.core.QueuedSend
+import com.openmausbot.companion.core.SessionGodMode
 import com.openmausbot.companion.core.CompanionState
 import com.openmausbot.companion.core.Dictation
 import com.openmausbot.companion.core.DisplayedMessageAttachment
@@ -935,6 +934,10 @@ private fun LoadedChat(
                 preparing = preparingAttachments,
                 busy = chat.busy,
                 engineCanSteer = engineCanSteer,
+                isBot = bot != null,
+                sessionGodModeOn = bot?.let { SessionGodMode.isOn(it.workMode, it.approvalMode) },
+                onOpenComputer = bot?.let { b -> { onOpenComputer(b.id) } },
+                onStop = bot?.let { b -> { scope.launch { session.interrupt(b) } } },
                 queuedSends = queuedSends,
                 steering = steering,
                 onSteer = steerNow,
@@ -1335,7 +1338,6 @@ private const val PLUS_MILLIS = 280
 private val PLUS_SHEET_RADIUS = 28.dp
 
 /** The + becomes an ×. */
-private const val PLUS_TURN_DEGREES = 45f
 
 /** A quiet progress line above the field — `ProgressView` plus a caption on iOS. */
 @Composable
@@ -1406,6 +1408,11 @@ private fun Composer(
     preparing: Boolean,
     busy: Boolean,
     engineCanSteer: Boolean,
+    isBot: Boolean = false,
+    /** True per-session GOD MODE for this thread; null for rooms. */
+    sessionGodModeOn: Boolean? = null,
+    onOpenComputer: (() -> Unit)? = null,
+    onStop: (() -> Unit)? = null,
     queuedSends: List<QueuedSend>,
     steering: Boolean,
     onSteer: (() -> Unit)?,
@@ -1417,13 +1424,6 @@ private fun Composer(
 ) {
     val canSend = AttachmentImportRules.canSend(draft, attachments.size, preparing, sending)
     val inFlight = preparing || sending
-    // Held as the state rather than unwrapped with `by`: read inside the layer
-    // block, the turn is a new frame, not a new composition of the composer.
-    val turn = animateFloatAsState(
-        targetValue = if (plusOpen) PLUS_TURN_DEGREES else 0f,
-        animationSpec = tween(PLUS_MILLIS),
-        label = "plus",
-    )
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1518,82 +1518,71 @@ private fun Composer(
 
             ComposerAccessory.NONE -> Unit
         }
+        // Same controls, same order as the macOS composer (Erick, 2026-12-19):
+        // attach, this session's GOD MODE On/Off state, the computer, the
+        // message, then Stop while the bot works, dictation while the box is
+        // empty, and Send once there is something to send. Tap targets stay
+        // at least 48 dp.
+        val hasContent = draft.isNotBlank() || attachments.isNotEmpty()
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .chromeSheet(cornerRadius = MIN_TOUCH_TARGET / 2)
+                .heightIn(min = MIN_TOUCH_TARGET)
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             TouchTarget(
                 onClick = onTogglePlus,
                 contentDescription = if (plusOpen) "Close" else "More",
             ) {
-                Box(
+                Icon(
+                    painter = painterResource(R.drawable.ic_attach_file),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            if (sessionGodModeOn != null) {
+                val on = sessionGodModeOn
+                Row(
                     modifier = Modifier
-                        .size(44.dp)
-                        .chromeCapsule()
-                        .then(
-                            if (plusOpen) {
-                                Modifier.background(MaterialTheme.colorScheme.onSurface, CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
+                        .heightIn(min = MIN_TOUCH_TARGET)
+                        .padding(horizontal = 6.dp)
+                        .semantics(mergeDescendants = true) { },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = null,
-                        tint = if (plusOpen) {
-                            MaterialTheme.colorScheme.surface
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier
-                            .size(22.dp)
-                            .graphicsLayer { rotationZ = turn.value },
+                    Text(
+                        text = if (on) "\u26A1" else "\u270B",
+                        fontSize = 14.sp,
+                        color = if (on) MaterialTheme.colorScheme.primary else secondaryTint,
+                    )
+                    Text(
+                        text = SessionGodMode.label(on),
+                        fontSize = 12.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (on) MaterialTheme.colorScheme.primary else secondaryTint,
+                        maxLines = 1,
                     )
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    // A capsule at one line (48dp tall, 24dp corners) that keeps
-                    // those corners as the draft grows, the way Messages does.
-                    // CircleShape rounds to half the height, and a five-line
-                    // draft became a giant pill.
-                    .chromeSheet(cornerRadius = MIN_TOUCH_TARGET / 2)
-                    .heightIn(min = MIN_TOUCH_TARGET),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                // The way into the HUD that does not start with typing. iOS draws
-                // the `command` glyph here; Android's core icon set has no
-                // counterpart, and the character the feature is named after says
-                // it better than a borrowed symbol would.
+            if (onOpenComputer != null) {
                 TouchTarget(
-                    onClick = onToggleHud,
-                    contentDescription = "Slash commands",
-                    modifier = Modifier.semantics {
-                        stateDescription = if (accessory == ComposerAccessory.HUD) {
-                            "Expanded"
-                        } else {
-                            "Collapsed"
-                        }
-                    },
+                    onClick = onOpenComputer,
+                    contentDescription = "Watch $name's computer",
                 ) {
-                    Text(
-                        text = "/",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = if (accessory == ComposerAccessory.HUD) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            secondaryTint
-                        },
+                    Icon(
+                        painter = painterResource(R.drawable.ic_display),
+                        contentDescription = null,
+                        tint = secondaryTint,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
+            }
 
                 Box(
                     modifier = Modifier
@@ -1646,23 +1635,29 @@ private fun Composer(
                     )
                 }
 
+            if (busy && isBot && onStop != null) {
+                TouchTarget(onClick = onStop, contentDescription = "Stop") {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = null,
+                        tint = secondaryTint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            // Recording keeps its button, even once words fill the box or a
+            // turn starts, so the way to stop stays visible.
+            if (dictationListening || (!busy && !hasContent)) {
                 TouchTarget(
                     onClick = onToggleDictation,
-                    contentDescription = if (dictationListening) {
-                        "Stop dictation"
-                    } else {
-                        "Start dictation"
-                    },
+                    contentDescription = if (dictationListening) "Stop dictation" else "Start dictation",
                 ) {
                     Box(
                         modifier = Modifier
                             .size(32.dp)
                             .background(
-                                if (dictationListening) {
-                                    Color.Red.copy(alpha = 0.2f)
-                                } else {
-                                    secondaryTint.copy(alpha = 0.12f)
-                                },
+                                if (dictationListening) Color.Red.copy(alpha = 0.2f) else Color.Transparent,
                                 CircleShape,
                             ),
                         contentAlignment = Alignment.Center,
@@ -1670,12 +1665,14 @@ private fun Composer(
                         Icon(
                             painter = painterResource(R.drawable.ic_mic),
                             contentDescription = null,
-                            tint = if (dictationListening) Color.Red else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(16.dp),
+                            tint = if (dictationListening) Color.Red else secondaryTint,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
+            }
 
+            if (hasContent) {
                 TouchTarget(onClick = onSend, enabled = canSend) {
                     Box(
                         modifier = Modifier

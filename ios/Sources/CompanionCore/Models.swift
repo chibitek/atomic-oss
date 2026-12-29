@@ -308,6 +308,7 @@ public struct GoalRun: Codable, Hashable, Sendable {
     public var goal: String
     public var status: Status
     public var coordinatorName: String?
+    public var godMode: GodModeGoal? = nil
     public var turnCount: Int
     public var maxTurns: Int
     public var detail: String?
@@ -350,11 +351,12 @@ public struct GoalRun: Codable, Hashable, Sendable {
 /// The card a bot's open_marketplace call leaves in the transcript
 /// (shared/wire.ts MarketplaceCardData). `featured` can be added from the
 /// phone; `claude` connects through the person's Claude account on the Mac;
+/// `added` is a server already on the computer that this bot may still need permission for;
 /// `none` matched nothing and only offers to send the idea to Chibitek.
 public struct MarketplaceCardData: Codable, Hashable, Sendable {
     public var query: String
     public var name: String
-    /// "featured:<id>" or "claude:<id>"; absent with source none.
+    /// "added:<server>", "featured:<id>" or "claude:<id>"; absent with source none.
     public var serverId: String?
     public var source: String
 
@@ -436,6 +438,7 @@ public struct BotTask: Codable, Hashable, Sendable {
     public var waitingOnTeammate: Bool?
     public var unread: Bool?
     public var approvalMode: String?
+    public var approvalPicked: Bool? = nil
     public var autoApprove: Bool?
     public var alwaysAllow: [String]?
     public var projectId: String?
@@ -538,6 +541,10 @@ public struct QueuedSend: Codable, Hashable, Identifiable, Sendable {
 public struct Bot: Codable, Hashable, Identifiable, Sendable {
     public var workMode: String? = nil
     public var workModeWorkspaceOverride: Bool? = nil
+    /// Workspace GOD MODE reaches this bot; a level picked on it or on a
+    /// thread (approvalPicked) still wins.
+    public var workspaceBypass: Bool? = nil
+    public var approvalPicked: Bool? = nil
     public var id: String
     public var threadId: String
     public var name: String
@@ -662,7 +669,13 @@ public struct Bot: Codable, Hashable, Identifiable, Sendable {
         view.waitingOnTeammate = task?.waitingOnTeammate ?? (selectedThreadId == threadId ? waitingOnTeammate : false)
         view.unread = task?.unread ?? (selectedThreadId == threadId ? unread : false)
         view.approvalMode = task?.approvalMode ?? task?.autoApprove.map { $0 ? "auto" : "ask" } ?? approvalMode
-        if workMode != nil { view.workMode = workModeWorkspaceOverride == true ? "full" : view.approvalMode ?? "ask" }
+        if workMode != nil {
+            // A level picked in this thread wins over workspace GOD MODE.
+            let covered = workspaceBypass.map { $0 && view.approvalMode != "plan" && !(task?.approvalPicked ?? approvalPicked ?? false) }
+                ?? (workModeWorkspaceOverride == true)
+            view.workMode = covered ? "full" : view.approvalMode ?? "ask"
+            view.workModeWorkspaceOverride = covered
+        }
         view.autoApprove = task?.autoApprove ?? autoApprove
         view.alwaysAllow = task?.alwaysAllow ?? alwaysAllow
         if selectedThreadId != threadId {

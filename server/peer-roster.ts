@@ -43,9 +43,18 @@ export interface RosterMember {
   subscription?: unknown;
 }
 
+// Read live workspace policy at dispatch too, so queued work cannot retain an old grant.
+let collaborationEnabled = () => false;
+export function setCollaborationReader(read: () => boolean): void {
+  collaborationEnabled = read;
+}
+export function collaborationAllows(from: { builtin?: string }, target: { builtin?: string }): boolean {
+  return collaborationEnabled() || isPrimaryBot(from) || isPrimaryBot(target);
+}
+
 const sectionKey = (section?: string): string => section?.trim() || "";
 
-export const PEER_ACCESS_HELP = "Call list_bots for reachable teammates. Every bot can reach its own team, the Chief that manages its team, and Chibi; Chibi, the Primary Bot, can reach every company bot; if the intended bot is missing, ask the user to check team membership and this bot's allowed peers. A Chief's access to another team does not give that team's bots access to each other's teams. Do not use computer control to bypass this.";
+export const PEER_ACCESS_HELP = "Call list_bots for reachable teammates. Bots collaborate within existing team and privacy boundaries unless the person turned that off in Settings > General, which leaves only Chibi; Chibi, the Primary Bot, can reach every company bot; if the intended bot is missing, ask the user to check team membership and this bot's allowed peers. A Chief's access to another team does not give that team's bots access to each other's teams. Do not use computer control to bypass this.";
 
 /** Chibi, the Primary Bot, acts for the person across the whole company, so
  * it reaches and manages every company bot in every team, today's and any
@@ -139,7 +148,7 @@ export function peerStatusWords(status: PeerStatus): string {
  * written by an older build) falls back to the unset rule rather than
  * throwing mid-turn: the list is operator-owned local state, so degrading to
  * the documented default is safer than failing a turn. */
-export const peerAllowed = (
+const peerAccessAllowed = (
   from: { id?: string; peers?: string[]; visibility?: unknown; personal?: unknown; builtin?: string; subscription?: unknown },
   target: string | { id: string; visibility?: unknown; personal?: unknown; builtin?: string; subscription?: unknown },
 ): boolean => {
@@ -159,6 +168,10 @@ export const peerAllowed = (
   // until an admin restricts one.
   return typeof target === "string" || sameAudience(from.visibility, target.visibility);
 };
+
+/** Workspace collaboration never overrides the existing peer or privacy restrictions. */
+export const peerAllowed: typeof peerAccessAllowed = (from, target) =>
+  collaborationAllows(from, typeof target === "string" ? {} : target) && peerAccessAllowed(from, target);
 
 /** Whether `from` may contact `target`: a bot in its own team or a team it
  * manages as Chief, the Chief that manages its own team, or Chibi, the
@@ -239,13 +252,11 @@ export function resolveTeammate<T extends RosterMember>(
   return { error: `No bot with id or name "${shown}" — call list_bots and copy the exact id from the result. ${PEER_ACCESS_HELP}` };
 }
 
-/** Who carries a message `from` may not send to another team itself: the
- * Chief that manages its team, else Chibi, the Primary Bot. Bots on one team
- * talk directly; across teams they go through their orchestrator unless the
- * owner granted the team (Erick's rule, 2026-10-27). */
+/** Chibi routes work first. A team Chief is a fallback only when reachable
+ * under the workspace collaboration policy and the existing access rules. */
 export function orchestratorFor<T extends RosterMember>(bots: readonly T[], from: RosterMember): T | undefined {
   const reachable = reachablePeers(bots, from);
-  return reachable.find(bot => coordinatorSupervises(bot, from)) ?? reachable.find(bot => reachesEveryTeam(bot));
+  return reachable.find(bot => reachesEveryTeam(bot)) ?? reachable.find(bot => coordinatorSupervises(bot, from));
 }
 
 /** coordinate_bots' bot_ids, resolved. A one-to-one message to a bot on a
@@ -268,9 +279,9 @@ export function routeTeammates<T extends RosterMember>(
     const resolved = resolveTeammate(bots, from, raw);
     const named = bots.filter(bot => !bot.hidden && fold(bot.name) === fold(raw));
     const target = "error" in resolved ? named.length === 1 ? named[0] : undefined : bots.find(bot => bot.id === resolved.id);
-    const crossTeam = oneToOne && target && !target.hidden && target.id !== from.id &&
-      peerAllowed(from, target) && !canContactTeamOf(from, target);
-    const orchestrator = crossTeam ? orchestratorFor(bots, from) : undefined;
+    const needsRelay = oneToOne && target && !target.hidden && target.id !== from.id &&
+      peerAccessAllowed(from, target) && (!collaborationAllows(from, target) || !canContactTeamOf(from, target));
+    const orchestrator = needsRelay ? orchestratorFor(bots, from) : undefined;
     if (target && orchestrator) {
       via = orchestrator;
       intended.push({ raw, target });
@@ -283,8 +294,8 @@ export function routeTeammates<T extends RosterMember>(
   const names = intended.map(({ target }) => `${peerName(target.name)} (id: ${target.id})`).join(", ");
   return {
     botIds: [...new Set([...botIds, via.id])],
-    message: `Relayed by Atomic: ${peerName(from.name)} asked to reach ${names} on another team, which it may not message directly. Route this to them or their orchestrator.\n\n${message}`,
-    relayed: `${intended.map(({ raw }) => `"${peerName(raw) || raw}"`).join(", ")} is on another team, so this went to ${peerName(via.name)}, your orchestrator, to route.`,
+    message: `Relayed by Atomic: ${peerName(from.name)} asked to reach ${names} which it may not message directly. Route this to them or their orchestrator.\n\n${message}`,
+    relayed: `${intended.map(({ raw }) => `"${peerName(raw) || raw}"`).join(", ")} cannot be contacted directly, so this went to ${peerName(via.name)}, your orchestrator, to route.`,
   };
 }
 

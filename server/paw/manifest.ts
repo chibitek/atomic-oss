@@ -73,7 +73,7 @@ export function defaultManifest(organization = "", template = "empty"): PawManif
     budget: { tokens: DEFAULT_BUDGET_TOKENS },
     load: DEFAULT_LOAD_RULES.map((rule) => ({ ...rule, match: [...rule.match], files: [...rule.files] })),
     files: {},
-    sync: { source: "local", localSource: "", history: { repo: DEFAULT_HISTORY_REPO } },
+    sync: { source: "nexus", localSource: "", history: { repo: DEFAULT_HISTORY_REPO } },
   };
 }
 
@@ -157,7 +157,8 @@ export function normalizeManifest(raw: unknown): PawManifest {
     load: load.length ? load : base.load,
     files,
     sync: {
-      source: sync.source === "nexus" ? "nexus" : "local",
+      // Nexus is the default; only an explicit source: local keeps a folder.
+      source: sync.source === "local" ? "local" : "nexus",
       localSource: text(sync.localSource, 4096),
       history: { repo: /^[\w.-]+\/[\w.-]+$/.test(text(history.repo, 200)) ? text(history.repo, 200) : DEFAULT_HISTORY_REPO },
     },

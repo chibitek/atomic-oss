@@ -112,6 +112,7 @@ const ACCOUNT_BRANDS: Readonly<Record<string, Brand>> = {
   bedrock: { key: "bedrock", name: "Amazon Bedrock", group: "apiKeys" },
   azureOpenai: { key: "azure-openai", name: "Azure OpenAI", group: "apiKeys" },
   vertexAi: { key: "vertex-ai", name: "Google Vertex AI", group: "apiKeys" },
+  abliteration: { key: "abliteration", name: "Abliteration", group: "apiKeys" },
 };
 
 /** Hosts a harness reaches, by the id it prefixes its models with. */
@@ -134,6 +135,7 @@ const HOST_BRANDS: Readonly<Record<string, Brand>> = {
   "zai-coding-plan": sub("zai-coding-plan", "Z.ai GLM"),
   moonshotai: { key: "moonshot", name: "Moonshot", group: "apiKeys" },
   "github-copilot": { key: "github-copilot", name: "GitHub Copilot", group: "subscriptions" },
+  abliteration: { key: "abliteration", name: "Abliteration", group: "apiKeys" },
 };
 
 /** Local model servers (server/drivers/local-inject.ts LOCAL_HOSTS). */

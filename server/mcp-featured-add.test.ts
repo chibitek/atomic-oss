@@ -48,6 +48,12 @@ describe("featured list", () => {
     expect(MCP_FEATURED.filter((item) => item.category === "security").map((item) => item.id)).toContain("huntress");
   });
 
+  it("features Higgsfield as a design server over streamable HTTP", () => {
+    expect(MCP_FEATURED.find((item) => item.id === "higgsfield")).toMatchObject({
+      name: "Higgsfield", category: "design", url: "https://mcp.higgsfield.ai/mcp", transport: "http",
+    });
+  });
+
   it("lists only vendors' own servers: Zapier is the one broker allowed", () => {
     const hosts = MCP_FEATURED.map((item) => new URL(item.url).hostname);
     for (const broker of ["composio", "pipedream", "make.com", "n8n", "smithery", "mcpbundles", "truto"]) {
@@ -101,12 +107,15 @@ describe("marketplace routes", () => {
     expect(await featured.json()).toMatchObject({ added: "linear", oauth: true });
     expect(config().linear).toMatchObject({ enabled: false, command: "npx", args: ["-y", MCP_REMOTE_PACKAGE, "https://mcp.linear.app/mcp"] });
 
-    // a community registry server, or a featured id that does not exist
+    // without a registry client wired, a registry server, or a featured id
+    // that does not exist (registry adds are covered in mcp-public-registry.test.ts)
     for (const id of ["com.caribooks/quickbooks", "io.github.acme/files", "featured:nope"]) {
       const refused = await post(base, { id, values: { TOKEN: "t" } });
       expect(refused.status).toBe(404);
-      expect(await refused.json()).toMatchObject({ error: expect.stringContaining("Only official Marketplace servers") });
     }
+    expect(await (await post(base, { id: "featured:nope" })).json()).toMatchObject({
+      error: expect.stringContaining("not in the featured list"),
+    });
     expect(Object.keys(config())).toEqual(["linear"]);
     // the open registry listing is gone
     expect((await fetch(`${base}/api/mcp/registry?search=quickbooks`)).status).toBe(404);

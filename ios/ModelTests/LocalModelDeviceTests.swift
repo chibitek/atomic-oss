@@ -104,4 +104,40 @@ final class LocalModelDeviceTests: XCTestCase {
         if env["ATOMIC_BENCH_REMOVE"] == "1" { try await store.remove(model) }
         #endif
     }
+
+    /// Times the on-device reply voice: one load, then two utterances, so the
+    /// second shows the warm cost Walkie pays per sentence.
+    /// Prints one ATOMIC_LOCAL_VOICE line per utterance.
+    ///
+    /// Opt in, on a physical device (downloads about 1.7 GB the first time):
+    ///   TEST_RUNNER_ATOMIC_VOICE=1 xcodebuild ... \
+    ///     -only-testing:AtomicModelTests/LocalModelDeviceTests/testLocalVoiceTiming test
+    /// Weights stay installed afterwards unless TEST_RUNNER_ATOMIC_VOICE_REMOVE=1.
+    func testLocalVoiceTiming() async throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Requires a physical device with Metal.")
+        #else
+        let env = ProcessInfo.processInfo.environment
+        guard env["ATOMIC_VOICE"] == "1" else { throw XCTSkip("Set TEST_RUNNER_ATOMIC_VOICE=1 to time the on-device voice.") }
+        let voice = try XCTUnwrap(DownloadableModel.voiceCatalog.first)
+        print(DeviceMemoryProbe.measure().logLine)
+        let store = DownloadedModelStore.applicationSupport()
+        if await store.installedDirectory(voice) == nil { try await store.download(voice) { _, _ in } }
+        let installed = await store.installedDirectory(voice)
+        let directory = try XCTUnwrap(installed)
+        let engine = LocalVoiceEngine()
+        let lines = ["The build finished and every test passed.", "Three tasks are due tomorrow morning."]
+        for (index, line) in lines.enumerated() {
+            let start = Date()
+            let wav = try await engine.speech(line, speaker: .ukMale, model: voice, directory: directory)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            // 16-bit mono at 24 kHz after the 44-byte header.
+            let audioMs = (wav.count - 44) * 1000 / (2 * 24_000)
+            XCTAssertGreaterThan(audioMs, 300, "Utterance \(index + 1) is too short to be speech")
+            print("ATOMIC_LOCAL_VOICE {\"utterance\":\(index + 1),\"wallMs\":\(ms),\"audioMs\":\(audioMs),\"realtime\":\(String(format: "%.2f", Double(audioMs) / Double(max(ms, 1))))}")
+        }
+        await engine.release(reason: "timing finished")
+        if env["ATOMIC_VOICE_REMOVE"] == "1" { try await store.remove(voice) }
+        #endif
+    }
 }

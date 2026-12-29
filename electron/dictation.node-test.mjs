@@ -10,6 +10,10 @@ import { test } from "node:test";
 
 import { createDictation, runPaths } from "./dictation.mjs";
 
+// The helper is a macOS app on a Unix socket with POSIX modes (phase 1 is
+// macOS only); Windows has neither, so the socket tests run off Windows.
+const unixSocket = { skip: process.platform === "win32" && "macOS helper on a Unix socket" };
+
 function fixture({ hipaa = false, cleanupText = "Hello there." } = {}) {
   // short path: a Unix socket path must stay under ~104 bytes
   const userData = mkdtempSync(join(tmpdir(), "omb-dict-"));
@@ -80,7 +84,7 @@ test("off by default: nothing listens and nothing launches", () => {
   }
 });
 
-test("turning it on launches the helper with a private socket and token", async () => {
+test("turning it on launches the helper with a private socket and token", unixSocket, async () => {
   const f = fixture();
   try {
     await f.dictation.set({ enabled: true });
@@ -96,7 +100,7 @@ test("turning it on launches the helper with a private socket and token", async 
   }
 });
 
-test("the helper gets its config on hello; wrong-token messages are ignored", async () => {
+test("the helper gets its config on hello; wrong-token messages are ignored", unixSocket, async () => {
   const f = fixture({ hipaa: true });
   try {
     await f.dictation.set({ enabled: true, shortcut: "Ctrl+Alt+K" });
@@ -126,7 +130,7 @@ test("the helper gets its config on hello; wrong-token messages are ignored", as
   }
 });
 
-test("auto-correct goes to the server with the opt-in; takes remember the app, never the words", async () => {
+test("auto-correct goes to the server with the opt-in; takes remember the app, never the words", unixSocket, async () => {
   const f = fixture();
   try {
     await f.dictation.set({ enabled: true, useSubscriptions: true });

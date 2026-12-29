@@ -2,7 +2,7 @@
 
 Source commit: `495ff417104efd209ab80f83f9c4237f5ca100db`.
 Branch: `Dev_Erick-ios-chat-continuity`.
-Worktree: `/Users/erick/repos/atomic-ios-chat-continuity`.
+Worktree: `/Users/user/repos/atomic-ios-chat-continuity`.
 
 ## Local evidence
 

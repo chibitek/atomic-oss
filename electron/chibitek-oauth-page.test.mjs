@@ -9,15 +9,18 @@ describe("Chibitek OAuth completion page", () => {
   it.each([
     ["mochii", "Mochii", "Work, in flow"],
     ["nexus", "Nexus", "Knowledge, connected"],
-  ])("centers the %s success state in the Chibitek palette", (brand, name, eyebrow) => {
+  ])("centers the %s callback receipt in the Chibitek palette", (brand, name, eyebrow) => {
     const html = chibitekOAuthSuccessPage(brand);
-    expect(html).toContain(`<title>You’re connected | ${name} + Atomic</title>`);
+    expect(html).toContain(`<title>Sign-in received | ${name} + Atomic</title>`);
     expect(html).toContain(eyebrow);
     expect(html).toContain("place-items: center");
     expect(html).toContain("#004f71");
     expect(html).toContain("#00b398");
     expect(html).toContain("#f1e6b2");
     expect(html).toContain("return to Atomic");
+    expect(html).toContain("does not confirm the connection yet");
+    expect(html).not.toContain("Secure connection complete");
+    expect(html).not.toContain("setTimeout");
   });
 
   it("escapes an authorization error before rendering it", () => {

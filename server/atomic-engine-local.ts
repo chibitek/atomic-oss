@@ -6,42 +6,45 @@
 // probe is kept here, and each host that answered becomes one `local`
 // account at the end of the engine's manifest (server/atomic-engine-accounts.ts).
 //
-// One model per host: one it has loaded, else the first it lists. An Ollama
-// `:cloud` model is the Ollama Cloud plan, not a local model, and is left to
-// that subscription.
-import { isOllamaCloudModel } from "../shared/local-models.ts";
+// One model per host, chosen by the local-model picker (the largest that fits
+// this computer's memory). An Ollama `:cloud` model is the Ollama Cloud plan,
+// not a local model, and is left to that subscription (discovery drops it).
 import { decodeInjectId, localHost, type LocalHost } from "./drivers/local-inject.ts";
+import { machineMemory, type MemoryInfo } from "./local-model-memory.ts";
+import { localModelSettings } from "./local-model-settings.ts";
+import { chooseLocalModel, type LocalModel } from "./local-models-mode.ts";
 
 export interface LocalPick {
   host: LocalHost;
   model: string;
 }
 
-let remembered: LocalPick[] = [];
+let remembered: LocalModel[] = [];
 
-/** The local servers' best model each, from catalog rows (`host::model`). */
-export function localPicks(options: ReadonlyArray<{ id: string; loaded?: boolean }>): LocalPick[] {
-  const byHost = new Map<string, { host: LocalHost; model: string; loaded: boolean }>();
+/** The local servers' best model each: the picker's choice among the models
+ * that server lists (server/local-models-mode.ts), not whichever it lists first. */
+export function localPicks(models: readonly LocalModel[], memory: MemoryInfo, runsOtherServices: boolean): LocalPick[] {
+  const picks: LocalPick[] = [];
   const seenUrls = new Set<string>();
-  for (const option of options) {
-    const inject = decodeInjectId(option.id);
-    const host = inject ? localHost(inject.host) : undefined;
-    if (!inject || !host || isOllamaCloudModel(inject.model)) continue;
-    const current = byHost.get(host.id);
-    if (current && (current.loaded || !option.loaded)) continue;
-    // Two ids for one server (ollama / local_ollama) are one host.
-    if (!current && seenUrls.has(host.baseUrl)) continue;
+  for (const hostId of new Set(models.map((model) => decodeInjectId(model.id)?.host))) {
+    const host = hostId ? localHost(hostId) : undefined;
+    if (!host || seenUrls.has(host.baseUrl)) continue; // Two ids for one server (ollama / local_ollama) are one host.
+    const choice = chooseLocalModel({ models: models.filter((model) => decodeInjectId(model.id)?.host === hostId), tier: "routine",
+      needs: { tools: true, vision: false }, memory, runsOtherServices });
+    const model = decodeInjectId(choice.id)?.model;
+    if (!model) continue;
     seenUrls.add(host.baseUrl);
-    byHost.set(host.id, { host, model: inject.model, loaded: option.loaded === true });
+    picks.push({ host, model });
   }
-  return [...byHost.values()].map(({ host, model }) => ({ host, model }));
+  return picks;
 }
 
-/** Keep the latest probe's picks; called each time the engine's models are listed. */
-export function rememberLocalModels(options: ReadonlyArray<{ id: string; loaded?: boolean }>): void {
-  remembered = localPicks(options);
+/** Keep the latest read of the local servers; called each time the engine's models are listed. */
+export function rememberLocalModels(models: readonly LocalModel[]): void {
+  remembered = [...models];
 }
 
-export function rememberedLocalModels(): LocalPick[] {
-  return remembered;
+/** The picks now: memory pressure is read each time, so a pick follows it. */
+export function rememberedLocalModels(memory: MemoryInfo = machineMemory()): LocalPick[] {
+  return localPicks(remembered, memory, localModelSettings.runsOtherServices);
 }

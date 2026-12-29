@@ -1,0 +1,46 @@
+[
+  {
+    "id": "mlx-community/LFM2.5-Audio-1.5B-6bit",
+    "label": "LFM 2.5 Audio",
+    "maker": "Liquid AI",
+    "description": "Liquid AI's speech model, about 1.7 GB. Reads replies aloud in English on this phone, with no account and no internet.",
+    "revision": "c875bcf10d0b18bd811ab7755f20d3b356a61890",
+    "files": [
+      {
+        "name": "audio_detokenizer/config.json",
+        "bytes": 1150,
+        "sha256": "08dfc773eefd415a474914f6aba2708ff4550e23419c927ea06c0f9ba152b68d"
+      },
+      {
+        "name": "audio_detokenizer/model.safetensors",
+        "bytes": 314137512,
+        "sha256": "d294aef1eacaab6dc7a5dab53fc88ac3fdd45c0a1994888489caaacf87d1ac70"
+      },
+      {
+        "name": "config.json",
+        "bytes": 3331,
+        "sha256": "57b29e522883a03c3e58793bd903659676670879e949896b280e11bc10bfa4be"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 1410710961,
+        "sha256": "9c6486b659d766879e2d384f425a1b01e2567b28bd1294ce084caad9b8885faa"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 434,
+        "sha256": "742aefe2b7dec496e8caffdba03a75d0c1a9925d53bd3f3e0d388c96b591b6f4"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 4732404,
+        "sha256": "fbb4071ea653afe958c24562139c2c09618f90bb6bf50d7669dfe10a0fa02e68"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 91566,
+        "sha256": "08292c7f40aad564c5ebcb6d52640bd4c90c5467093db1c6eace1ed4de5b85b6"
+      }
+    ]
+  }
+]

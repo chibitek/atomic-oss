@@ -43,6 +43,16 @@ describe("provider account registry", () => {
     });
   });
 
+  it("presets Abliteration as a pay-per-use OpenAI-compatible API key provider", () => {
+    expect(accountProvider("abliteration")).toMatchObject({
+      kind: "apiKey", billing: "payPerUse", driver: "openai-compat", envVar: "ABLIT_KEY",
+      config: { url: "https://api.abliteration.ai/v1", apiKeyEnv: "ABLIT_KEY", model: "arlen-1", provider: "" },
+      keyTest: { provider: "openaiCompat", url: "https://api.abliteration.ai/v1" },
+      keyUrl: "https://abliteration.ai/console", signupUrl: "https://abliteration.ai/pricing",
+    });
+    expect(engineBilling({ driverKind: "openai-compat", providerAccount: { provider: "abliteration" } })).toBe("payPerUse");
+  });
+
   it("presets Perplexity as an isolated OpenAI-compatible connection", () => {
     const perplexity = accountProvider("perplexity");
     expect(perplexity).toMatchObject({
@@ -73,7 +83,7 @@ describe("provider account registry", () => {
     const byBilling = (billing: string) => ACCOUNT_PROVIDERS.filter((provider) => provider.billing === billing).map((provider) => provider.id);
     expect(byBilling("subscription")).toEqual(["claude", "codex", "grok", "gemini", "kimi", "droid", "qwenCodingPlan", "minimaxPlan", "zai", "githubCopilot", "ollamaCloud", "nous", "opencodeGo"]);
     // A Nous Portal key counts as the Nous subscription (Erick, 2026-11-15).
-    expect(byBilling("payPerUse")).toEqual(["anthropic", "openai", "meta", "perplexity", "xai", "mistral", "openrouter", "huggingface", "deepseek", "together", "fireworks", "groq", "cerebras", "bedrock", "azureOpenai", "vertexAi"]);
+    expect(byBilling("payPerUse")).toEqual(["anthropic", "openai", "meta", "perplexity", "xai", "mistral", "openrouter", "huggingface", "deepseek", "together", "fireworks", "groq", "cerebras", "bedrock", "azureOpenai", "vertexAi", "abliteration"]);
     expect(byBilling("free")).toEqual(["openrouterFree", "googleAiStudioFree", "groqFree", "cerebrasFree", "nvidiaFree", "pollinationsFree"]);
     for (const provider of ACCOUNT_PROVIDERS) if (provider.kind === "signIn") expect(provider.billing).toBe("subscription");
   });

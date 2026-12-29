@@ -25,8 +25,8 @@ describe("blank terminal launcher", () => {
     await expect(openBlankTerminal("darwin", fake.run)).resolves.toBe(true);
     expect(fake.calls).toEqual([
       {
-        executable: "osascript",
-        args: ["-e", 'tell application "Terminal" to activate'],
+        executable: "/usr/bin/open",
+        args: ["-a", "Terminal"],
         options: undefined,
       },
     ]);

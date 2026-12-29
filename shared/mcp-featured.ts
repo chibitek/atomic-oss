@@ -32,11 +32,11 @@ export const MCP_REMOTE_PACKAGE = "mcp-remote@0.14.3";
 // Icons live in public/mcp-icons/<id>.svg (see public/mcp-icons/README.md).
 
 export type McpFeaturedCategory =
-  | "msp" | "security" | "productivity" | "crm" | "finance" | "payments" | "design" | "data" | "dev";
+  | "chieos" | "msp" | "security" | "productivity" | "crm" | "finance" | "payments" | "design" | "data" | "dev";
 
 /** Every category, in the order the Marketplace lists them. */
 export const MCP_FEATURED_CATEGORIES: readonly McpFeaturedCategory[] = Object.freeze([
-  "msp", "security", "productivity", "crm", "finance", "payments", "design", "data", "dev",
+  "chieos", "msp", "security", "productivity", "crm", "finance", "payments", "design", "data", "dev",
 ]);
 
 export interface McpFeaturedServer {
@@ -53,6 +53,24 @@ export interface McpFeaturedServer {
 }
 
 export const MCP_FEATURED: readonly McpFeaturedServer[] = Object.freeze([
+  // chieOS, the Chibitek suite. The list is chibitek/stiki
+  // docs/SUITE_MCP_SERVER_CATALOG.md; Atomic's own chieOS sign-in signs every
+  // one of them in (server/chibitek-mcp-credentials.ts), and each server
+  // decides from that identity whether the person's plan includes it. Mochii
+  // and Nexus keep the address existing installs already use.
+  { id: "mochii", name: "Mochii", description: "Projects, tasks, comments, meetings and time off.", category: "chieos", url: "https://mochii-mcp.example.invalid/api/mcp", transport: "http" },
+  { id: "nexus", name: "Nexus", description: "Your shared memory: notes, facts, files and action items.", category: "chieos", url: "https://api.nexus.example.invalid/mcp", transport: "http" },
+  { id: "vision", name: "Vision", description: "Reports, dashboards, service levels and client satisfaction.", category: "chieos", url: "https://vision-mcp.example.invalid/mcp", transport: "http" },
+  { id: "siem", name: "SIEM", description: "Security incidents, alerts, detections and findings.", category: "chieos", url: "https://siem-mcp.example.invalid/mcp", transport: "http", aliases: ["chibitek siem"] },
+  { id: "biggie", name: "Biggie", description: "Search and summarize your inbox and check your calendar.", category: "chieos", url: "https://biggie-mcp.example.invalid/mcp", transport: "http", aliases: ["skippy"] },
+  { id: "chibidocs", name: "ChibiDocs", description: "Agreements, quotes, presentations and signatures. Chibitek staff only for now.", category: "chieos", url: "https://chibidocs-mcp.example.invalid/mcp", transport: "http", aliases: ["chibi docs"] },
+  { id: "beacon", name: "Beacon", description: "Devices, software, compliance and vulnerabilities.", category: "chieos", url: "https://beacon-mcp.example.invalid/mcp", transport: "http", aliases: ["fleet"] },
+  { id: "kyc", name: "KYC", description: "Customers, contacts, leads, pipelines and tasks.", category: "chieos", url: "https://kyc-mcp.example.invalid/mcp", transport: "http" },
+  { id: "workflow", name: "Workflower", description: "IT support tickets, agent runs, approvals and playbooks.", category: "chieos", url: "https://workflow-mcp.example.invalid/mcp", transport: "http", aliases: ["workflower"] },
+  { id: "kira", name: "Kira", description: "Call logs, tickets, appointments and the knowledge base.", category: "chieos", url: "https://kira-mcp.example.invalid/mcp", transport: "http" },
+  { id: "design", name: "Design", description: "Design projects, files, brand assets and templates.", category: "chieos", url: "https://design-mcp.example.invalid/mcp", transport: "http", aliases: ["chieos design"] },
+  { id: "pulse", name: "Pulse", description: "SEO, search performance, content and campaigns. Chibitek staff only for now.", category: "chieos", url: "https://pulse-mcp.example.invalid/mcp", transport: "http" },
+  { id: "stiki", name: "Stiki", description: "People, roles and access. For Administrators.", category: "chieos", url: "https://stiki-mcp.example.invalid/mcp", transport: "http" },
   { id: "suno", name: "Suno", description: "Create music and work with your Suno library. Uses your Suno credits.", category: "design", url: "https://api.suno.com/mcp", transport: "http", aliases: ["suno music"] },
   { id: "github", name: "GitHub", description: "Read code, issues and pull requests in your repositories.", category: "dev", url: "https://api.githubcopilot.com/mcp/", transport: "http" },
   { id: "notion", name: "Notion", description: "Search, read and write pages in your Notion workspace.", category: "productivity", url: "https://mcp.notion.com/mcp", transport: "http" },
@@ -81,6 +99,8 @@ export const MCP_FEATURED: readonly McpFeaturedServer[] = Object.freeze([
   { id: "socket", name: "Socket", description: "Check open source packages for supply chain risk. No sign-in.", category: "security", url: "https://mcp.socket.dev/", transport: "http", aliases: ["socket.dev"] },
   { id: "zapier", name: "Zapier", description: "Run actions in the apps you have connected to your Zapier account.", category: "productivity", url: "https://mcp.zapier.com/api/v1/connect", transport: "http", aliases: ["zaps"] },
   { id: "monday", name: "monday.com", description: "See and update boards, items and updates in monday.com.", category: "productivity", url: "https://mcp.monday.com/mcp", transport: "http", aliases: ["monday"] },
+  // Added 2026-12-26 (same method; record in the vendor doc).
+  { id: "looki", name: "Looki", description: "Search the moments and memories your Looki wearable captured.", category: "productivity", url: "https://open.looki.ai/mcp", transport: "http", aliases: ["looki ai", "looki l1"] },
   { id: "clickup", name: "ClickUp", description: "Find, create and update ClickUp tasks and docs.", category: "productivity", url: "https://mcp.clickup.com/mcp", transport: "http", aliases: ["click up"] },
   { id: "calendly", name: "Calendly", description: "See Calendly event types, bookings and availability.", category: "productivity", url: "https://mcp.calendly.com", transport: "http" },
   { id: "fireflies", name: "Fireflies", description: "Search Fireflies meeting transcripts and summaries.", category: "productivity", url: "https://api.fireflies.ai/mcp", transport: "http", aliases: ["fireflies.ai"] },
@@ -105,6 +125,8 @@ export const MCP_FEATURED: readonly McpFeaturedServer[] = Object.freeze([
   { id: "gamma", name: "Gamma", description: "Create presentations, documents and web pages with Gamma.", category: "design", url: "https://mcp.gamma.app/mcp", transport: "http" },
   { id: "wix", name: "Wix", description: "Manage Wix sites, content and business apps.", category: "design", url: "https://mcp.wix.com/mcp", transport: "http" },
   { id: "heygen", name: "HeyGen", description: "Create AI avatar videos with HeyGen.", category: "design", url: "https://mcp.heygen.com/mcp/v1/", transport: "http", aliases: ["hey gen"] },
+  // Added 2026-12-21 (method in the header comment; record in the vendor doc).
+  { id: "higgsfield", name: "Higgsfield", description: "Create AI videos and images with Higgsfield.", category: "design", url: "https://mcp.higgsfield.ai/mcp", transport: "http", aliases: ["higgsfield ai"] },
   { id: "squarespace", name: "Squarespace Domains", description: "Check which domain names are free to register. No sign-in.", category: "design", url: "https://mcp.squarespace.com/mcp", transport: "http", aliases: ["squarespace"] },
   { id: "airtable", name: "Airtable", description: "Read and update records in your Airtable bases.", category: "data", url: "https://mcp.airtable.com/mcp", transport: "http" },
   { id: "posthog", name: "PostHog", description: "Query product analytics, feature flags and errors in PostHog.", category: "data", url: "https://mcp.posthog.com/mcp", transport: "http", aliases: ["post hog"] },
@@ -136,3 +158,6 @@ export function featuredMcpServer(id: string): McpFeaturedServer | undefined {
 export function featuredMcpIcon(id: string): string {
   return `/mcp-icons/${id}.svg`;
 }
+
+/** The chieOS platforms, in the order the Marketplace lists them. */
+export const CHIEOS_MCP_SERVERS: readonly McpFeaturedServer[] = Object.freeze(MCP_FEATURED.filter((server) => server.category === "chieos"));

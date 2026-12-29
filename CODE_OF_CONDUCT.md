@@ -10,6 +10,8 @@ The short version:
 - Assume good faith, especially with first-time contributors, and remember maintainers are people
   with finite time.
 
-Unacceptable behavior can be reported privately to Chibitek at **soc@example.invalid**. Reports are handled
-confidentially. Maintainers may edit, remove, or reject contributions and comments that violate this
+Unacceptable behavior can be reported privately to the maintainers through GitHub's private
+vulnerability reporting on the public repository
+([chibitek/atomic-oss → Security → Report a vulnerability](https://github.com/chibitek/atomic-oss/security/advisories/new)).
+Reports are handled confidentially. Maintainers may edit, remove, or reject contributions and comments that violate this
 code, and may ban repeat offenders.

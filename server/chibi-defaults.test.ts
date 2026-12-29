@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ATOMIC_AUTO_RUNG, BOT_TIERS, CHIBI_DEFAULTS_VERSION, CHIBI_DEFAULT_RUNG, DEFAULT_LADDERS, DEFAULT_TIER_CLASSES } from "../shared/engine-tiers.ts";
+import { ATOMIC_AUTO_RUNG, BOT_TIERS, CHIBI_DEFAULTS_VERSION, CHIBI_DEFAULT_CLASS, CHIBI_DEFAULT_RUNG, DEFAULT_LADDERS, DEFAULT_TIER_CLASSES } from "../shared/engine-tiers.ts";
 import { isProviderModel, subscriptionProvider } from "../shared/subscription-bots.ts";
 import { CHIBI_DEFAULTS_FILE, appliedChibiDefaults, applyChibiDefaults, chibiDefaultSelection, withoutTierEdits } from "./chibi-defaults.ts";
-import { generateLadders, resolveLadder } from "./engine-tiers.ts";
+import { generateLadders, ladderForClass, resolveLadder } from "./engine-tiers.ts";
 
 const engine = (instanceId: string, driverKind: string, models: string[], extra: { state?: string; authenticated?: boolean } = {}) => ({
   instanceId, driverKind, snapshot: { state: extra.state ?? "available", authenticated: extra.authenticated ?? true },
@@ -26,12 +26,14 @@ afterEach(() => {
 });
 
 describe("Chibi's default", () => {
-  it("is Automatic on Atomic Engine (Auto), then Plata on Claude Opus 5", () => {
-    expect(DEFAULT_TIER_CLASSES.orchestrator).toBe("Plata");
+  it("is the Plata class on Atomic Engine (Auto), then Claude Opus 5 (Erick, 2026-12-15)", () => {
+    expect(CHIBI_DEFAULT_CLASS).toBe("Plata");
+    expect(CHIBI_DEFAULT_RUNG.modelClass).toBe(CHIBI_DEFAULT_CLASS);
+    expect(DEFAULT_TIER_CLASSES.orchestrator).toBe(CHIBI_DEFAULT_CLASS);
     expect(ATOMIC_AUTO_RUNG).toEqual({ engine: "atomic-engine", model: "atomic/auto" });
     expect(CHIBI_DEFAULT_RUNG).toEqual({ engine: "claudeAgent", model: "claude-opus-5", modelClass: "Plata" });
     expect(DEFAULT_LADDERS.orchestrator.slice(0, 2)).toEqual([ATOMIC_AUTO_RUNG, CHIBI_DEFAULT_RUNG]);
-    expect(CHIBI_DEFAULTS_VERSION).toBe(2);
+    expect(CHIBI_DEFAULTS_VERSION).toBe(3);
   });
 
   it("puts Atomic Engine (Auto) first on every tier's ladder, hand-written and generated", () => {
@@ -63,6 +65,17 @@ describe("Chibi's default", () => {
     expect(ladders.orchestrator.slice(0, 2)).toEqual([ATOMIC_AUTO_RUNG, CHIBI_DEFAULT_RUNG]);
     expect(ladders.orchestrator.slice(2)).toContainEqual({ engine: "claudeAgent", model: "fixture-opus", modelClass: "Plata" });
     expect(ladders.writing).not.toContainEqual(CHIBI_DEFAULT_RUNG);
+  });
+
+  it("in the Plata class walks the Orchestrator's own ladder, led by Atomic Engine (Auto)", () => {
+    const models = [
+      { modelClass: "Mezcal" as const, runs: [{ driverKind: "codex", model: "fixture-top" }] },
+      { modelClass: "Plata" as const, runs: [{ driverKind: "claudeAgent", model: "fixture-opus" }, { driverKind: "codex", model: "fixture-gpt" }] },
+    ];
+    const tierLadder = generateLadders(models, DEFAULT_TIER_CLASSES).orchestrator;
+    const ladder = ladderForClass(CHIBI_DEFAULT_CLASS, DEFAULT_TIER_CLASSES.orchestrator, tierLadder, models);
+    expect(ladder.slice(0, 2)).toEqual([ATOMIC_AUTO_RUNG, CHIBI_DEFAULT_RUNG]);
+    expect(ladder).not.toContainEqual(expect.objectContaining({ model: "fixture-top" }));
   });
 
   it("stays out of the ladder when a person later moves the Orchestrator to another class", () => {
@@ -146,23 +159,21 @@ describe("applyChibiDefaults", () => {
       store: {
         builtinChibi: () => ({ id: "chibi-1", tasks: [{ threadId: "t1" }, { threadId: "t2" }] }),
         setEngineTier: (...args: unknown[]) => { calls.push(["setEngineTier", ...args]); },
-        setThreadEngineClass: (...args: unknown[]) => { calls.push(["setThreadEngineClass", ...args]); },
       },
       engines: async () => engines, refused: allowed, models: () => [],
     };
     return { deps, calls, cfg, saved };
   };
 
-  it("overwrites whatever the install had: tier edits gone, Chibi on Automatic and the default model, threads following", async () => {
+  it("overwrites whatever the install had: tier edits gone, Chibi in Plata on the default model, threads following", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     const { deps, calls, cfg, saved } = setup();
     expect(await applyChibiDefaults(deps)).toBe(true);
     expect(cfg.engineTiers).toEqual({ ladders: {}, includeFree: true });
     expect(saved).toEqual([{ engineTiers: { ladders: {}, includeFree: true } }]);
     expect(calls).toEqual([
-      ["setEngineTier", "chibi-1", { enginePin: false, modelClass: null, modelSelection: { instanceId: "claude-ready", model: "claude-opus-5" } }],
-      ["setThreadEngineClass", "chibi-1", "t1", "tier"],
-      ["setThreadEngineClass", "chibi-1", "t2", "tier"],
+      ["setEngineTier", "chibi-1", { enginePin: false, modelClass: "Plata", modelSelection: { instanceId: "claude-ready", model: "claude-opus-5" },
+        followThreads: ["t1", "t2"] }],
     ]);
     expect(JSON.parse(readFileSync(join(deps.dataDir, CHIBI_DEFAULTS_FILE), "utf8")).version).toBe(CHIBI_DEFAULTS_VERSION);
   });
@@ -177,11 +188,11 @@ describe("applyChibiDefaults", () => {
     expect(appliedChibiDefaults(deps.dataDir)).toBe(CHIBI_DEFAULTS_VERSION);
   });
 
-  it("still goes to Automatic when nothing graded is ready, keeping the model Chibi has", async () => {
+  it("still goes to Plata when nothing graded is ready, keeping the model Chibi has", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     const { deps, calls } = setup([]);
     expect(await applyChibiDefaults(deps)).toBe(true);
-    expect(calls[0]).toEqual(["setEngineTier", "chibi-1", { enginePin: false, modelClass: null }]);
+    expect(calls[0]).toEqual(["setEngineTier", "chibi-1", { enginePin: false, modelClass: "Plata", followThreads: ["t1", "t2"] }]);
   });
 
   it("does nothing, and records nothing, on an install with no Chibi yet", async () => {

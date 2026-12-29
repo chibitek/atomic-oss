@@ -303,6 +303,20 @@ posixOnly("Private Bot e2e", () => {
     await api("DELETE", "/api/engine-tiers/engines/personalChatGPT/rest");
   }, 60_000);
 
+  // 2026-12-16: the quota page as the reply (plain, markdown head, after a tool) moves the Private Bot's
+  // turn exactly as a structured usage limit does, and none of it reaches the chat.
+  it.each(["quota-page-reply", "quota-page-markdown", "quota-page-after-tool"])("moves the Private Bot's turn off an own account that sends its quota page (%s)", async (mode) => {
+    await api("DELETE", "/api/engine-tiers/engines/personalChatGPT/rest");
+    writeFileSync(chatgptModeFile, mode);
+    const messages = await turn(personalId, "Summarise my notes (" + mode + ").");
+    expect(errorChips(messages)).toEqual([]);
+    expect(JSON.stringify(messages.map((m) => [m.text, m.tool?.name, m.tool?.output]))).not.toMatch(/usage limit|current quota|limit will reset/i);
+    await expect.poll(() => ledger().filter((row) => row.botId === personalId).at(-1)?.instanceId).toBe("fakeClaude");
+    await waitFor(() => ledger().some((row) => row.botId === personalId && row.failover?.reason === "usage_limited"), "the failover's usage row");
+    writeFileSync(chatgptModeFile, "");
+    await api("DELETE", "/api/engine-tiers/engines/personalChatGPT/rest");
+  }, 60_000);
+
   it("prefers Plata in a premium-first company ladder, but confirms an explicit premium pick", async () => {
     const premium = "claude-opus-5-5";
     const lower = "claude-sonnet-5";
@@ -360,10 +374,11 @@ posixOnly("Private Bot e2e", () => {
     await api("PATCH", `/api/bots/${personalId}`, { tier: "writing", enginePin: false });
   }, 60_000);
 
-  it("confirms company Mezcal, continues the same request, and never dispatches after denial or Stop", async () => {
+  // A Mezcal company model the person picks themselves still asks first, once per attempt.
+  it("confirms an explicitly picked company Mezcal, continues the same request, and never dispatches after denial or Stop", async () => {
     const model = (await threadModel(companyId)).model;
     await api("PUT", `/api/model-levels/overrides/${encodeURIComponent(model)}`, { modelClass: "Mezcal" });
-    await api("POST", "/api/engine-tiers/engines/personalChatGPT/rest");
+    await api("PATCH", `/api/bots/${personalId}/model`, { instanceId: "fakeClaude", model });
     for (const decision of ["allow", "deny", "stop"]) {
       const before = (await getBot(personalId)).messages.length;
       const rows = ledger().filter((row) => row.botId === personalId && row.instanceId === "fakeClaude").length;
@@ -388,19 +403,46 @@ posixOnly("Private Bot e2e", () => {
         expect(readFileSync(join(home, "prompts.jsonl"), "utf8")).not.toContain(original);
       }
     }
-    await api("DELETE", "/api/engine-tiers/engines/personalChatGPT/rest");
-    // A new attempt must ask again when an own subscription fails mid-turn.
-    writeFileSync(chatgptModeFile, "usage-limit");
-    const before = (await getBot(personalId)).messages.length;
-    expect((await api("POST", `/api/bots/${personalId}/messages`, { text: "Fail over with consent." })).status).toBe(202);
-    await waitFor(async () => (await getBot(personalId)).messages.slice(before).some((m: any) => m.card?.tool === "company_model_cost"), "failover company-cost card");
-    const card = (await getBot(personalId)).messages.slice(before).find((m: any) => m.card?.tool === "company_model_cost");
-    await api("POST", `/api/bots/${personalId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
-    await waitFor(async () => !(await getBot(personalId)).busy, "failover completion");
-    expect(errorChips((await getBot(personalId)).messages.slice(before))).toEqual([]);
-    await api("DELETE", "/api/engine-tiers/engines/personalChatGPT/rest");
+    await api("PATCH", `/api/bots/${personalId}`, { tier: "writing", enginePin: false });
     await api("PUT", `/api/model-levels/overrides/${encodeURIComponent(model)}`, { modelClass: "Plata" });
   }, 60_000);
+
+  // Erick, 2026-12-16: "no stopping of work or notifications when it falls back". An automatic fallback never
+  // asks and never lands on a company Mezcal model; it goes on to company Plata or lower without a card.
+  it("never asks or pauses when its own account runs out: company Plata takes the same turn, a company Mezcal is not chosen for it", async () => {
+    const model = (await threadModel(companyId)).model;
+    await api("PATCH", `/api/bots/${personalId}`, { tier: "writing", enginePin: false });
+    const cardsIn = (messages: { card?: { tool?: string }; kind?: string }[]) => messages.filter((m) => m.card?.tool === "company_model_cost" || m.kind === "options");
+    // Company Plata, personal account resting at turn start and failing mid-turn: no card, the turn completes on company Claude.
+    await api("PUT", `/api/model-levels/overrides/${encodeURIComponent(model)}`, { modelClass: "Plata" });
+    for (const how of ["resting", "mid-turn limit", "quota page", "quota page after a tool"]) {
+      await api("DELETE", "/api/engine-tiers/engines/personalChatGPT/rest");
+      if (how === "resting") await api("POST", "/api/engine-tiers/engines/personalChatGPT/rest");
+      else writeFileSync(chatgptModeFile, how === "mid-turn limit" ? "usage-limit" : how === "quota page" ? "quota-page-reply" : "quota-page-after-tool");
+      const before = (await getBot(personalId)).messages.length;
+      const rows = ledger().filter((row) => row.botId === personalId && row.instanceId === "fakeClaude").length;
+      const messages = await turn(personalId, "Keep going (" + how + ").");
+      expect(errorChips(messages), how).toEqual([]);
+      expect(cardsIn(messages), how).toEqual([]);
+      expect(texts(messages).length, how).toBeGreaterThan(0);
+      // The usage row lands just after the reply settles.
+      await waitFor(() => ledger().filter((row) => row.botId === personalId && row.instanceId === "fakeClaude").length > rows, `company Claude's usage row (${how})`);
+      expect(before).toBeGreaterThan(0);
+      writeFileSync(chatgptModeFile, "");
+    }
+    await api("DELETE", "/api/engine-tiers/engines/personalChatGPT/rest");
+    // Company Mezcal only: automatic placement does not choose it (that would need the company-cost confirmation).
+    await api("PUT", `/api/model-levels/overrides/${encodeURIComponent(model)}`, { modelClass: "Mezcal" });
+    await api("POST", "/api/engine-tiers/engines/personalChatGPT/rest");
+    const rows = ledger().filter((row) => row.botId === personalId && row.instanceId === "fakeClaude").length;
+    const before = (await getBot(personalId)).messages.length;
+    await api("POST", `/api/bots/${personalId}/messages`, { text: "Automatic, company Mezcal only." });
+    await waitFor(async () => !(await getBot(personalId)).busy, "the automatic turn to settle");
+    expect(cardsIn((await getBot(personalId)).messages.slice(before))).toEqual([]);
+    expect(ledger().filter((row) => row.botId === personalId && row.instanceId === "fakeClaude")).toHaveLength(rows);
+    await api("DELETE", "/api/engine-tiers/engines/personalChatGPT/rest");
+    await api("PUT", `/api/model-levels/overrides/${encodeURIComponent(model)}`, { modelClass: "Plata" });
+  }, 90_000);
 
   it("fails a company bot over onto personal ChatGPT: Personal is a label, not a wall (Erick, 2026-10-24)", async () => {
     const claudeModel = (await threadModel(companyId)).model;
@@ -408,7 +450,7 @@ posixOnly("Private Bot e2e", () => {
     try {
       const messages = await turn(companyId, "Recap the week.");
       expect(errorChips(messages)).toEqual([]);
-      expect(ledger().filter((row) => row.botId === companyId && row.instanceId === "personalChatGPT").length).toBeGreaterThan(0);
+      await waitFor(() => ledger().some((row) => row.botId === companyId && row.instanceId === "personalChatGPT"), "personal ChatGPT's usage row for the company bot");
       // A company bot's usage stays company usage, whichever account ran it.
       expect(ledger().filter((row) => row.botId === companyId).every((row) => row.owner === undefined)).toBe(true);
     } finally {
@@ -537,7 +579,7 @@ posixOnly("Private Bot e2e", () => {
     try {
       const messages = await turn(pinned.id, "Write the memo.");
       expect(errorChips(messages)).toEqual([]);
-      expect(ledger().filter((row) => row.botId === pinned.id && row.instanceId === "fakeClaude").length).toBeGreaterThan(0);
+      await waitFor(() => ledger().some((row) => row.botId === pinned.id && row.instanceId === "fakeClaude"), "the pinned bot's usage row");
     } finally {
       expect((await api("PUT", "/api/engine-owners/fakeClaude", { owner: "company" })).status).toBe(200);
     }

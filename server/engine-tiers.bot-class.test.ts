@@ -75,7 +75,8 @@ describe("engine mode", () => {
 });
 
 describe("a bot's ladder for its class", () => {
-  const tierLadders = generateLadders(MODELS, DEFAULT_TIER_CLASSES);
+  // A tier that asks for Mezcal, so the classes below are not the tier's own.
+  const tierLadders = generateLadders(MODELS, { ...DEFAULT_TIER_CLASSES, engineering: "Mezcal" });
 
   it("keeps the tier's own ladder for the tier's class, edits and Atomic Engine included", () => {
     expect(ladderForClass("Mezcal", "Mezcal", tierLadders.orchestrator, MODELS)).toEqual(tierLadders.orchestrator);

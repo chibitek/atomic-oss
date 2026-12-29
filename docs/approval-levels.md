@@ -18,12 +18,22 @@ Access, OMB also applies its own configuration tools without another approval.
 Full access is an elevated-risk standing approval. Custom is enabled only through the packaged desktop app’s private process channel.
 Full access can also be confirmed by an Administrator’s paired iOS device
 connected to the packaged desktop server. A loopback caller cannot use that
-remote confirmation route. They are hidden in
-development, standalone web, and remote pages. Full access does not bypass operating
+remote confirmation route. In development, standalone web, and remote pages the
+level picker hides Custom and lists Full access (labelled GOD MODE, always the
+first row) as not selectable, with the reason and where it can be turned on.
+The same row is checked whenever GOD MODE is in force, by the workspace switch
+or by the conversation's own level, and the saved level is then labelled as the
+one used when GOD MODE is off. Full access does not bypass operating
 system privacy controls, authentication, CAPTCHA or MFA, service permissions,
 or workspace/team ownership and computer-sharing grants. Full Access controls
 approval prompts; it does not sign in for you, enable a feature you disabled,
 or grant another bot access to a different workspace.
+
+The packaged desktop app starts with the workspace GOD MODE switch on, so every
+conversation bypasses permission prompts until a person picks another level for
+it, for its bot, or turns the switch off (see
+[GOD MODE](chibitek/README.md#god-mode)). Below, "the effective setting" is the
+level in force after that.
 
 The effective setting belongs to the source conversation. An existing Ask
 thread remains Ask even if the bot default is Full; a Full thread works without
@@ -181,6 +191,17 @@ rather than an app rule, with a remembered approval that belongs to the
 provider's session. Its quieter default is Full access; OpenMausBot keeps its
 own opt-in desktop confirmation and Ask as the default.
 
+### Adobe edits always ask
+
+Illustrator (Beta)'s local MCP server (`http://localhost:18412/v1/mcp`, or any server named `adobe-illustrator`) is never handed to an engine directly. Atomic mounts its own loopback proxy in its place (`server/adobe-edit-proxy.ts`), and the engine authenticates to that proxy with a turn capability. The Adobe key stays in Atomic.
+
+- A tool runs without a card only when Illustrator marks it `readOnlyHint`, does not mark it destructive, and its name has no write verb (`server/adobe-edit-gate.ts`). Every other tool, an unannotated one included, is a write.
+- A write shows the **Adobe edit** card first: the planned change and a before preview, **Allow** or **Deny**. Deny, an expired card or a cancelled turn forwards nothing.
+- After Allow the edit runs, an after preview is taken, and a second card offers **Keep** or **Revert**.
+- When the call names a design file, Illustrator opens a copy under `<data dir>/Atomic Edits/<task>/` and the original is never changed. Revert discards the copy.
+- No approval level answers these cards. Full access, GOD MODE, a Chief's delegated grant and the bot's always-allow list are not consulted, and the card has no Always allow.
+- Preview images over 1024 px or 300 KB are shrunk (macOS `sips`) or replaced by a one-line note before they reach the model.
+
 ## Verification for contributors
 
 The [Full Access workflow recipe](verification/full-access.md) tests immediate
@@ -203,7 +224,9 @@ and held deletion, credential, spoofed-title command, and question requests.
 
 ## iPhone and iPad model and mode picker
 
-Mode availability reloads when the paired connection becomes live and when the app returns to the foreground. If loading fails, the popup explains the error category and offers **Retry mode controls**. Permission failures stay blocked; retry does not change pairing or authorization. Cancelled and superseded requests cannot overwrite a newer response.
+Mode availability reloads when the paired connection becomes live, when the app returns to the foreground, and when the chat is reopened. If loading fails, the popup shows one short line with one action (for example "Pair this iPhone again to change modes."); there is no retry button, because a retry never changed the answer. Cancelled and superseded requests cannot overwrite a newer response.
+
+Who can change modes: a phone paired as an Administrator. That is either the phone the desktop app paired (its sidecar relays each request as a named companion device with the private relay capability; `pairedModeAuthority` in `server/bot-work-modes.ts`) or a phone with a server session holding the admin scope. Before 2026-11-15 only the second counted, so every phone paired through the desktop app, Erick's Administrator iPhone included, was told mode controls were locked. The sidecar never forwards the phone's bearer, so the server could not see a session. No other local caller counts: a bot's shell has no relay capability.
 
 On a paired desktop connection, open the model popup and select the bot’s mode:
 Plan, Ask, Auto edits or God Mode. The popup and model chip show the server’s
@@ -219,7 +242,7 @@ associated work and returns affected bots to Ask, except Plan: removing Plan
 from available choices never releases an existing plan. Ask is always available.
 Choosing Ask stops this bot’s work before returning. God Mode and Auto edits
 require a server-issued confirmation on the same paired Administrator device.
-Revoking that pairing returns elevated selections to Ask; Plan remains restricted. A confirmation
+Revoking that pairing returns elevated selections to Ask; Plan remains restricted. For a desktop-paired phone, Disconnect in the desktop app's Settings sends the server `openmausbot:companion-device-revoked`. Revoking from the sidecar's own control page doesn't send it yet. A confirmation
 expires after two minutes and cannot be replayed or used for another bot.
 
 Plan is enforced for Claude (`claudeAgent`), Codex, and the shared chat runtimes:
@@ -249,3 +272,33 @@ Phone-only chat does not control a paired computer or offer these permissions.
 A paired bearer identifies the authorized device; it is not cryptographic proof
 that Face ID ran. Full access still does not bypass service access or operating
 system protections. No token storage or pairing format changes are involved.
+
+## Task execution default
+
+A direct request to perform a task authorizes its routine implementation and
+verification without a separate “start” or “continue” confirmation. This applies
+to ordinary chats and goals. Shared instructions are sent to every engine; direct
+and room turns also rebuild bounded user scope from the active conversation
+branch independently of assistant/tool output. Later limits and revocations win.
+Truncated scope requires history lookup, not invented permission.
+
+An existing applicable approval satisfies its action's gate. Explicit Ask/Plan
+settings, native provider controls, organization restrictions and mandatory
+platform gates remain in force. Auto is already the default for owner-created
+bots except local computer consent; providers without a reviewer may still ask.
+This policy does not convert a natural-language request into Full Access.
+
+Verification: the ordinary-task case in `server/personal-goals.e2e.test.ts`
+checks real-server prompt delivery with an isolated fake engine and no goal.
+It does not prove live models will never ask an unnecessary question.
+
+## Delivering ready pull requests
+
+Always merge all PRs when ready within the repository and task scope the person
+has authorized. Bots finish drafts, resolve ordinary failures, verify current
+checks and the target branch, and merge without requesting approval already
+given. Release locks, branch protection and required approvals still apply.
+Review-only requests, explicit no-merge limits and later restrictions take
+precedence. Bots report blocked or superseded PRs and verify merge results and
+required branch synchronization. This is a shared agent instruction, not a
+background auto-merge service.

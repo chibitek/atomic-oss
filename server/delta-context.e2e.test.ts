@@ -10,6 +10,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, verificationServerEnvironment } from "../scripts/control-omb.ts";
 import { request } from "../scripts/mcp-server.ts";
+import { withoutTaskScopeHistory } from "./testing/task-scope.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 
 const count = (text: string, needle: string) => text.split(needle).length - 1;
@@ -31,6 +32,9 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
     request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   let restarted: ChildProcess | undefined;
   try {
+    // These delivery tests exercise opted-in peer collaboration. The default
+    // Chibi-only boundary is covered by chibi-collaboration.test.ts.
+    await api("/api/config", { features: { allBotCollaboration: true } }, "PATCH");
     const dataDir = session.info.dataDir;
     const planPath = join(dataDir, "room-plan.json");
     const launchesPath = join(dataDir, "launches.jsonl");
@@ -80,11 +84,13 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
     const save = () => writeFileSync(planPath, JSON.stringify(plan));
     save();
     const thread = chief.activeTaskId;
-    const send = async (text: string, threadId = thread) => { save(); return api(`/api/bots/${chief.id}/messages`, { text, threadId }); };
-    const wait = async (threadId = thread) =>
-      expect((await cli("wait", "--bot", chief.id, "--task", threadId, "--timeout", "40")).status).toBe("settled");
+    const send = async (text: string, threadId = thread, extra: Record<string, unknown> = {}) => { save(); return api(`/api/bots/${chief.id}/messages`, { text, threadId, ...extra }); };
+    const wait = async (threadId = thread) => {
+      const result = await cli("wait", "--bot", chief.id, "--task", threadId, "--timeout", "40");
+      expect(result.status, JSON.stringify(result)).toBe("settled");
+    };
     const turns = (botId = chief.id) => jsonl(`${planPath}.evidence.jsonl`).filter((turn: any) => turn.botId === botId);
-    const prompt = (turn: any) => String(turn?.prompt?.message?.content ?? "");
+    const prompt = (turn: any) => replayed(withoutTaskScopeHistory(String(turn?.prompt?.message?.content ?? "")));
     const messages = async (threadId = thread) => (await api(`/api/threads/${threadId}/messages`)).messages;
     const nodes = () => jsonl(join(dataDir, "room-handoffs.json")).flat();
     const task = (threadId = thread) => JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"))
@@ -178,7 +184,7 @@ it("gives the return turn a result that landed while a newer message was running
   f.plan[f.chief.id] = { turns: [{}, f.delegate("build", [f.lead], "Build the export"), { reply: "4", gateFile: f.gate("steer") }, { reply: "Done" }] };
   await f.send("Please have Engineering build the export.");
   await expect.poll(() => f.nodes().find((node: any) => node.botId === f.lead.id)?.status, { timeout: 15_000 }).toBe("running");
-  expect((await f.send("Meanwhile, what is 2+2?")).queued).toBeUndefined();
+  expect((await f.send("Meanwhile, what is 2+2?", undefined, { followUp: "steer" })).queued).toBeUndefined();
   f.open(f.gate("lead"));
   await expect.poll(async () => (await f.messages()).some((m: any) => m.tool?.name === "Engineering lead replied"), { timeout: 20_000 }).toBe(true);
   f.open(f.gate("steer"));
@@ -228,7 +234,7 @@ it("offers a message steered into a running turn to the next turn once, marked a
   f.plan[f.chief.id] = { reply: "Working", gateFile: f.gate("turn") };
   await f.send("Start on the report.");
   await expect.poll(() => f.launches().length, { timeout: 15_000 }).toBe(2);
-  expect((await f.send("STEERED_MID_TURN also cover costs")).steered).toBe(true);
+  expect((await f.send("STEERED_MID_TURN also cover costs", undefined, { followUp: "steer" })).steered).toBe(true);
   f.open(f.gate("turn"));
   await f.wait();
 
@@ -268,13 +274,20 @@ it("offers the results again when the person stops the return turn before the pr
   await f.send("Please have Engineering build the export.");
   await expect.poll(() => f.nodes().find((node: any) => node.botId === f.lead.id)?.status, { timeout: 20_000 }).toBe("completed");
   await expect.poll(() => f.nodes().find((node: any) => !node.parentId)?.status, { timeout: 20_000 }).toBe("running");
+  // The handoff becomes running before its provider launches. Stop the
+  // actual gated return turn, not a platform-dependent point in startup.
+  await expect.poll(() => f.consumed(), { timeout: 20_000 }).toBe(3);
   await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
   await f.wait();
   f.open(f.gate("return"));
 
+  // A killed provider may never append its turn evidence, so recovery must
+  // not depend on the interrupted turn advancing the scripted turn index.
+  f.plan[f.chief.id] = { reply: "Recovered" };
   await f.send("What did Engineering find?");
   await f.wait();
   expect(count(f.prompt(f.turns().at(-1)), "STOPPED_RETURN_RESULT")).toBe(1);
+  expect((await f.messages()).some((message: { role: string; text: string }) => message.role === "bot" && message.text === "Recovered")).toBe(true);
 }), 60_000);
 
 it("rebuilds a rejected resume with each result exactly once", () => fixture(async (f) => {
@@ -528,7 +541,7 @@ it("gives a replacement session the full assignment when a result returns after 
   await leadRunning(f);
   const original = cursor(f);
   f.setMode("resume=dead-session");
-  await f.send("Meanwhile, what is 2+2?");
+  await f.send("Meanwhile, what is 2+2?", undefined, { followUp: "steer" });
   await expect.poll(() => f.turns().length, { timeout: 20_000 }).toBe(3);
   await expect.poll(async () => (await f.messages()).some((m: any) => m.role === "bot" && m.text === "4"), { timeout: 10_000 }).toBe(true);
   f.setMode();
@@ -685,7 +698,7 @@ it("does not offer a message or steer the person stopped before any reply again"
   await f.wait();
   await f.send("STOPPED_ASK please drop the staging database");
   await expect.poll(() => f.consumed(), { timeout: 15_000 }).toBe(2);
-  expect((await f.send("STOPPED_STEER and the backups")).steered).toBe(true);
+  expect((await f.send("STOPPED_STEER and the backups", undefined, { followUp: "steer" })).steered).toBe(true);
   await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
   await f.idle();
   f.open(f.gate("slow"));
@@ -720,7 +733,7 @@ it("offers a steered message again when the turn fails before the provider used 
   await f.wait();
   await f.send("Start on the report.");
   await expect.poll(async () => (await f.messages()).some((m: any) => m.role === "bot" && m.text === "Looking into it"), { timeout: 15_000 }).toBe(true);
-  expect((await f.send("UNUSED_STEER also cover costs")).steered).toBe(true);
+  expect((await f.send("UNUSED_STEER also cover costs", undefined, { followUp: "steer" })).steered).toBe(true);
   f.open(f.gate("turn"));
   await f.idle();
   await f.send("Is it done?");
@@ -736,7 +749,7 @@ it("does not offer a steered message again after the person stops the turn it we
   await f.wait();
   await f.send("Start on the report.");
   await expect.poll(async () => (await f.messages()).some((m: any) => m.role === "bot" && m.text === "Looking into it"), { timeout: 15_000 }).toBe(true);
-  expect((await f.send("STOPPED_TURN_STEER also cover costs")).steered).toBe(true);
+  expect((await f.send("STOPPED_TURN_STEER also cover costs", undefined, { followUp: "steer" })).steered).toBe(true);
   await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
   await f.idle();
   f.open(f.gate("turn"));
@@ -866,7 +879,7 @@ it("offers a steer written into a resume the provider then rejected on the next 
   f.plan[f.chief.id] = { reply: "Four." };
   await f.send("QUESTION_ONE what is 2+2?");
   await expect.poll(() => f.launches().length, { timeout: 15_000 }).toBe(2);
-  expect((await f.send("LOST_STEER_MARK and also mention the backups")).steered).toBe(true);
+  expect((await f.send("LOST_STEER_MARK and also mention the backups", undefined, { followUp: "steer" })).steered).toBe(true);
   f.open(f.gate("resume-hold"));
   await f.wait();
   f.setMode();
@@ -890,7 +903,7 @@ it("offers a steered message again when only output of the model call already ru
   await f.wait();
   await f.send("Start on the report.");
   await expect.poll(async () => (await f.messages()).some((m: any) => m.role === "bot" && m.text === "Looking into it"), { timeout: 15_000 }).toBe(true);
-  expect((await f.send("BUFFERED_STEER also cover costs")).steered).toBe(true);
+  expect((await f.send("BUFFERED_STEER also cover costs", undefined, { followUp: "steer" })).steered).toBe(true);
   f.open(f.gate("turn"));
   await expect.poll(async () => (await f.messages()).some((m: any) => m.role === "bot" && m.text === "Still answering the first question"), { timeout: 15_000 }).toBe(true);
   await f.idle();
@@ -1099,9 +1112,41 @@ it("gives a Codex return today's fresh thread when explicit effort is cleared wh
   f.open(f.gate("lead"));
   await f.wait();
 
-  expect(f.codexCalls().filter((call: any) => call.method === "thread/start")).toHaveLength(1);
-  expect(f.codexCalls().find((call: any) => call.method === "turn/start")?.params.effort).toBeUndefined();
+  expect(f.codexCalls().filter((call: { method: string }) => call.method === "thread/start")).toHaveLength(1);
+  expect(f.codexCalls().find((call: { method: string }) => call.method === "turn/start")?.params.effort).toBeUndefined();
   expect(count(f.prompt(f.turns().at(-1)), "CODEX_EFFORT_RESULT")).toBe(1);
+}, { codex: {} }), 90_000);
+
+it("moves a Codex chat to a new thread with its history when the person clears an effort its thread holds", () => fixture(async (f) => {
+  await f.useModel("codex");
+  const [model] = await f.codexModels();
+  await f.selectModel(model);
+  await warmUp(f);
+  // A level picked mid-chat reaches the thread it resumes.
+  await f.selectModel(model, { effort: "high" });
+  f.plan[f.chief.id] = { reply: "On high effort" };
+  await f.send("Think harder about this one.");
+  await f.wait();
+  expect(f.codexCalls().filter((call: { method: string }) => call.method === "thread/resume")).toHaveLength(1);
+  expect(f.codexCalls().find((call: { method: string }) => call.method === "turn/start")?.params.effort).toBe("high");
+
+  // turn/start cannot clear it: resuming would keep the thread on "high".
+  await f.selectModel(model);
+  f.plan[f.chief.id] = { reply: "On default effort" };
+  await f.send("What is the codename?");
+  await f.wait();
+  expect(f.codexCalls().filter((call: { method: string }) => call.method === "thread/resume")).toHaveLength(0);
+  expect(f.codexCalls().filter((call: { method: string }) => call.method === "thread/start")).toHaveLength(1);
+  expect(f.codexCalls().find((call: { method: string }) => call.method === "turn/start")?.params.effort).toBeUndefined();
+  expect(count(f.prompt(f.turns().at(-1)), "ORCHID_7Q")).toBe(1);
+
+  // That thread runs on the default effort: the next turn resumes it.
+  f.plan[f.chief.id] = { reply: "Still on default effort" };
+  await f.send("And now?");
+  await f.wait();
+  const next = f.turns().at(-1);
+  expect(next.resumedThread).toBeTruthy();
+  expect(f.prompt(next)).not.toContain("ORCHID_7Q");
 }, { codex: {} }), 90_000);
 
 it("keeps today's fresh return on a Claude CLI that cannot refresh a resumed system prompt", () => fixture(async (f) => {

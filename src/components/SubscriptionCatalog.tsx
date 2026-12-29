@@ -12,6 +12,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
 import { SUBSCRIPTION_CATALOG, type SubscriptionCatalogEntry, type SubscriptionLogo } from "../../shared/subscription-catalog";
+import { AccountTest } from "./AccountTest";
 import { AccountItem, AddAccountForm, type AccountRow, type ProviderRow } from "./ProviderAccounts";
 import { ApiKeyRow, keySaved, mainKeySection } from "./ApiKeys";
 import { MonogramLogo, ProviderLogo } from "./ProviderLogos";
@@ -34,6 +35,12 @@ function Logo({ logo }: { logo: SubscriptionLogo }) {
 }
 
 const key = (value: string) => value as LocaleKey;
+
+/** Who a signed-in engine reports it is; nothing for one that is signed out. */
+function accountOf(instances: InstanceInfo[], instanceId: string) {
+  const instance = instances.find((candidate) => candidate.instanceId === instanceId);
+  return instance?.snapshot.authenticated === true ? instance.snapshot.account : undefined;
+}
 
 /** Plain-language reasons and plan names come from the language pack. */
 export function planLine(entry: SubscriptionCatalogEntry): string {
@@ -112,7 +119,8 @@ function AccountCard({ entry, provider, onChanged }: { entry: SubscriptionCatalo
         <ul className="mt-2">
           {mainKey && (
             <li className="py-2.5" data-main-key={mainKey.section}>
-              <ApiKeyRow section={mainKey.section} testProvider={mainKey.test} mainKey />
+              <ApiKeyRow section={mainKey.section} testProvider={main && mainKeyReady ? undefined : mainKey.test} mainKey />
+              {main && mainKeyReady && <AccountTest instanceId={main.instanceId} account={accountOf(state.instances, main.instanceId)} onTested={onChanged} className="mt-1.5" />}
               {main && mainKeyReady && <PlanCreditRow instanceId={main.instanceId} planCreditUsd={main.planCreditUsd} planCredit={main.planCredit} onChanged={onChanged} />}
             </li>
           )}
@@ -179,18 +187,18 @@ function EngineCard({ entry, instances, onChanged }: { entry: SubscriptionCatalo
   const [signingIn, setSigningIn] = useState(false);
   const instance = instances[0];
   const ready = !!instance && engineReady(instance) && instance.snapshot.authenticated !== false;
-  const email = instance?.snapshot.authenticated === true ? instance.snapshot.account?.email : undefined;
   return (
     <CardFrame entry={entry} status={ready ? <span className="shrink-0 rounded-full bg-success/10 px-2 py-1 text-[11px] font-medium text-success">{t("providerAccounts.signedIn")}</span> : undefined}>
       {instance ? (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
-          <span className="font-medium text-ink">{email ?? instance.label ?? instance.displayName}</span>
+          <span className="font-medium text-ink">{instance.label ?? instance.displayName}</span>
           <InstanceOwnerTag instance={instance} />
           <span className="flex-1" />
           <RenameEngine instance={instance} onChanged={onChanged} />
         </div>
       ) : <p className="mt-2 text-[12.5px] text-ink-secondary">{t("subscriptions.engineMissing", { name: entry.name })}</p>}
       <p className="mt-1 text-[11.5px] leading-relaxed text-ink-secondary">{t("subscriptions.oneAccount", { name: entry.name })}</p>
+      {instance && <AccountTest instanceId={instance.instanceId} account={accountOf(instances, instance.instanceId)} onTested={onChanged} className="mt-2" />}
       {instance && !ready && signingIn && <div className="mt-2"><EngineSetup instance={instance} unframed /></div>}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {instance && !ready && !signingIn && (

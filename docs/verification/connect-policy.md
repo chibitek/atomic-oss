@@ -73,3 +73,33 @@ section with its switch.
 Not covered: a real model's judgment. The fake proves the rule reaches every
 engine and that the tools, card and page work; whether a given model obeys
 the rule is a model-quality question.
+
+## iPhone and iPad remote Marketplace
+
+Settings groups Marketplace, bot modes and collaboration under the selected
+computer's name. Marketplace cards and `chibi://marketplace?q=Slack` open that
+same native screen. This iPhone remains a separate workspace.
+
+The phone reads `/api/marketplace/catalog`, which projects the shared catalog
+and only configured server names/on-off state. It never reads raw launch
+arguments, URLs, environment variables or credential values. Narrow PATCH
+routes accept a single boolean for Claude connections or one configured server.
+They retain Administrator checks, organization policy, the shared mutation lock,
+revocation checks and threat scanning. General configuration writes remain denied
+by the companion proxy. Featured additions use the existing registry route.
+
+Claude setup opens Claude's connector settings on the phone. Use the same
+account as the computer. Enabled does not mean authenticated or verified; direct
+server sign-in and custom/built-in account setup still require the computer.
+Older desktops without the catalog route show a recoverable update message.
+
+Regression checks:
+
+- `pnpm exec vitest run server/remote-marketplace.test.ts server/connect-policy.e2e.test.ts companion/test/ios-routes.test.ts`
+- `swift test --package-path ios --filter 'MessageAttachmentsTests|RemoteMarketplaceTests'`
+- Build the iOS app with Xcode; verify Settings navigation and a chat link on a
+  paired device, search Slack, toggle Claude connections and read the saved
+  value back. Switch computers while loading and confirm no stale result or
+  write appears in the newly selected workspace.
+- Repeating an open-card request in a later turn must create a card near the
+  new reply; duplicate tool calls within the same turn remain deduplicated.

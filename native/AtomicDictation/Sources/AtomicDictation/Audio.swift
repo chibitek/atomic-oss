@@ -90,6 +90,11 @@ final class BufferConverter {
         if buffer.format == output { return buffer }
         if converter == nil || inputFormat != buffer.format {
             converter = AVAudioConverter(from: buffer.format, to: output)
+            // Voice processing hands over the Mac mic as several discrete
+            // channels (9 on a MacBook Pro), and the converter's mono mix of
+            // discrete channels is silence: every take heard nothing. The
+            // cleaned voice is channel 0, so take that one.
+            if output.channelCount == 1, buffer.format.channelCount > 1 { converter?.channelMap = [0] }
             inputFormat = buffer.format
         }
         guard let converter else { return nil }

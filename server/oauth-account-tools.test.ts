@@ -65,10 +65,11 @@ describe("catalog", () => {
     }
     const writes = ACCOUNT_TOOLS.filter((tool) => !isReadOnlyAccountTool(tool.name)).map((tool) => tool.name).sort();
     expect(writes).toEqual([
+      "apple_calendar_create_event", "apple_calendar_update_event", "apple_reminders_create",
       "calendar_create_event", "calendar_delete_event", "calendar_update_event", "gmail_create_draft", "gmail_send_draft",
       "outlook_calendar_create_event", "outlook_calendar_delete_event", "outlook_calendar_update_event", "outlook_create_draft", "outlook_send_draft",
     ]);
-    for (const name of ["gmail_send_draft", "outlook_send_draft", "calendar_create_event", "calendar_update_event", "outlook_calendar_update_event", "calendar_delete_event"]) {
+    for (const name of ["gmail_send_draft", "outlook_send_draft", "calendar_create_event", "calendar_update_event", "outlook_calendar_update_event", "calendar_delete_event", "apple_calendar_update_event"]) {
       expect(ACCOUNT_TOOLS.find((tool) => tool.name === name)!.annotations.destructiveHint).toBe(true);
     }
   });
@@ -228,8 +229,9 @@ describe("Microsoft requests", () => {
     const { stub, requests } = stubFetch([
       (url, init) => url.pathname === "/v1.0/me/messages" && init.method === "POST" ? ok({ id: "draft-1" }) : undefined,
       (url, init) => url.pathname === "/v1.0/me/messages/draft-1/send" && init.method === "POST" ? new Response(null, { status: 202 }) : undefined,
+      (url) => url.pathname === "/v1.0/me/messages/draft-1" ? ok({ subject: "Hi", body: { contentType: "text", content: "Text" }, toRecipients: [{ emailAddress: { address: "a@contoso.com" } }] }) : undefined,
     ]);
-    const ctx = context([outlook], stub);
+    const ctx = { ...context([outlook], stub), approveSend: async () => "allow" as const }; // the send card: server/send-gate.test.ts
     expect(JSON.parse((await runAccountTool(ctx, "outlook_create_draft", { to: "a@contoso.com", subject: "Hi", body: "Text" })).text)).toMatchObject({ draftId: "draft-1" });
     expect(JSON.parse(String(requests[0]!.init.body))).toEqual({ subject: "Hi", body: { contentType: "Text", content: "Text" }, toRecipients: [{ emailAddress: { address: "a@contoso.com" } }] });
     expect(JSON.parse((await runAccountTool(ctx, "outlook_send_draft", { draftId: "draft-1" })).text)).toMatchObject({ sent: true });
@@ -570,6 +572,18 @@ describe("internal route allowlist", () => {
     expect(tools).toEqual({ status: 200, body: { tools: accountToolList([]) } });
   });
 
+  it("gives a Channel that shares only free/busy the times, never the events", async () => {
+    const { stub } = stubFetch([(url) => url.pathname.endsWith("/calendars/primary/events") ? ok({ timeZone: "America/New_York", items: [{ id: "e1", summary: "Board review", location: "HQ", start: { dateTime: "2026-12-28T10:00:00-05:00" }, end: { dateTime: "2026-12-28T11:00:00-05:00" }, attendees: [{ email: "dana@example.com" }] }] }) : undefined]);
+    const shared = { accounts, bot: { accounts: [work.id] }, calendarTimesOnly: true, fetch: stub };
+    const listed = await accountsInternalResponse({ method: "GET", path: "/api/internal/accounts/tools", ...shared });
+    expect((listed!.body.tools as { name: string }[]).map((tool) => tool.name)).toEqual(["calendar_list_events"]);
+    const post = (name: string, args: unknown) => accountsInternalResponse({ method: "POST", path: "/api/internal/accounts/call", body: { name, arguments: args }, ...shared });
+    const answer = await post("calendar_list_events", { timeMin: "2026-12-28T00:00:00Z", timeMax: "2026-12-29T00:00:00Z" });
+    expect(JSON.parse(String(answer!.body.text))).toEqual({ account: work.email, timeZone: "America/New_York", busy: [{ start: "2026-12-28T10:00:00-05:00", end: "2026-12-28T11:00:00-05:00" }] });
+    expect(await post("calendar_get_event", { id: "e1" })).toMatchObject({ status: 403 });
+    expect(await post("gmail_search", { q: "x" })).toMatchObject({ status: 403 });
+  });
+
   it("runs an allowed call with that account's token only", async () => {
     const { stub, requests } = stubFetch([(url) => url.pathname === "/gmail/v1/users/me/messages" ? ok({}) : undefined]);
     const response = await call({ accounts: [work.id, outlook.id] }, { name: "gmail_search", arguments: { q: "x" } }, stub);
@@ -602,5 +616,22 @@ describe("permission status matches tool gating", () => {
     account.scopes = ["https://mail.google.com/"];
     const after = JSON.parse((await runAccountTool(ctx, "list_accounts", {})).text);
     expect(after.accounts[0].missing).toEqual(["calendar", "drive"]);
+  });
+});
+
+describe("list_accounts says how to fix an account that cannot be used", () => {
+  it("names the Settings button for a Google account missing features, a signed-out account, and a Microsoft account that unticked one", async () => {
+    const google = { ...work, scopes: ["openid", "email", "profile"] };
+    const one = { ...work, id: "google:2", email: "one@example.com", scopes: ["openid", "email", "profile", "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/drive.readonly"] };
+    const signedOut = { ...home, id: "google:3", email: "gone@example.com", status: "reauth" as const };
+    const unticked = { ...outlook, scopes: outlook.scopes.filter((scope) => scope !== "Files.Read.All") };
+    const ready = { ...outlook, id: "microsoft:ok", email: "ready@contoso.com" };
+    const listed = JSON.parse((await runAccountTool(context([google, one, signedOut, unticked, ready], stubFetch([]).stub), "list_accounts", {})).text).accounts as Array<{ email: string; fix?: string }>;
+    const fixOf = (email: string) => listed.find((entry) => entry.email === email)!.fix;
+    expect(fixOf(google.email)).toBe("Ask the person to open Settings → Accounts and choose Turn on (or Turn on all) next to Gmail (reading email), Gmail drafts and sending, Google Calendar, Google Drive for work@example.com.");
+    expect(fixOf("one@example.com")).toBe("Ask the person to open Settings → Accounts and choose Turn on next to Google Calendar for one@example.com.");
+    expect(fixOf("gone@example.com")).toMatch(/choose Sign in again next to gone@example\.com\. Until they do/);
+    expect(fixOf(unticked.email)).toBe("Ask the person to open Settings → Accounts, choose Sign in again next to pat@contoso.com and allow OneDrive.");
+    expect(fixOf("ready@contoso.com")).toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { deterministicSummary, draftSummary, foldPoint, summaryPrompt } from "./compaction-summary.ts";
-import type { ReplayEntry } from "./context-rebuild.ts";
+import { deterministicSummary, draftSummary, EXCERPT_SUMMARY_HEADER, foldPoint, summaryPrompt } from "./compaction-summary.ts";
+import { MAX_SUMMARY_BYTES, selectReplay, type ReplayEntry } from "./context-rebuild.ts";
 
 const history: ReplayEntry[] = [
   { id: "1", role: "user", text: "Deploy release" },
@@ -69,3 +69,23 @@ it("bounds model output without losing the latest source correction", async () =
   expect(result).toContain("may be incomplete");
   expect(result).toContain("Cancel deployment");
 });
+it("does not re-escape the previous summary across repeated manual compactions", () => {
+  const longestBackslashRun = (text: string) => Math.max(0, ...(text.match(/\\+/g) ?? []).map(run => run.length));
+  let transcript: ReplayEntry[] = [{ id: "m1", role: "user", text: "Deploy to \"staging\"\nthen run the tests" }];
+  let summary = "";
+  const runs: number[] = [];
+  for (let round = 1; round <= 4; round++) {
+    summary = deterministicSummary(transcript.filter(entry => entry.id));
+    runs.push(longestBackslashRun(summary));
+    const record = { id: `c${round}`, firstKeptId: "", foldedThroughId: `m${round}`, summary, tokensBefore: 0, by: "person" as const };
+    const next: ReplayEntry = { id: `m${round + 1}`, role: "user", text: `Round ${round + 1} note` };
+    const replay = selectReplay([...transcript.filter(entry => entry.id !== `c${round - 1}`), { id: record.foldedThroughId, role: "user", text: "x" }, { id: record.id, role: "assistant", text: "" }, next], { compaction: record });
+    transcript = replay.transcript;
+  }
+  expect(runs.every(run => run === runs[0])).toBe(true);
+  expect(summary).toContain("Deploy to \\\"staging\\\"\\nthen run the tests");
+  expect(summary).toContain("Round 4 note");
+  expect(summary.split(EXCERPT_SUMMARY_HEADER).length).toBe(2);
+  expect(Buffer.byteLength(summary)).toBeLessThanOrEqual(MAX_SUMMARY_BYTES);
+});
+

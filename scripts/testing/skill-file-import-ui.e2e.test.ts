@@ -64,6 +64,10 @@ it("imports a picked file in settings and keeps new-bot imports in the draft", a
     await ui("press", "--keys", "Control+n");
     await expect.poll(snapshot).toContain("Who can see it");
     await click("Skills");
+    // The draft's sections render only once /api/bot-defaults has answered;
+    // the visibility row above shows before that. Wait for the picker, as the
+    // settings half does, instead of racing the load.
+    await expect.poll(snapshot, { timeout: 30_000 }).toContain("Choose a skill file");
     await choose(TEXT.replaceAll("file-picker-check", "draft-file-check"));
     await click("Import file");
     await expect.poll(snapshot).toContain("Enable draft-file-check");

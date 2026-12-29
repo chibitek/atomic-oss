@@ -49,10 +49,12 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
     document.body.append(host);
     ReactDOM.createRoot(host).render(React.createElement(SidebarAttentionPanel, {
       density:'comfortable', onUnpin:()=>{}, onJump:entry=>{window.readyOpened=entry.task.threadId},
+      // Recent items: the 30-day rule (shared/ready-queue.ts) folds older
+      // approvals into one Older items row and hides older finished results.
       entries:[
-        {botId:'sample',botName:'Sample Researcher',task:{threadId:'decision',title:'Choose the report outline',activity:'waiting-on-you',createdAt:1}},
-        {botId:'sample',botName:'Sample Engineer',task:{threadId:'result',title:'Review the completed accessibility checks',readyResult:{id:'result-1',at:2},createdAt:1}},
-        {botId:'sample',botName:'Sample Reviewer',task:{threadId:'working',title:'Checking the next change',busy:true,createdAt:1}}
+        {botId:'sample',botName:'Sample Researcher',task:{threadId:'decision',title:'Choose the report outline',activity:'waiting-on-you',createdAt:Date.now(),updatedAt:Date.now()}},
+        {botId:'sample',botName:'Sample Engineer',task:{threadId:'result',title:'Review the completed accessibility checks',readyResult:{id:'result-1',at:Date.now()},createdAt:Date.now(),updatedAt:Date.now()}},
+        {botId:'sample',botName:'Sample Reviewer',task:{threadId:'working',title:'Checking the next change',busy:true,createdAt:Date.now(),updatedAt:Date.now()}}
       ]
     }));
   })()`);

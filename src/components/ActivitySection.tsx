@@ -1,8 +1,12 @@
-// App settings → Activity, for admins on a workspace served to a browser:
-// who changed settings, people, sessions, webhooks, MCP servers, engines,
-// bots, budgets and bot visibility, beside who answered approval cards —
-// filtered by who, what and when, and exported as CSV. Read-only: the log is
-// GET /api/admin-activity (server/admin-activity.ts), kept on this server.
+// App settings → Activity, for the owner on the desktop app and for admins
+// on a workspace served to a browser: who changed settings, people,
+// sessions, webhooks, MCP servers, engines, bots, budgets and bot
+// visibility, who exported the audit trail, beside who answered approval
+// cards — filtered by who, what and when, and exported as CSV or JSON.
+// Read-only: the log is GET /api/admin-activity (server/admin-activity.ts),
+// kept on this server. The list marks its own reads (x-atomic-activity-view)
+// so browsing is not recorded as an export; the two Export links are, and
+// the list reloads after either so the new audit.exported row shows.
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Download, Loader2, RefreshCw } from "lucide-react";
 
@@ -32,7 +36,7 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
           {detail && (
             <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="mt-0.5 flex items-center gap-1 text-[12px] text-ink-secondary hover:text-ink">
               <ChevronRight size={12} className={cn("transition-transform", open && "rotate-90")} />
-              {t("activity.changed", { paths: (entry.changed ?? []).join(", ") || "—" })}
+              {entry.what === "audit" ? t("activity.details") : t("activity.changed", { paths: (entry.changed ?? []).join(", ") || "—" })}
             </button>
           )}
           {detail && open && entry.type === "admin" && (
@@ -68,7 +72,7 @@ export function ActivitySection() {
     setLoading(true);
     setError(null);
     try {
-      const body = await api(`/api/admin-activity${query}`) as { entries: ActivityEntry[]; total: number; retentionDays: number };
+      const body = await api(`/api/admin-activity${query}`, { headers: { "content-type": "application/json", "x-atomic-activity-view": "1" } }) as { entries: ActivityEntry[]; total: number; retentionDays: number };
       setEntries(body.entries);
       setTotal(body.total);
       setDays(body.retentionDays);
@@ -110,8 +114,11 @@ export function ActivitySection() {
         <button type="button" onClick={() => void load()} disabled={loading} aria-label={t("activity.refresh")} title={t("activity.refresh")} className="rounded-md p-2 text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50">
           {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
         </button>
-        <a href={`/api/admin-activity.csv${query}`} download className="flex items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[12.5px] font-medium text-ink hover:bg-control/70">
+        <a href={`/api/admin-activity.csv${query}`} download onClick={() => window.setTimeout(() => void load(), 1_000)} className="flex items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[12.5px] font-medium text-ink hover:bg-control/70">
           <Download size={13} aria-hidden="true" />{t("activity.export")}
+        </a>
+        <a href={`/api/admin-activity${query ? `${query}&` : "?"}download=1&limit=5000`} download onClick={() => window.setTimeout(() => void load(), 1_000)} className="flex items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[12.5px] font-medium text-ink hover:bg-control/70">
+          <Download size={13} aria-hidden="true" />{t("activity.exportJson")}
         </a>
       </div>
       {error && <p role="alert" className="mt-3 text-[12.5px] text-danger">{t("activity.error", { message: error })}</p>}

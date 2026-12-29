@@ -164,7 +164,7 @@ describe("/api/accounts", () => {
     expect((await send("POST", "/api/accounts/apple/families", { family: "gmail" })).status).toBe(400);
     const on = await send("POST", "/api/accounts/apple/families", { family: "appleCalendar" });
     expect(on.status).toBe(200);
-    expect(((await on.json()) as AccountsStatus).providers.at(-1)!.accounts[0]).toMatchObject({ id: "apple:this-mac", provider: "apple", email: "iCloud on this Mac", missing: ["appleReminders", "appleContacts", "icloudDrive"] });
+    expect(((await on.json()) as AccountsStatus).providers.at(-1)!.accounts[0]).toMatchObject({ id: "apple:this-mac", provider: "apple", email: "iCloud on this Mac", missing: ["appleCalendarWrite", "appleReminders", "appleRemindersWrite", "appleContacts", "icloudDrive"] });
     const refused = await send("POST", "/api/accounts/apple/families", { family: "appleContacts" });
     expect(refused.status).toBe(409);
     expect(asked).toEqual(["appleCalendar", "appleContacts"]);

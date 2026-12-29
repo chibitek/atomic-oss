@@ -1,6 +1,7 @@
+import { setCollaborationReader } from "./peer-roster.ts";
 // The Private Bot's rules, as pure functions (server/personal-bot.ts), and
 // how the shared ladder walk, failover and roster read them.
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeEach, afterEach, describe, expect, it } from "vitest";
 
 import {
   PRIVATE_BOT_DENIED_INTERNAL_PATHS, PersonalBotMdm, connectionsFor, engineOwner, migrateEngineOwners, ownerAllows, ownerPickRefusal, personalBotPatchRefusal,
@@ -152,6 +153,8 @@ describe("rules 1 and 2: who runs on what", () => {
     expect(personalStopLine({ until: at }, () => "3:00 PM")).toBe("Your personal subscriptions are resting until 3:00 PM, so this turn stopped.");
     expect(personalStopLine({ until: at, keyWaiting: true }, () => "3:00 PM")).toMatch(/choose Keep going\.$/);
     expect(personalStopLine({ noAccounts: true }, () => "")).toMatch(/^No available AI model/);
+    expect(personalStopLine({ companyKeyWaiting: true }, () => "")).toMatch(/choose Use company key/);
+    expect(personalStopLine({ companyKeyWaiting: true, keysPausedUntil: at }, () => "3:00 PM")).toBe("Pay-per-use is off until 3:00 PM, so this turn stopped.");
   });
 });
 
@@ -401,3 +404,7 @@ describe("the usage ledger", () => {
     expect([isUsageOwnerFilter("company"), isUsageOwnerFilter("boss")]).toEqual([true, false]);
   });
 });
+
+// These fixtures exercise opted-in collaboration and its existing access boundaries.
+beforeEach(() => setCollaborationReader(() => true));
+afterEach(() => setCollaborationReader(() => false));

@@ -55,8 +55,14 @@ export class PayPerUseEpisodes {
 
   /** A turn is about to run on an API key because no subscription in its
    * class is free. The first such turn opens an episode and announces it;
-   * later ones only move its expected end to the soonest known return. */
-  keyBandUsed(resumesAt: number | undefined, resumesLabel?: string): void {
+   * later ones only move its expected end to the soonest known return.
+   * `company`: the Private Bot needs a company key, not its own. */
+  keyBandUsed(resumesAt: number | undefined, resumesLabel?: string, company = false): void {
+    // The Private Bot is asked again for the other payer's key, and once a
+    // pause it was answered with is over: the notice shows once per episode.
+    const last = this.episodes[0];
+    if (this.scope === "personal" && last && last.endedAt === undefined && (Boolean(last.company) !== company ||
+        (last.keptGoingAt === undefined && last.pausedUntil !== undefined && last.pausedUntil <= this.now()))) this.end();
     const open = this.episodes[0]?.endedAt === undefined ? this.episodes[0] : undefined;
     if (open) {
       if (resumesAt !== undefined && resumesAt !== open.resumesAt) {
@@ -70,7 +76,7 @@ export class PayPerUseEpisodes {
     const now = this.now();
     const episode: PayPerUseEpisode = { id: `${this.scope === "personal" ? "ppu-personal" : "ppu"}-${now}`, startedAt: now,
       ...(resumesAt !== undefined ? { resumesAt } : {}),
-      ...(resumesAt !== undefined && resumesLabel ? { resumesLabel } : {}), turns: 0, ...(this.scope ? { scope: this.scope } : {}) };
+      ...(resumesAt !== undefined && resumesLabel ? { resumesLabel } : {}), turns: 0, ...(this.scope ? { scope: this.scope } : {}), ...(company ? { company: true as const } : {}) };
     this.episodes.unshift(episode);
     this.episodes.length = Math.min(this.episodes.length, HISTORY_LIMIT);
     this.save();
@@ -203,5 +209,5 @@ function validEpisode(value: unknown): value is PayPerUseEpisode {
   return Boolean(episode) && typeof episode.id === "string" && finite(episode.startedAt) &&
     [episode.resumesAt, episode.pausedUntil, episode.localUntil, episode.keptGoingAt, episode.endedAt, episode.turns].every((field) => field === undefined || finite(field)) &&
     (episode.resumesLabel === undefined || typeof episode.resumesLabel === "string") &&
-    (episode.scope === undefined || episode.scope === "personal");
+    (episode.scope === undefined || episode.scope === "personal") && (episode.company === undefined || episode.company === true);
 }

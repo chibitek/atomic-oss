@@ -33,10 +33,12 @@ import {
 import { repairMarkdownTables } from "../lib/markdown-tables";
 import { windowsPathDestinations } from "../../shared/markdown-windows-paths";
 import { looksLikeThreadRefUrl, parseThreadRefUrl, resolveThreadRefAddress, remarkThreadRefs } from "../lib/thread-refs";
-import { MarkdownImagePreview, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
+import { MarkdownImagePreview, requestMessageFile, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
+import { HtmlFileReview, isHtmlFile } from "./HtmlFileReview";
 import { ThreadLink, threadLinkFromProps, useThreadRefs } from "./ThreadRefs";
 import { MarketplaceLinkButton } from "./MarketplaceCard";
 import { looksLikeMarketplaceLink, parseMarketplaceLink } from "../lib/marketplace-link";
+import { normalizeMathDelimiters } from "../lib/math-delimiters";
 
 // tiny highlight cache so revisiting a thread doesn't re-tokenize settled
 // blocks; keys are content-hashed and capped. Streamed partials may land here
@@ -583,13 +585,8 @@ export function MermaidDiagram({ code, streaming }: MermaidDiagramProps) {
   );
 }
 
-// A bot handing over a file it created renders as a button, not an anchor.
-// Two reasons the href is dropped rather than merely preventDefault()ed:
-// an absolute path in an href resolves against the page origin, so the link
-// pointed at http://127.0.0.1:8799<path> and opened the chat UI in a browser;
-// and an <a href="file://…"> would still reach setWindowOpenHandler on a
-// middle or modifier click, which calls shell.openExternal without the main
-// process' containment check.
+// File actions use the message-scoped reader, never a raw path href.
+// Raw hrefs could open the app origin or bypass containment on modifier clicks.
 function LocalFileLink({ filePath, children, message }: { filePath: string; children?: ReactNode; message?: MessageAttachmentContext }) {
   const save = useLocalFileSave(filePath, undefined, message);
   if (!message) {
@@ -605,6 +602,8 @@ function LocalFileLink({ filePath, children, message }: { filePath: string; chil
 
   return (
     <span dir="ltr" className="inline-flex flex-wrap items-center gap-x-1.5 [unicode-bidi:isolate]">
+      {isHtmlFile(filePath) && <HtmlFileReview name={filePath.split(/[\\/]/).at(-1) ?? "HTML document"}
+        load={(signal) => requestMessageFile(filePath, message, signal)}>{children}</HtmlFileReview>}
       <button
         type="button"
         onClick={() => void save.save()}
@@ -612,7 +611,7 @@ function LocalFileLink({ filePath, children, message }: { filePath: string; chil
         title="Save a copy"
         className="inline-flex items-center gap-1 break-words text-start text-accent underline decoration-accent/40 hover:decoration-accent disabled:cursor-wait"
       >
-        {children}
+        {isHtmlFile(filePath) ? "Save a copy" : children}
         {save.state === "saving" ? (
           <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
         ) : save.state === "saved" ? (
@@ -705,59 +704,6 @@ const NO_MENTION_PEERS: readonly MentionPeer[] = [];
 // A markdown image resolves its attachment by source offset, so a message
 // holding one must reach the parser byte-for-byte as written.
 const MARKDOWN_IMAGE = "![";
-
-/** Replace CommonMark fenced code blocks with opaque tokens while text is normalized. */
-function protectFencedCode(text: string, protect: (value: string) => string): string {
-  const opener =
-    /(^|\r?\n)((?: {0,3}>[ \t]?)* {0,3})(?:(`{3,})([^`\r\n]*)|(~{3,})([^\r\n]*))(?:\r?\n|$)/g;
-  let cursor = 0;
-  let tokenized = "";
-  let match: RegExpExecArray | null;
-
-  while ((match = opener.exec(text)) !== null) {
-    const fence = match[3] ?? match[5];
-    const fenceCharacter = fence[0];
-    const closer = new RegExp(
-      `(^|\\r?\\n)(?: {0,3}>[ \\t]?)* {0,3}${fenceCharacter}{${fence.length},}[ \\t]*(?=\\r?\\n|$)`,
-      "g",
-    );
-    closer.lastIndex = opener.lastIndex;
-    const closingMatch = closer.exec(text);
-    const end = closingMatch === null
-      ? text.length
-      : closingMatch.index + closingMatch[0].length;
-    tokenized += text.slice(cursor, match.index);
-    tokenized += protect(text.slice(match.index, end));
-    cursor = end;
-    opener.lastIndex = end;
-  }
-
-  return tokenized + text.slice(cursor);
-}
-
-/** Convert the TeX delimiters models commonly emit into remark-math syntax.
- * Fenced and inline code are protected so examples such as `\\(x\\)` remain
- * literal. Unmatched delimiters are left untouched while a response streams. */
-export function normalizeMathDelimiters(text: string): string {
-  const protectedCode: string[] = [];
-  const protect = (value: string): string => {
-    const token = `\u0000OMB_CODE_${protectedCode.length}\u0000`;
-    protectedCode.push(value);
-    return token;
-  };
-  const tokenized = protectFencedCode(text, protect)
-    .replace(/(`+)[\s\S]*?\1/g, protect);
-  let normalized = tokenized
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_match, math: string) => `$$\n${math}\n$$`)
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_match, math: string) => `$${math}$`)
-    // remark-math treats flow math as a block only when the fences occupy
-    // their own lines; accept the compact form models commonly produce.
-    .replace(/\$\$[ \t]*([^\n][\s\S]*?)[ \t]*\$\$/g, (_match, math: string) => `$$\n${math}\n$$`);
-  protectedCode.forEach((value, index) => {
-    normalized = normalized.split(`\u0000OMB_CODE_${index}\u0000`).join(value);
-  });
-  return normalized;
-}
 
 function ChatMarkdownComponent({ text, streaming = false, message, mentionPeers = NO_MENTION_PEERS, everyone = false }: {
   text: string; streaming?: boolean; message?: MessageAttachmentContext;

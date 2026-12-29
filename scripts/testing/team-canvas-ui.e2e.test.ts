@@ -15,7 +15,7 @@ const enabled = process.env.OMB_UI_E2E === "1" || Boolean(binary);
 if (!enabled) console.info("skipping team canvas UI e2e: set OMB_UI_E2E=1 to install the pinned browser");
 
 type BotRecord = {
-  id: string; name: string; title?: string; section?: string; threadId: string;
+  id: string; name: string; title?: string; section?: string; managedSections?: string[]; threadId: string;
   modelSelection: { instanceId: string; model: string; effort?: string };
   tasks: Array<{ threadId: string; title: string; modelSelection?: unknown }>;
 };
@@ -348,6 +348,28 @@ type BotRecord = {
       expect((await api("GET", `/api/section-context?section=${section}`)).text).toBe(text);
     }
     await click("Fit teams to view");
+    // Who is in charge: a drag from the Chief's handle is the real grant, Undo and x take it back.
+    const adaLines = async () => (await evaluate("[...document.querySelectorAll('[data-chief-line]')].map(line => line.dataset.chiefLine)") as string[])
+      .filter(line => line.startsWith(fixture.botId));
+    const adaLeads = async () => (await savedBot(fixture.botId)).managedSections ?? [];
+    const handle = `[data-lead-handle=${JSON.stringify(fixture.botId)}]`;
+    expect(await adaLines()).toEqual([]);
+    receipts.lead = await drag(handle, { x: 0, y: 0 }, teamSelector("Delivery"));
+    await expect.poll(adaLeads).toEqual(["Delivery"]);
+    await expect.poll(adaLines).toEqual([`${fixture.botId}:Delivery`]);
+    await click("Undo");
+    await expect.poll(adaLeads).toEqual([]);
+    await drag(handle, { x: 0, y: 0 }, teamSelector("Engineering"));
+    expect(await adaLeads()).toEqual([]);
+    await drag(handle, { x: 0, y: 0 }, teamSelector("Delivery"));
+    await expect.poll(adaLeads).toEqual(["Delivery"]);
+    await click("Arrange by who is in charge");
+    await expect.poll(async () => (await teamPosition("Delivery")).y > (await teamPosition("Engineering")).y).toBe(true);
+    await click("Take Ada off Delivery");
+    await expect.poll(adaLeads).toEqual([]);
+    await expect.poll(adaLines).toEqual([]);
+    await drag(handle, { x: 0, y: 0 }, teamSelector("Delivery"));
+    await expect.poll(adaLines).toEqual([`${fixture.botId}:Delivery`]);
     const screenshots: string[] = [];
     for (const skin of ["midnight", "daylight"]) {
       await evaluate(`import('/src/lib/skins.ts').then(({ applySkin }) => { applySkin(${JSON.stringify(skin)}); return document.documentElement.dataset.skin; })`);

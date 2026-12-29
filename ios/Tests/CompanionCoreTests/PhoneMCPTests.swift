@@ -62,6 +62,19 @@ final class PhoneMCPTests: XCTestCase {
         XCTAssertEqual(methods, ["initialize", "notifications/initialized", "tools/list", "tools/list", "tools/call"])
     }
 
+    func testAServerWithManyToolsLoads() async throws {
+        PhoneMCPProtocol.handler = { _, body in
+            let headers = ["Content-Type": "application/json"]
+            guard let id = body["id"] else { return (202, headers, Data()) }
+            let result: [String: Any] = body["method"] as? String == "initialize" ? ["protocolVersion": "2025-06-18"]
+                : ["tools": (0..<200).map { ["name": "tool_\($0)", "inputSchema": ["type": "object"]] as [String: Any] }]
+            return (200, headers, try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": id, "result": result]))
+        }
+        let client = try PhoneMCPClient(endpoint: URL(string: "https://example.com/mcp")!, protocolClasses: [PhoneMCPProtocol.self])
+        let tools = try await client.tools()
+        XCTAssertEqual(tools.count, 200)
+    }
+
     func testAuthenticationFailureIsSafeAndDoesNotRetry() async throws {
         var calls = 0
         PhoneMCPProtocol.handler = { _, _ in

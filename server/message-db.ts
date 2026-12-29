@@ -19,6 +19,7 @@ import { peerProvenanceAuthor } from "./peer-provenance.ts";
 import type { ResolvedSender } from "../shared/wire.ts";
 import type { Message } from "./store.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
+import { withLooseFallback } from "./recall-query.ts";
 
 const DB_FILE = () => join(DATA_DIR, "messages.db");
 
@@ -49,7 +50,7 @@ function open(): DatabaseSync {
       json TEXT NOT NULL,
       PRIMARY KEY (thread_id, id)
     );
-    CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id);
+    CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id); CREATE INDEX IF NOT EXISTS messages_thread_at ON messages(thread_id, at);
     CREATE TABLE IF NOT EXISTS thread_state (
       thread_id TEXT PRIMARY KEY,
       active_leaf_id TEXT
@@ -637,6 +638,9 @@ export interface RecallHit {
   peer?: string;
   /** The bot behind `peer`, when the line records it structurally. */
   peerBotId?: string;
+  /** Set when no message held every query word and this came from the
+   * looser any-word, word-start search instead. */
+  partial?: true;
 }
 
 /** Who wrote a user-role line that reads as the user's. The structural
@@ -649,26 +653,6 @@ function peerAuthor(peerName: string | null, text: string): string | null {
  * note's fixed wording plus a bot name — without reading the whole text. */
 const PEER_NOTE_HEAD_CHARS = 160;
 
-// Every query token must match, so a function word the model happened to
-// include ("archive reference on") turns a good query into a miss. Drop
-// the common ones; if that empties the query, search for what was sent.
-const STOP_WORDS = new Set(
-  "a an and are as at be by did do for from had has have how i in is it its of on or that the this to was we were what when where which who why with you your".split(" "),
-);
-
-/** Turn free text into an FTS5 query that cannot be misparsed: every
- * whitespace-separated token becomes a quoted string, so `AND`, `NOT`,
- * `*`, `:`, and stray quotes are searched for rather than interpreted.
- * Tokens are ANDed — FTS5's default — so a hit contains all of them. */
-function ftsQuery(query: string): string | null {
-  const tokens = query
-    .split(/\s+/)
-    .map((token) => token.replace(/"/g, "").trim())
-    .filter(Boolean);
-  if (!tokens.length) return null;
-  const content = tokens.filter((token) => !STOP_WORDS.has(token.toLowerCase()));
-  return (content.length ? content : tokens).map((token) => `"${token}"`).join(" ");
-}
 
 /** How much of a matched message rides back in a hit. Wide enough that a
  * short report reads whole; a longer one is fetched with readMessageText. */
@@ -741,8 +725,11 @@ function rangeClause(range: RecallRange | undefined, column: string): { sql: str
 }
 
 export function recallMessages(query: string, threadIds: readonly string[], limit = 12, range?: RecallRange): RecallHit[] {
-  const match = ftsQuery(query);
-  if (!match || !threadIds.length) return [];
+  if (!threadIds.length) return [];
+  return withLooseFallback(query, (match) => recallMessagesMatching(match, threadIds, limit, range));
+}
+
+function recallMessagesMatching(match: string, threadIds: readonly string[], limit: number, range?: RecallRange): RecallHit[] {
   const placeholders = threadIds.map(() => "?").join(", ");
   const window = rangeClause(range, "m.at");
   const rows = db()
@@ -902,14 +889,18 @@ export interface MemoryHit {
   snippet: string;
   /** when the file was last written, from its mtime */
   at: number;
+  /** Set when the hit came from the looser any-word search. */
+  partial?: true;
 }
 
 /** Relevance-ranked recall over ONE bot's memory files. Scoped by bot id
  * in SQL, the same way recallMessages scopes by thread: another bot's
  * memory is not a lower-ranked result, it is not a result. */
 export function recallMemory(query: string, botId: string, limit = 12): MemoryHit[] {
-  const match = ftsQuery(query);
-  if (!match) return [];
+  return withLooseFallback(query, (match) => recallMemoryMatching(match, botId, limit));
+}
+
+function recallMemoryMatching(match: string, botId: string, limit: number): MemoryHit[] {
   const rows = db()
     .prepare(
       "SELECT f.path, f.mtime_ms, " +

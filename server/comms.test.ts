@@ -177,7 +177,7 @@ describe("legacy routine comms e2e (fake ACP fleet)", () => {
     writeFileSync(
       join(home, ".atomic-app", "config.json"),
       JSON.stringify({
-        instances: {
+        features: { allBotCollaboration: true }, instances: {
           // the ask-peer fleet: both bots run "ask-peer" so A can ask B
           // synchronously (existing ask_bot e2e + the approval-gate e2e,
           // which uses the same sync path under a human card).
@@ -1097,6 +1097,8 @@ describe("legacy routine comms e2e (fake ACP fleet)", () => {
         name: "Asker",
         modelSelection: { instanceId: "askerDelegate", model: "fake-model" },
       });
+      // Saved before the turn starts so that removing it below is a removal.
+      expect((await api("PUT", "/api/config", { xai: { key: "xai_reload_test" } })).status).toBe(200);
 
       const send = await startRoutine(asker.id, "hey @Helper please pick this up");
       expect(send.status).toBe(201);
@@ -1117,9 +1119,7 @@ describe("legacy routine comms e2e (fake ACP fleet)", () => {
         await new Promise((r) => setTimeout(r, 250));
       }
 
-      // Any provider credential change rebuilds the fleet and settles busy
-      // turns without relying on a provider turn.completed event.
-      const reload = await api("PUT", "/api/config", { xai: { key: "xai_reload_test" } });
+      const reload = await api("PUT", "/api/config", { xai: { key: "" } }); // removing it rebuilds at once
       expect(reload.status).toBe(200);
 
       const terminalDeadline = Date.now() + 30_000;
@@ -1204,10 +1204,10 @@ describe("legacy routine comms e2e (fake ACP fleet)", () => {
       const seeded = (await api("GET", "/api/bots")).body.bots[0];
       await api("PATCH", `/api/bots/${seeded.id}`, { hidden: true });
       const helper = (await api("POST", "/api/bots")).body.bot;
-      // no such instance — startTurn rejects, so B's turn never starts
+      // An explicitly selected cloud computer is not configured, so setup rejects.
       await api("PATCH", `/api/bots/${helper.id}`, {
-        name: "Helper",
-        modelSelection: { instanceId: "missing-instance", model: "fake-model" },
+        name: "Helper", computer: "cloud",
+        modelSelection: { instanceId: "grok", model: "fake-model" },
       });
       const asker = (await api("POST", "/api/bots")).body.bot;
       await api("PATCH", `/api/bots/${asker.id}`, {

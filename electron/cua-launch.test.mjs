@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ home: "", script: "", socketReady: false, children: [], calls: [], embeddedDelays: [], hosts: [], handlers: new Map() }));
 vi.mock("electron", () => ({ app: { isPackaged: false, getPath: () => fixture.home }, ipcMain: { handle: (name, handler) => fixture.handlers.set(name, handler) } }));
+// registerCuaIpc() also wires Atomic Live (electron/atomic-live.mjs), which needs the real BrowserWindow and friends; its own
+// controller tests cover it, so this launch test stubs it out.
+vi.mock("./atomic-live.mjs", () => ({ registerAtomicLiveIpc: () => null, stopAtomicLive: () => {} }));
 vi.mock("@trycua/cua-driver/embedded", () => ({
   EmbeddedCuaDriverHost: class {
     constructor() { this.delay = fixture.embeddedDelays.shift(); fixture.hosts.push(this); }

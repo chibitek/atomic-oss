@@ -9,6 +9,7 @@ import {
   createInactivityWatchdog,
   createLineSplitter,
   createMcpBridgeInterceptor,
+  settledControlState,
   runLivenessProbe,
 } from "./mcp-bridge.ts";
 
@@ -321,5 +322,27 @@ describe("createMcpBridgeInterceptor", () => {
     await drain();
     expect(answered).toEqual([]);
     expect(forwarded).toEqual([frame("tools/list", 1)]);
+  });
+});
+
+describe("settledControlState", () => {
+  const busy = { held: true, helpOpen: false, pending: true, blockedReason: "Another thread is using this computer." };
+  const blip = { held: true, helpOpen: false, unconfirmed: true, blockedReason: "could not confirm" };
+  const free = { held: false, helpOpen: false };
+  const run = (answers: Array<typeof busy | typeof blip | typeof free>) => {
+    let now = 0;
+    const state = vi.fn(async () => (answers.length > 1 ? answers.shift()! : answers[0]!));
+    return settledControlState({ state }, { now: () => now, sleep: async (ms) => { now += ms; } });
+  };
+
+  it("keeps waiting for the other thread through a failed check", async () => {
+    await expect(run([busy, blip, busy, free])).resolves.toEqual(free);
+  });
+  it("gives the thread's reason when the wait runs out, even if the last check failed", async () => {
+    await expect(run([busy, blip])).resolves.toEqual(busy);
+  });
+  it("refuses at once when nothing was pending", async () => {
+    await expect(run([blip, free])).resolves.toEqual(blip);
+    await expect(run([{ held: true, helpOpen: false } as typeof free, free])).resolves.toMatchObject({ held: true });
   });
 });

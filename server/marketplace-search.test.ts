@@ -92,6 +92,32 @@ describe("searchMarketplace", () => {
     expect(marketplaceCard(dropbox, "com.caribooks/quickbooks").serverId).toBe("featured:dropbox");
   });
 
+  it("puts a server the person already added first, and says what it still needs", () => {
+    const looki = { name: "looki", args: ["-y", "mcp-remote@0.14.3", "https://open.looki.ai/mcp"], access: "not-allowed" as const };
+    const result = searchMarketplace("Looki", "darwin", [looki]);
+    // it is the Marketplace's Looki, so that entry is not offered a second time
+    expect(result.matches.map((match) => match.serverId)).toEqual(["added:looki"]);
+    const card = marketplaceCard(result);
+    expect(card).toEqual({ query: "Looki", name: "Looki", serverId: "added:looki", source: "added" });
+    expect(marketplaceCardText(card)).toContain("already added");
+    const text = marketplaceSearchText(result, { claudeEngine: true, claudeConnectorsOn: true });
+    expect(text).toContain("not allowed to use it yet");
+    expect(text).toContain("Only the person can turn it on or allow it");
+    expect(text).not.toContain("isn't available in the Marketplace yet");
+
+    const ready = marketplaceSearchText(searchMarketplace("Looki", "darwin", [{ ...looki, access: "ready" }]), { claudeEngine: true, claudeConnectorsOn: true });
+    expect(ready).toContain("Use its tools");
+    expect(marketplaceSearchText(searchMarketplace("Looki", "darwin", [{ ...looki, access: "off" }]), { claudeEngine: true, claudeConnectorsOn: true })).toContain("switched off");
+  });
+
+  it("finds an added server by the name the person gave it, listed or not", () => {
+    const own = { name: "acme-wiki", url: "https://mcp.acme.example/mcp", access: "ready" as const };
+    expect(marketplaceCard(searchMarketplace("Acme Wiki", "darwin", [own]))).toEqual({ query: "Acme Wiki", name: "acme-wiki", serverId: "added:acme-wiki", source: "added" });
+    // a renamed Marketplace server is still found by its real name
+    expect(marketplaceCard(searchMarketplace("Jira", "darwin", [{ name: "work", url: "https://mcp.atlassian.com/v2/mcp/", access: "ready" }]))).toEqual({ query: "Jira", name: "Atlassian", serverId: "added:work", source: "added" });
+    expect(marketplaceCard(searchMarketplace("QuickBooks", "darwin", [own])).source).toBe("claude");
+  });
+
   it("says nothing matches, offers the idea and never suggests building", () => {
     const result = searchMarketplace("Zorblax CRM");
     expect(result.matches).toEqual([]);

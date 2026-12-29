@@ -16,7 +16,7 @@ import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { ChibitekMcpCredentials, missingChibitekMcpDefaults, takesStikiCredential, withStikiCredential } from "./chibitek-mcp-credentials.ts";
-import { CHIBITEK_DEFAULT_MCP_SERVERS, mcpServerTarget } from "./company-mcp-tenancy.ts";
+import { CHIBITEK_DEFAULT_MCP_SERVERS, isChieosServer } from "./company-mcp-tenancy.ts";
 import type { McpServerSpec } from "./contracts.ts";
 import { MCP_REMOTE_PACKAGE } from "./mcp-featured-add.ts";
 import type { StikiSessionSource } from "./stiki-session.ts";
@@ -50,8 +50,8 @@ export function createChibitekMcpSignIn(deps: ChibitekMcpSignInDeps) {
     now: deps.now,
     log: deps.log,
     onChange: (credential, switched) => {
-      for (const server of CHIBITEK_DEFAULT_MCP_SERVERS) {
-        const name = Object.entries(deps.servers() ?? {}).find(([key, entry]) => key === server.name || mcpServerTarget(entry) === server.url)?.[0] ?? server.name;
+      const configured = Object.entries(deps.servers() ?? {}).filter(([, entry]) => isChieosServer(entry)).map(([name]) => name);
+      for (const name of new Set([...CHIBITEK_DEFAULT_MCP_SERVERS.map((server) => server.name), ...configured])) {
         if (credential) deps.authState().noteOk(name);
         if (switched) deps.notices().clear(name);
       }

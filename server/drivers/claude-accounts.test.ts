@@ -163,6 +163,8 @@ describe("Claude account configuration", () => {
     expect(await provider.snapshot()).toEqual({
       state: "available", version: "fixture-claude", authenticated: true,
       account: { email: "person@example.test", organization: "Team" }, billing: "subscription",
+      // where the CLI is, never anything from the auth status
+      location: expect.any(String),
     });
     for (const auth of [
       { loggedIn: false, email: "person@example.test", orgName: "Team" },

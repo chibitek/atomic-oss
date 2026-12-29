@@ -13,7 +13,7 @@ const MODEL_MISSING = /^Model '[^'\n]{1,200}' isn[’']t available on [^\n]{1,80
 const REJECTED = new RegExp(`^${LABEL} rejected the request and retrying won[’']t help\\.`, "i");
 const AUTH = new RegExp(`^${LABEL} rejected your (?:sign-in|API key), so the model can[’']t be reached\\.`, "i");
 
-/** The failure a whole Hermes reply reports, or null for anything else (the caller checks no tools ran). */
+/** The failure a whole Hermes reply reports, or null for anything else even after earlier progress or tool calls. */
 export function hermesReplyFailure(text: string, now = Date.now()): EngineFailure | null {
   const reply = text.trim();
   if (!reply || reply.length > REPLY_FAILURE_MAX_CHARS) return null;

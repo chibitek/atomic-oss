@@ -122,7 +122,7 @@ export function createUpdaterCoordinator(updater, setState, {
           // same attempt locked and accept its eventual ready/error result.
           if (recoveryRequired || nativeReady || !downloadOperation) return;
           updater.logger?.warn?.("Native update preparation is still pending after five minutes.");
-          setState({ status: "preparing", message: "macOS is taking longer than expected to prepare the update. You can keep using Atomic while it finishes." });
+          setState({ status: "preparing", message: "macOS is taking longer than expected to prepare the update. You can keep using Atomic while it finishes. If macOS shows a password window, approve it to continue." });
         }, 5 * 60 * 1000);
         downloadOperation.timer.unref?.();
       }

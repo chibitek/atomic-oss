@@ -1,5 +1,6 @@
 import type { Bot, Group, GroupDefaultResponder } from "@/state/store";
 import { isMentionBoundary, isMentionNameContinuation } from "../../shared/mention-boundary";
+import { isPrimaryBot } from "../../shared/primary-bot";
 import { t } from "./i18n";
 
 /** Be defensive around rooms loaded while an older server is still running,
@@ -70,17 +71,19 @@ export function roomRespondersForComposer<T extends { id: string; name: string; 
   return [];
 }
 
-/** Goal mode always starts with one coordinator: an explicit mention, the
+/** Goal mode starts with Chibi when present, otherwise an explicit mention, the
  * configured lead, an in-room Chief, or the first active member. Keep this
  * aligned with the server's selectGroupGoalCoordinator path. */
 export function goalCoordinatorForComposer<
-  T extends { id: string; name: string; hidden?: boolean; chiefOfStaff?: boolean },
+  T extends { id: string; name: string; hidden?: boolean; chiefOfStaff?: boolean; builtin?: string },
 >(
   text: string,
   members: T[],
   group: Pick<Group, "defaultResponder">,
 ): T | null {
   const available = members.filter((member) => !member.hidden);
+  const chibi = available.find(isPrimaryBot);
+  if (chibi) return chibi;
   const explicitlyMentioned = roomRespondersForComposer(
     text,
     available,

@@ -91,8 +91,8 @@ export function roleProfilePatch(role: BotRole): {
 }
 
 /** Generic foundations never inherit a saved company template or its grants. */
-export function foundationDefaults(role: BotRole): NewBotDefaults {
-  return { profile: { ...roleProfilePatch(role), approvalMode: "auto" }, memory: {}, skills: [], routines: [] };
+export function foundationDefaults(role: BotRole, approvalMode?: NewBotDefaults["profile"]["approvalMode"]): NewBotDefaults {
+  return { profile: { ...roleProfilePatch(role), ...(approvalMode ? { approvalMode } : {}) }, memory: {}, skills: [], routines: [] };
 }
 
 /** Explainable suggestions from the person's own answers, never company data. */

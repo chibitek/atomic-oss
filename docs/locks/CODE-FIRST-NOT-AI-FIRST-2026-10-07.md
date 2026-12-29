@@ -1,6 +1,6 @@
 # LOCK 2026-10-07: Code first, not AI first
 
-Owner: Erick Grau. Applies to Atomic and every Chibitek and Chibitek Labs build.
+Owner: Erick Grau. Applies to Atomic and every Chibitek and Chibitek, Inc. build.
 
 ## Rule
 - Always build features with deterministic code.

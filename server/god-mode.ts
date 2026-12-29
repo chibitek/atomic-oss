@@ -10,6 +10,9 @@
 // Nothing about it is live until the commit message writes `godMode: true`;
 // a journal that survives a crash or restart turns GOD MODE off instead.
 // Turning it OFF is always allowed, from anywhere: it only ever lowers access.
+//
+// The desktop app also turns it on by itself once, at the first start with no
+// saved choice (applyGodModeDefault in index.ts). `false` is a saved choice.
 import { existsSync, unlinkSync } from "node:fs";
 
 import { writeFileAtomic } from "./atomic.ts";

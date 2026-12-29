@@ -163,6 +163,8 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await expect.poll(snapshot, { timeout: 10_000 }).not.toContain('complementary "Team computers"');
     await click("Open chat with Ben");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('log "Conversation with Ben"');
+    // The header's Bot's computer button moved into the More options (…) menu (#956).
+    await click("More options");
     await click("Bot's computer");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Ben's screen");
     await expect.poll(snapshot, { timeout: 20_000, interval: 250 }).toContain("Team default");

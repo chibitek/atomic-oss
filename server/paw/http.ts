@@ -76,8 +76,7 @@ export async function interviewCommitResponse(paw: PawService, body: Record<stri
 export function shouldMountBuildPaw(input: {
   runOn?: string;
   personalBot: boolean;
-  freeBilling: boolean;
   needsInterview: boolean;
 }): boolean {
-  return input.runOn !== "cloud" && !input.personalBot && !input.freeBilling && input.needsInterview;
+  return input.runOn !== "cloud" && !input.personalBot && input.needsInterview;
 }

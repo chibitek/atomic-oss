@@ -17,7 +17,7 @@
 //
 //   node scripts/smoke-windows-engines.mjs --resources <dir> --exec <Atomic.exe> [--npm] [--vendor] [--detect]
 import { execFileSync, spawnSync } from "node:child_process";
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -46,6 +46,7 @@ const data = mkdtempSync(join(tmpdir(), "Atomic smoke (x86) "));
 process.env.OMB_DATA_DIR = data;
 process.env.OMB_RESOURCES_PATH = resources ? resolve(resources) : "";
 
+const { failureOutput } = await import("../server/procs.ts");
 const { planSpawn, planOptions, systemSpawnHost } = await import("../server/spawn-command.ts");
 const { windowsInstallDirs } = await import("../server/env-path.ts");
 const { ensureNodeShim, nodeShimDir } = await import("../server/node-runtime.ts");
@@ -102,7 +103,7 @@ function start(driverKind, cli, path, electron) {
     const version = out.trim().split(/\r?\n/).filter(Boolean).pop() ?? "";
     results.push({ driverKind, cli, ok: true, via: describePlan(plan), detail: version.slice(0, 80), file: plan.command });
   } catch (error) {
-    const detail = [error.code, error.message, error.stderr].filter(Boolean).join(" | ").replace(/\s+/g, " ").slice(0, 400);
+    const detail = [error.code, failureOutput(String(error.stderr || error.message))].filter(Boolean).join(" | ");
     results.push({ driverKind, cli, ok: false, via: plan ? describePlan(plan) : "-", detail, file: plan?.command ?? "-" });
   }
 }
@@ -147,7 +148,10 @@ try {
 
   if (want("--vendor")) {
     // The folders the app scans for CLIs installed while it runs.
-    const path = [...windowsInstallDirs(), ...systemDirs].join(";");
+    // Cursor's private worker requires Git Bash. This launch check includes
+    // that installed prerequisite; the wizard smoke separately tests no Git.
+    const gitBin = join(process.env.ProgramFiles ?? "C:\\Program Files", "Git", "bin");
+    const path = [...windowsInstallDirs(), ...(existsSync(join(gitBin, "bash.exe")) ? [gitBin] : []), ...systemDirs].join(";");
     for (const [driverKind, command] of Object.entries(installCommands)) {
       if (!command.startsWith("irm ") && !command.startsWith("iex ")) continue;
       console.log(`--- ${command}`);

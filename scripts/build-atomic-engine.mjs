@@ -34,6 +34,8 @@ export const PBS = {
     "darwin-arm64": { triple: "aarch64-apple-darwin", sha256: "10cab8f6ed6202fdd81637aa6eda4af8d5b7eaa8fc42f9df3c6bea4923de0d93" },
     "darwin-x64": { triple: "x86_64-apple-darwin", sha256: "d101ac54bc34afff54741406261325dc896b7b646a36a58fff4845ef0a00b2ce" },
     "win32-x64": { triple: "x86_64-pc-windows-msvc", sha256: "52124cee54126f3f360eaa378288f6f64c402c983a3c14c95eff67f4af986aaa" },
+    "linux-x64": { triple: "x86_64-unknown-linux-gnu", sha256: "7bb1659e3235077b7f63d5b6eb6ce653c6fcd6c5041e9d5f73b42ce10421464d" },
+    "linux-arm64": { triple: "aarch64-unknown-linux-gnu", sha256: "0b35f4dc08d58534eb82e024989e2db9873885dccd4f2a316ff55c0cec146123" },
   },
 };
 
@@ -56,7 +58,7 @@ export const TIRITH = {
  * workflow instead: the engine pins cryptography 50.0.0, which has no x86_64
  * macOS wheel, so it is compiled there from the locked sdist against a static
  * OpenSSL. `pnpm release:engine --dir <that artifact>` adds it to the version. */
-export const DEFAULT_PLATFORMS = ["darwin-arm64", "win32-x64"];
+export const DEFAULT_PLATFORMS = ["darwin-arm64", "win32-x64", "linux-x64", "linux-arm64"];
 
 /** Top-level paths of the engine checkout that the packaged engine never reads. */
 export const SOURCE_EXCLUDES = [
@@ -87,7 +89,7 @@ function parseArgs(argv) {
     return index >= 0 ? argv[index + 1] : undefined;
   };
   const engine = value("--engine");
-  if (!engine) throw new Error("usage: build-atomic-engine.mjs --engine <atomic-engine checkout> [--out <dir>] [--platform darwin-arm64,win32-x64]");
+  if (!engine) throw new Error("usage: build-atomic-engine.mjs --engine <atomic-engine checkout> [--out <dir>] [--platform darwin-arm64,win32-x64,linux-x64,linux-arm64]");
   const platforms = (value("--platform") ?? DEFAULT_PLATFORMS.join(",")).split(",").filter(Boolean);
   for (const platform of platforms) if (!PBS.targets[platform]) throw new Error(`unknown platform ${platform}`);
   return { engine: resolve(engine), out: resolve(value("--out") ?? "release-engine"), platforms };

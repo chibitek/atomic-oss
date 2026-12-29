@@ -4,6 +4,7 @@
  * server/thread-events.ts re-export these under their historical names. */
 import type { AskQuestion } from "./ask-question.ts";
 import type { EngineFailoverReason, ModelClass } from "./engine-tiers.ts";
+import type { GodModeHardLimit } from "./god-mode-run.ts";
 
 export type DriverKind = string;
 export type InstanceId = string;
@@ -177,6 +178,10 @@ export type RuntimeEvent = RuntimeEventBase &
         /** Provider asks to widen its configured sandbox. Only explicit Full
          * access may answer this automatically; Auto/remembered grants may not. */
         requiresExplicitApproval?: boolean;
+        /** GOD MODE's own stop (shared/god-mode-run.ts ownChatStop), found by
+         * the driver in the whole input and the turn's folder: `summary` may
+         * be cut short. Null: checked, none. Absent: not checked. */
+        stop?: GodModeHardLimit | null;
         /** Whether the provider's own automatic reviewer was running when it
          * raised this request. Only providers that can tell set it: Claude
          * reports the effective permission mode in its init frame, and starts

@@ -104,10 +104,6 @@ extraResources:
   # skill's license beside it, registry.json and VETTING.md at the root.
   - from: resources/skills
     to: skill-library
-  # The Reticle add-on's pinned lock file (server/reticle.ts). Reticle itself
-  # is never bundled: Atomic installs this exact version when it is switched on.
-  - from: resources/addons
-    to: addons
   - from: third_party/rtk/source/LICENSE
     to: licenses/rtk-LICENSE.txt
   - from: dist-native/android-platform-tools
@@ -151,7 +147,7 @@ mac:
     # stages nothing for x64, so the Intel app ships without it)
     - from: dist-native/${arch}/Atomic Intelligence.app
       to: Atomic Intelligence.app
-    # Read-only Calendar, Reminders, Contacts and iCloud Drive for Apple
+    # Calendar, Reminders, Contacts and iCloud Drive for Apple
     # accounts (build-apple-data-helper.mjs), both archs. It runs as a child
     # of Atomic, so macOS asks under Atomic's name with the usage strings
     # below and the personal-information entitlements.
@@ -166,6 +162,10 @@ mac:
     # Its third-party notices (FluidAudio and what it links, Mabel)
     - from: native/AtomicDictation/THIRD_PARTY_NOTICES.md
       to: licenses/atomic-dictation-THIRD_PARTY_NOTICES.md
+    # Show and tell's pointer (native/pointer, build-pointer-helper.mjs), both archs. A child of Atomic, so macOS counts
+    # its Accessibility and Screen Recording as Atomic's own.
+    - from: dist-native/${arch}/Atomic Pointer.app
+      to: Atomic Pointer.app
     # CUA must live outside ASAR. prepare-cua stages the signed executable and
     # a self-contained JS/native SDK bundle selected for macOS arm64.
     # ${arch} resolves per built arch — each bundle carries its own natives
@@ -182,13 +182,20 @@ mac:
     # target was not installed has no build and ships without RTK.
     - from: dist-native/rtk/darwin-${arch}
       to: rtk
+    # Bundled Atomic Engine (offline): each arch carries its own CPython.
+    # Staged by scripts/prepare-atomic-engine.mjs before packaging.
+    - from: dist-native/atomic-engine/darwin-${arch}/atomic-engine
+      to: atomic-engine
+    - from: resources/atomic-cli
+      to: atomic-cli
+      filter: ["atomic"]
   extendInfo:
     NSMicrophoneUsageDescription: Atomic uses the microphone for voice dictation into the composer.
     NSSpeechRecognitionUsageDescription: Atomic transcribes your voice on-device to type messages for you.
     NSAccessibilityUsageDescription: Atomic uses Accessibility when you let a bot control this Mac.
     NSScreenCaptureUsageDescription: Atomic uses Screen Recording so bots can see this Mac before acting.
     NSAppleEventsUsageDescription: Atomic asks Terminal to run an engine's install or sign-in command when you click Open in Terminal.
-    NSCalendarsFullAccessUsageDescription: Your Private Bot reads your calendar when you turn on Apple Calendar in Settings, Accounts.
+    NSCalendarsFullAccessUsageDescription: Your Private Bot reads your calendar when you turn on Apple Calendar in Settings, Accounts, and adds or changes events only when you turn that on too.
     NSRemindersFullAccessUsageDescription: Your Private Bot reads your reminders when you turn on Apple Reminders in Settings, Accounts.
     NSContactsUsageDescription: Your Private Bot looks up your contacts when you turn on Apple Contacts in Settings, Accounts.
   # electron-builder notarizes and staples each .app before building the
@@ -209,7 +216,10 @@ pkg:
   isVersionChecked: true
   hasStrictIdentifier: true
   mustClose: [com.chibitek.atomic]
-  scripts: build/pkg-scripts
+  # Relative to buildResources (build/): "build/pkg-scripts" resolved to
+  # build/build/pkg-scripts, which does not exist, so electron-builder shipped
+  # a PKG with no preinstall or postinstall at all.
+  scripts: pkg-scripts
 
 dmg:
   sign: true
@@ -241,6 +251,20 @@ win:
     # script run with powershell.exe, so it must be a real file, not in ASAR.
     - from: electron/resources/windows/atomic-dictation.ps1
       to: atomic-dictation/atomic-dictation.ps1
+    # Its Parakeet engine (native/AtomicDictationWin, build-dictation-win.mjs),
+    # signed with Trusted Signing like Atomic.exe. Settings downloads the model.
+    # A build without the engine still works on System.Speech.
+    - from: dist-native/win32-x64/atomic-dictation-win.exe
+      to: atomic-dictation/atomic-dictation-win.exe
+    - from: native/AtomicDictationWin/THIRD_PARTY_NOTICES.md
+      to: licenses/atomic-dictation-win-THIRD_PARTY_NOTICES.md
+    # Terminal `atomic` (atomic.cmd), put on the user's PATH by build/installer.nsh,
+    # and an engine bundled beside it when one was staged (else the managed install).
+    - from: resources/atomic-cli
+      to: atomic-cli
+      filter: ["atomic.cmd", "atomic-path.ps1"]
+    - from: dist-native/atomic-engine/win32-${arch}/atomic-engine
+      to: atomic-engine
   # The Windows zip needs its own name: the top-level artifactName would make
   # it Atomic-<v>-x64.zip, the Intel Mac's zip in the same feed folder.
   # (The NSIS installer's name is set under nsis: below.)
@@ -303,7 +327,7 @@ linux:
   category: Utility
   executableName: openmausbot
   synopsis: Chibitek's AI team, in one window
-  description: Atomic, Chibitek's internal AI agent platform (built on OpenMausBot).
+  description: Atomic, your AI team in one app.
   maintainer: Chibitek, Inc.
   vendor: Chibitek, Inc.
   syncDesktopName: true
@@ -318,6 +342,12 @@ linux:
       to: browser-engine
     - from: build/linux-openmausbot-browser.apparmor
       to: openmausbot-browser.apparmor
+    # Bundled Atomic Engine (offline) + terminal launcher.
+    - from: dist-native/atomic-engine/linux-${arch}/atomic-engine
+      to: atomic-engine
+    - from: resources/atomic-cli
+      to: atomic-cli
+      filter: ["atomic"]
   desktop:
     entry:
       Name: Atomic

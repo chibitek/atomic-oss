@@ -57,7 +57,7 @@ test("A16: the YouTube child frame is refused before any capture", async () => {
 test("a child frame on the local origin is refused too", async () => {
   lo.setLocalOrigin("http://127.0.0.1:8799");
   const { event, calls } = page({ child: { url: "http://127.0.0.1:8799/frame" } });
-  await assert.rejects(handler()(event, RECT), /answers only Atomic's own page/);
+  assert.throws(() => handler()(event, RECT), /only available while using the local server/);
   assert.deepEqual(calls, []);
   assert.equal(isMainFrameSender({ sender: {}, senderFrame: {} }), false);
   assert.equal(isMainFrameSender({}), false);

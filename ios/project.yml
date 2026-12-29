@@ -15,16 +15,25 @@ options:
 
 packages:
   MLXLM:
-    url: https://github.com/ml-explore/mlx-swift-lm
-    exactVersion: 3.32.3
+
+    url: https://github.com/chibitek/mlx-swift-lm
+    # chibitek fork, branch mlx-0.33.0 (compatible with MLX 0.33.0 + MLXAudio 0.2.0): widens the swift-syntax range to
+    # "602.0.0 ..< 605.0.0" so Xcode 27 (Swift 6.4) resolves 604.0.0 instead of
+    # 603.0.2, which cannot build the MLXHuggingFaceMacros target. Drop the fork
+    # once upstream ml-explore/mlx-swift-lm allows swift-syntax 604.
+    revision: 3e9882adac7991ac2631f8450ff8da30a4e03291
   # Already resolved through MLXLM (it requires 0.32.3 up to the next minor);
   # declared so the app can import MLX for memory stats and cache release.
   MLX:
     url: https://github.com/ml-explore/mlx-swift
-    minorVersion: 0.32.3
+    minorVersion: 0.33.0
   Transformers:
     url: https://github.com/huggingface/swift-transformers
     exactVersion: 1.3.0
+  # LFM2.5-Audio on the same MLX runtime: the on-device reply voice.
+  MLXAudio:
+    url: https://github.com/Blaizzy/mlx-audio-swift
+    exactVersion: 0.2.0
   CompanionCore:
     path: .
 
@@ -85,7 +94,9 @@ targets:
       - path: ModelTests
       - path: App/OnDeviceModel.swift
       - path: App/DownloadedModels.swift
+      - path: App/LocalVoiceEngine.swift
       - path: App/DeviceMemoryProbe.swift
+      - path: App/MemoryHeadroomProbe.swift
     dependencies:
       - target: AtomicModelTestHost
       - package: CompanionCore
@@ -100,6 +111,8 @@ targets:
         product: MLXHuggingFace
       - package: Transformers
         product: Tokenizers
+      - package: MLXAudio
+        product: MLXAudioSTS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chibitek.atomic.localmodeltests
@@ -144,14 +157,16 @@ targets:
         product: MLXHuggingFace
       - package: Transformers
         product: Tokenizers
+      - package: MLXAudio
+        product: MLXAudioSTS
       - target: AtomicWidgets
       - target: AtomicShareExtension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chibitek.atomic.companion
         DEVELOPMENT_TEAM: ""
-        MARKETING_VERSION: "1.0.1"
-        CURRENT_PROJECT_VERSION: "102"
+        MARKETING_VERSION: "1.0.2"
+        CURRENT_PROJECT_VERSION: "129"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         # The catalog lives in App/, which is already a source path.
@@ -228,10 +243,31 @@ targets:
         # confusing hour if you don't know to look here.
         NSLocalNetworkUsageDescription: >-
           Atomic finds your computer on this network so your bots can
-          reach you here.
+          reach you here, and lets Pocket Chibi connect over Wi-Fi.
+        # Pocket Chibi: tap it and talk, also with the phone locked.
+        NSBluetoothAlwaysUsageDescription: >-
+          Atomic uses Bluetooth to talk with your Pocket Chibi, also while
+          this iPhone is locked.
+        UIBackgroundModes:
+          - bluetooth-central
+        # Chibi reads events when asked about the schedule, and adds one when asked to.
+        NSCalendarsFullAccessUsageDescription: >-
+          Atomic looks up your events when you ask Chibi about your schedule,
+          and adds an event when you ask for one, here or on Pocket Chibi.
+        # Timers and alarms asked for in a chat, rung by iOS (App/PhoneTimerCenter.swift).
+        NSAlarmKitUsageDescription: >-
+          Atomic rings the timers and alarms you ask for, also when the app
+          is closed.
+        NSRemindersFullAccessUsageDescription: >-
+          Atomic adds a reminder to your Reminders app when you ask for one,
+          here or on Pocket Chibi.
         NSCameraUsageDescription: >-
-          Atomic uses the camera only to scan a pairing QR code shown on
-          your computer.
+          Atomic uses the camera to scan a pairing QR code shown on your
+          computer, and to take a photo when you add one to a message.
+        # Weather only. iOS gives it while Atomic is on screen.
+        NSLocationWhenInUseUsageDescription: >-
+          Atomic uses your approximate location when you ask Chibi about the
+          weather where you are, here or on Pocket Chibi.
         NSFaceIDUsageDescription: >-
           Atomic asks for Face ID before approving a bot's request, so
           only you can say yes.
@@ -242,6 +278,7 @@ targets:
           to a bot. Recognition runs on this phone when it can.
         NSBonjourServices:
           - _openmausbot._tcp
+          - _pocketchibi._tcp
         # The companion listener is plain HTTP on a local address. ATS has
         # to be told, and this is the narrowest way to say it: local
         # networking only, not a blanket exception.
@@ -315,8 +352,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chibitek.atomic.companion.share
         DEVELOPMENT_TEAM: ""
-        MARKETING_VERSION: "1.0.1"
-        CURRENT_PROJECT_VERSION: "58"
+        MARKETING_VERSION: "1.0.2"
+        CURRENT_PROJECT_VERSION: "129"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -383,8 +420,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chibitek.atomic.companion.widgets
         DEVELOPMENT_TEAM: ""
-        MARKETING_VERSION: "1.0.1"
-        CURRENT_PROJECT_VERSION: "58"
+        MARKETING_VERSION: "1.0.2"
+        CURRENT_PROJECT_VERSION: "129"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: true

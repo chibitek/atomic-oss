@@ -181,7 +181,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       }, { seedMessages: false });
       bots.push(bot);
       botIds.set(source.key, bot.id);
-      store.patchBot(bot.id, { computer: "off", browser: false, approvalMode: "ask", autoApprove: false,
+      store.patchBot(bot.id, { computer: "off", browser: false, approvalMode: "ask", approvalPicked: true, autoApprove: false,
         hidden: source.hidden, chiefOfStaff: source.chiefOfStaff, playbooks: source.playbooks });
       if (source.memory) restoreMemory(bot.id, source.memory);
     }

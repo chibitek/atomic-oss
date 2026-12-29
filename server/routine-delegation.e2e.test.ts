@@ -54,6 +54,7 @@ describe("routine delegation through the isolated harness", () => {
   beforeEach(async () => {
     fixture = await launchVerificationServer();
     evidence = [{ fixture: fixture.info }];
+    await api("PATCH", "/api/config", { features: { allBotCollaboration: true } });
     source = (await control(["new-bot", "--name", "Routine owner"]) as any).bot;
     peer = (await control(["new-bot", "--name", "Routine peer"]) as any).bot;
     const wrapper = join(fixture.info.dataDir, "routine-gated.mjs");
@@ -224,13 +225,20 @@ describe("routine delegation through the isolated harness", () => {
   }, 45_000);
 
   it("drops a failed routine's persisted handoffs when provider settings reload", async () => {
+    await api("PUT", "/api/config", { xai: { key: "xai-fixture-revoke" } });
     const run = await start();
     await delegate(run.threadId);
     const pendingFile = join(fixture.info.dataDir, "delegations.json");
     expect(JSON.parse(readFileSync(pendingFile, "utf8"))[run.threadId]).toHaveLength(1);
-    // Clearing the fixture's empty OpenCode key rebuilds only its fake
-    // provider fleet; it makes no credential probe or external request.
+    // Rewriting an already-empty key adds nothing the running turn holds, so
+    // the fleet waits. Removing a key that was actually set invalidates it.
+    const logStart = readFileSync(fixture.info.logPath, "utf8").length;
     await api("PUT", "/api/config", { opencodeGo: { apiKey: "" } });
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect((await runState(run.id))?.status).toBe("running");
+    expect(JSON.parse(readFileSync(pendingFile, "utf8"))[run.threadId]).toHaveLength(1);
+    expect(readFileSync(fixture.info.logPath, "utf8").slice(logStart)).toContain("engines rebuild once running turns finish");
+    await api("PUT", "/api/config", { xai: { key: "" } });
     await expect.poll(async () => (await runState(run.id))?.status).toBe("failed");
     const health = (await api("GET", "/api/routines")).routines.find((routine: any) => routine.id === run.routineId);
     expect(health.failureStreak).toBe(1);
@@ -245,7 +253,7 @@ describe("routine delegation through the isolated harness", () => {
     expect(target.messages.some((message: any) => message.role === "user")).toBe(false);
     expect(JSON.parse(readFileSync(pendingFile, "utf8"))[run.threadId]).toBeUndefined();
     evidence.push({ providerFailureRemovedPersistedHandoff: true, runId: run.id });
-  }, 45_000);
+  }, 60_000);
 
   it("does not revive a cancelled routine when an already-running peer replies during later user work", async () => {
     writeFileSync(join(fixture.info.dataDir, "gate-peer"), "hold the delegated peer");

@@ -9,6 +9,8 @@ export const CARD_HEIGHT = 126;
 export const GAP = 16;
 export const TEAM_PADDING = 20;
 export const HEADER_HEIGHT = 64;
+/** Between the Chief's column and the members' column. */
+export const HIERARCHY_GAP = 40;
 export const COMPUTER_DRAG_TYPE = "application/x-omb-computer";
 
 /** Personal card order never changes a bot's team or Chief role. */
@@ -43,7 +45,7 @@ export function teamSize(section: TeamMapSection): { width: number; height: numb
     ? Math.max(section.chiefs.length, section.members.length)
     : Math.max(1, section.chiefs.length + section.members.length);
   return {
-    width: CARD_WIDTH * (hierarchy ? 2 : 1) + TEAM_PADDING * 2 + (hierarchy ? 40 : 0),
+    width: CARD_WIDTH * (hierarchy ? 2 : 1) + TEAM_PADDING * 2 + (hierarchy ? HIERARCHY_GAP : 0),
     height: HEADER_HEIGHT + TEAM_PADDING + rows * (CARD_HEIGHT + GAP) - GAP,
   };
 }
@@ -52,7 +54,7 @@ export function layoutTeams(sections: TeamMapSection[], positions: Record<string
   const sizes = sections.map(teamSize);
   const firstColumnWidth = Math.max(0, ...sizes.filter((_, index) => index % 2 === 0).map((size) => size.width));
   let y = 40;
-  return sections.map((section, index) => {
+  const tiles = sections.map((section, index) => {
     if (index > 0 && index % 2 === 0) {
       y += Math.max(sizes[index - 2].height, sizes[index - 1].height) + 56;
     }
@@ -63,6 +65,16 @@ export function layoutTeams(sections: TeamMapSection[], positions: Record<string
       y: saved?.y ?? y,
       ...sizes[index],
     };
+  });
+  // A team added after the others were arranged by hand goes below them, never on top of one.
+  const pinned = tiles.filter((tile) => Object.hasOwn(positions, tile.key));
+  let below = Math.max(...pinned.map((tile) => tile.y + tile.height)) + 56;
+  return tiles.map((tile) => {
+    if (Object.hasOwn(positions, tile.key) || !pinned.some((other) => tile.x < other.x + other.width && other.x < tile.x + tile.width
+      && tile.y < other.y + other.height && other.y < tile.y + tile.height)) return tile;
+    const moved = { ...tile, y: below };
+    below += tile.height + 56;
+    return moved;
   });
 }
 

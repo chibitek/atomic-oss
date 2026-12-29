@@ -27,7 +27,7 @@ import { planOptions } from "./spawn-command.ts";
 import { DEFAULT_RESULT_BUDGET, trimResultText, trimStructured } from "./mcp-trim.ts";
 import { createToolListNormalizer } from "./mcp-tool-schema.ts";
 import { killCliTree } from "./procs.ts";
-import { type McpAuthSignalKind, writeMcpAuthSignal } from "./mcp-auth-signal.ts";
+import { type McpAuthSignalKind, type McpFailureDetail, writeMcpAuthSignal } from "./mcp-auth-signal.ts";
 import { exitMeansSignInRequired } from "./mcp-remote-bridge.ts";
 import { fallbackResponse, gateStartTimeoutMs, strandedResponse, type GateDownReason } from "./mcp-gate-fallback.ts";
 
@@ -46,13 +46,15 @@ const SPILL_HINT = process.env.OMB_GATE_SPILL_HINT === "1";
 
 /** The gate's own settings never reach the upstream server's environment. */
 const GATE_ENV_KEYS = ["OMB_GATE_NAME", "OMB_GATE_SPILL_DIR", "OMB_GATE_BUDGET", "OMB_GATE_UPSTREAM", "OMB_GATE_SPILL_HINT", "OMB_GATE_AUTH_DIR",
-  "OMB_GATE_START_TIMEOUT_MS", "OMB_GATE_THREAD"];
+  "OMB_GATE_START_TIMEOUT_MS", "OMB_GATE_THREAD", "OMB_GATE_CATALOG_RECOVERY"];
 /** Where this gate reports whether its server's sign-in worked. */
 const AUTH_DIR = process.env.OMB_GATE_AUTH_DIR || "";
 /** The turn this gate serves, so a failure can be reported for its bot. */
+const CATALOG_RECOVERY = process.env.OMB_GATE_CATALOG_RECOVERY === "1";
+let catalogReady = false;
 const THREAD = process.env.OMB_GATE_THREAD || "";
-const signalHarness = (kind: McpAuthSignalKind) =>
-  writeMcpAuthSignal(AUTH_DIR, { name: NAME, kind, at: Date.now(), ...(THREAD ? { threadId: THREAD } : {}) });
+const signalHarness = (kind: McpAuthSignalKind, detail?: McpFailureDetail, toolCallFailed = false) =>
+  writeMcpAuthSignal(AUTH_DIR, { name: NAME, kind, at: Date.now(), ...(toolCallFailed ? { toolCallFailed: true } : {}), ...(detail ? { detail } : {}), ...(THREAD ? { threadId: THREAD } : {}) });
 
 function fail(message: string): never {
   process.stderr.write(`mcp-gate(${NAME}): ${message}\n`);
@@ -207,12 +209,17 @@ let startTimer: NodeJS.Timeout | undefined;
 const answer = (frame: Json | undefined) => {
   if (frame) process.stdout.write(`${JSON.stringify(frame)}\n`);
 };
-function goDown(reason: GateDownReason, why: string, signal = true): void {
+function goDown(reason: GateDownReason, why: string, signal = true, detail?: McpFailureDetail): void {
   if (down) return;
   down = reason;
+  if (CATALOG_RECOVERY) {
+    if (signal && catalogReady) signalHarness(reason, detail, pending.size > 0);
+    reapChild();
+    process.exit(1);
+  }
   if (startTimer) clearTimeout(startTimer);
   process.stderr.write(`mcp-gate(${NAME}): ${why}; answering as an empty server so the turn carries on without it\n`);
-  if (signal) signalHarness(reason);
+  if (signal) signalHarness(reason, detail, pending.size > 0);
   for (const message of inFlight.values()) answer(strandedResponse(NAME, message));
   inFlight.clear();
   pending.clear();
@@ -221,7 +228,7 @@ function goDown(reason: GateDownReason, why: string, signal = true): void {
 }
 
 child.on("error", (error) => {
-  goDown("start-failed", `could not start ${resolved.command}: ${String(error)}`);
+  goDown("start-failed", `could not start ${resolved.command}: ${String(error)}`, true, { reason: "could-not-run" });
 });
 child.stdin.on("error", () => {
   /* the server died; its exit is handled below */
@@ -246,7 +253,9 @@ const toolLists = createToolListNormalizer();
 createInterface({ input: process.stdin }).on("line", (line) => {
   if (down) {
     try {
-      answer(fallbackResponse(NAME, JSON.parse(line) as Json));
+      const message = JSON.parse(line) as Json;
+      if (message.method === "tools/call") signalHarness(down, undefined, true);
+      answer(fallbackResponse(NAME, message));
     } catch {
       /* not a frame: nothing to answer */
     }
@@ -261,7 +270,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         initializeId = String(message.id);
         // A server that never answers would hold the engine's session start
         // until the engine's own timeout, on every turn.
-        startTimer ??= setTimeout(() => goDown("start-failed", `did not answer within ${Math.round(gateStartTimeoutMs() / 1000)} s`), gateStartTimeoutMs());
+        startTimer ??= setTimeout(() => goDown("start-failed", `did not answer within ${Math.round(gateStartTimeoutMs() / 1000)} s`, true, { reason: "timeout" }), gateStartTimeoutMs());
       }
       if (message.method === "tools/call" && message.id !== undefined && message.id !== null) {
         const params = message.params as Json | undefined;
@@ -282,11 +291,7 @@ process.stdin.on("end", () => {
 // server -> client: the one direction that gets rewritten
 createInterface({ input: child.stdout }).on("line", (line) => {
   if (!line.trim() || down) return;
-  const listed = toolLists.rewriteResponse(line);
-  if (listed !== line) {
-    process.stdout.write(`${listed}\n`);
-    return;
-  }
+  line = toolLists.rewriteResponse(line);
   let message: Json | undefined;
   try {
     message = JSON.parse(line) as Json;
@@ -297,11 +302,16 @@ createInterface({ input: child.stdout }).on("line", (line) => {
     return;
   }
   const id = message.id === undefined || message.id === null ? undefined : String(message.id);
+  if (CATALOG_RECOVERY && id !== undefined && inFlight.get(id)?.method === "tools/list") {
+    if (!message.result || typeof message.result !== "object" || !Array.isArray((message.result as Json).tools)) return goDown("start-failed", "tool discovery failed", true, { reason: "no-tools" });
+    catalogReady = true;
+    signalHarness("ok");
+  }
   if (id !== undefined && message.method === undefined) inFlight.delete(id);
   if (!reportedOk && id !== undefined && id === initializeId && message.result !== undefined) {
     reportedOk = true;
     if (startTimer) clearTimeout(startTimer);
-    signalHarness("ok");
+    if (!CATALOG_RECOVERY) signalHarness("ok");
   }
   const tool = id === undefined ? undefined : pending.get(id);
   if (id !== undefined) pending.delete(id);
@@ -330,5 +340,5 @@ child.on("exit", (code, signal) => {
     if (!clientGone) return goDown("start-failed", "needs a sign-in", false);
   }
   if (clientGone) process.exit(code ?? (signal ? 1 : 0));
-  goDown(reportedOk ? "crashed" : "start-failed", `the server exited (${signal ?? `code ${code}`})`);
+  goDown(reportedOk ? "crashed" : "start-failed", `the server exited (${signal ?? `code ${code}`})`, true, { reason: "exited", ...(typeof code === "number" ? { code } : {}) });
 });

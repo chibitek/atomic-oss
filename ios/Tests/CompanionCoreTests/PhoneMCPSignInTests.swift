@@ -127,4 +127,39 @@ final class PhoneMCPSignInTests: XCTestCase {
         } catch { XCTFail("unexpected \(error)") }
         XCTAssertEqual(calls.value, 1)
     }
+
+    func testChibitekSignInIsRenewedOnceWhenRefused() async throws {
+        let used = Box<[String?]>([])
+        let result = try await PhoneMCPSignIn.withChibitek(token: { $0 ? "new" : "old" }, operation: { token -> Int in
+            used.value.append(token)
+            guard token == "new" else { throw PhoneMCPClient.Failure.authentication }
+            return 7
+        })
+        XCTAssertEqual(result, 7)
+        XCTAssertEqual(used.value, ["old", "new"])
+    }
+
+    func testChibitekSignInIsNotSentAgainWhenNothingNewCanBeHad() async {
+        for renewed in [nil, "old"] {
+            let calls = Box(0)
+            do {
+                try await PhoneMCPSignIn.withChibitek(token: { $0 ? renewed : "old" }, operation: { _ in
+                    calls.value += 1
+                    throw PhoneMCPClient.Failure.authentication
+                })
+                XCTFail("expected a refusal")
+            } catch { guard case PhoneMCPClient.Failure.authentication = error else { return XCTFail("\(error)") } }
+            XCTAssertEqual(calls.value, 1)
+        }
+    }
+
+    func testChibitekSignInGoesOnlyToItsOwnServers() {
+        typealias Policy = PocketChibiToolPolicy
+        XCTAssertTrue(Policy.acceptsChibitekSignIn(Policy.nexus))
+        XCTAssertTrue(Policy.acceptsChibitekSignIn(Policy.mochii))
+        for address in ["https://mochii-mcp.example.invalid.example.com/api/mcp", "http://mochii-mcp.example.invalid/api/mcp",
+                        "https://mochii-mcp.example.invalid/other", "https://mochii-mcp.example.invalid:8443/api/mcp", "https://user@mochii-mcp.example.invalid/api/mcp"] {
+            XCTAssertFalse(Policy.acceptsChibitekSignIn(URL(string: address)!), address)
+        }
+    }
 }

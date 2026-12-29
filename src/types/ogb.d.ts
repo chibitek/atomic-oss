@@ -22,6 +22,13 @@ declare global {
 /** The package.json version, inlined by Vite's define at build time. */
 const __APP_VERSION__: string;
 
+  /** Where Atomic opens web links (electron/browser-choice.mjs). */
+  type BrowserChoice = { browser: "default" } | { browser: "chrome" | "edge" | "brave"; profileDirectory: string; profileName?: string };
+  interface BrowserWithProfiles {
+    id: "chrome" | "edge" | "brave";
+    name: string;
+    profiles: Array<{ directory: string; name: string; email?: string }>;
+  }
   /** "ok", or why this computer cannot hear the Watch-Along player. */
   type WatchAudioSupport = "ok" | "platform" | "os-too-old" | "intel" | "not-built";
   type WatchAudioMessage =
@@ -145,7 +152,7 @@ const __APP_VERSION__: string;
       permissions: Partial<Record<"microphone" | "accessibility" | "inputMonitoring", DictationPermission>>;
       engine: {
         apple?: { supported: boolean; installed: boolean };
-        parakeet?: { supported: boolean; installed: boolean };
+        parakeet?: { supported: boolean; installed: boolean; failed?: boolean };
         /** Windows: System.Speech recognizers installed on this PC */
         windows?: { supported: boolean; installed: boolean; languages?: string[] };
         active?: "apple" | "parakeet" | "windows";
@@ -239,6 +246,8 @@ const __APP_VERSION__: string;
         state(): Promise<DesktopOllamaMemory>;
         set(enabled: boolean): Promise<DesktopOllamaMemory>;
       };
+      /** Atomic Live HUD and overlay (src/lib/atomic-live.ts); absent on remote pages and older builds. */
+      atomicLive?: import("../lib/atomic-live").AtomicLiveBridge;
       /** System-wide dictation; absent on remote pages and older builds. */
       dictation?: {
         state(): Promise<DesktopDictationState>;
@@ -251,7 +260,9 @@ const __APP_VERSION__: string;
         setStrings(strings: Record<string, string>): Promise<void>;
         onState(cb: (state: DesktopDictationState) => void): () => void;
       };
-      /** Sign in with Chibitek (electron/stiki-signin.mjs). Local shell only. */
+      /** Show and tell (electron/show-and-tell.mjs); absent on remote pages and older builds. */
+      pointAndAsk?: import("../lib/show-and-tell").ShowAndTellBridge;
+      /** Sign in with chieOS (electron/stiki-signin.mjs). Local shell only. */
       stiki?: {
         state(): Promise<StikiSignInState>;
         signIn(provider: StikiProvider): Promise<StikiSignInState>;
@@ -277,6 +288,8 @@ const __APP_VERSION__: string;
         ): Promise<import("../state/store").Bot>;
         /** Workspace-wide GOD MODE over the private desktop channel. */
         setGodMode?(enabled: boolean): Promise<{ godMode: boolean }>;
+        /** Settings > Permissions changes that loosen, over the private desktop channel. */
+        setPermissions?(settings: import("../../shared/permission-settings").PermissionSettings): Promise<import("../../shared/permission-settings").PermissionSettings>;
       };
       localControl: {
         status(): Promise<LinuxLocalControlStatus>;
@@ -293,22 +306,30 @@ const __APP_VERSION__: string;
         input(serial: string, payload: AndroidDeviceInput): Promise<void>;
       };
       /** Start native dictation. Call mode supplies endpointMs so silence
-       * finalizes a turn; composer dictation omits it and remains manual. */
-      speechStart(options?: { endpointMs?: number }): Promise<void>;
+       * finalizes a turn; composer dictation omits it and remains manual.
+       * owner ("atomicLive") is echoed on this session's events. */
+      speechStart(options?: { endpointMs?: number; owner?: string }): Promise<void>;
       speechStop(): Promise<void>;
       /** Finish capture and emit the recognizer's final transcript. */
       speechFinish?(): Promise<void>;
       onSpeechTranscript(
-        cb: (line: { partial?: boolean; text?: string; error?: string }) => void,
+        cb: (line: { partial?: boolean; text?: string; error?: string; owner?: string }) => void,
       ): () => void;
-      onSpeechEnd(cb: (info: { code: number | null; reason?: string }) => void): () => void;
+      onSpeechEnd(cb: (info: { code: number | null; reason?: string; owner?: string }) => void): () => void;
       /** Absolute path of a dropped File ("" when the drag carried no
        * file on disk). Absent in older builds of the shell. */
       getPathForFile?(file: File): string;
-      /** {mic} TCC status: granted|denied|not-determined|unknown. Screen
-       * status is deliberately absent — macOS 15+ caches it per-process,
-       * so it lies for the whole session after a grant. */
-      permStatus(): Promise<{ mic: string }>;
+      /** TCC status: granted|denied|not-determined|unknown (accessibility:
+       * granted|not-granted). screen is cached per process by macOS 15+:
+       * "granted" is reliable, anything else may be a grant that applies
+       * only after Atomic restarts. Older shells return only mic. */
+      permStatus(): Promise<{ mic: string; screen?: string; accessibility?: string }>;
+      /** Asks macOS for Screen Recording so Atomic is listed in System
+       * Settings; the status afterwards. Absent in older shells. */
+      permRequestScreen?(): Promise<string>;
+      /** Asks macOS for Accessibility so Atomic is listed in System
+       * Settings; true when already granted. Absent in older shells. */
+      permRequestAccessibility?(): Promise<boolean>;
       /** Triggers the macOS microphone prompt; resolves true when granted. */
       permRequestMic(): Promise<boolean>;
       /** Opens System Settings on a privacy pane: mic|screen|speech|accessibility. */
@@ -319,8 +340,13 @@ const __APP_VERSION__: string;
        * when no terminal could be launched; the clipboard still has it. */
       /** "ran": macOS Terminal is running a command the server declared; true: opened, paste it. */
       openInstallTerminal?(command: string): Promise<boolean | "ran">;
-      /** Opens an http(s) link in the user's default browser. */
+      /** Opens an http(s) link in the browser profile the person chose, or the default browser. */
       openExternal?(url: string): Promise<boolean>;
+      /** Browsers and profiles on this computer, and the saved choice for
+       * opening links. Absent in older shells. */
+      browserChoices?(): Promise<{ choice: BrowserChoice | null; browsers: BrowserWithProfiles[] }>;
+      /** Save where links open. */
+      setBrowserChoice?(choice: BrowserChoice): Promise<BrowserChoice>;
       /** The organisation's setup defaults from its MDM profile; nulls when unmanaged. */
       managedSetup?(): Promise<{ googleSignIn: "required" | "suggested" | null; googleDomain: string | null }>;
       /** Quit Atomic. */
@@ -430,6 +456,8 @@ const __APP_VERSION__: string;
         download(): Promise<void>;
         /** apply the download: quit-and-install, or copy the command and open a terminal */
         install(): Promise<void>;
+        /** one-time administrator approval so this account may replace the app; updates then run unattended */
+        allowUpdates?(): Promise<UpdaterState>;
         /** follow stable ("latest") or the internal testers' ring ("beta") */
         setChannel?(channel: UpdateChannel): Promise<UpdaterState>;
         /** download new versions on their own and install them at the next quit */
@@ -484,6 +512,13 @@ export interface UpdaterState {
   command?: string;
   /** hand-off only: whether a terminal was opened to paste it into */
   terminalOpened?: boolean;
+  /** macOS would ask for an administrator password to replace this copy of the
+   * app (a PKG install leaves it owned by root); automatic downloads wait */
+  adminRequired?: boolean;
+  /** one approval from this account fixes adminRequired (Allow updates) */
+  adminRepairable?: boolean;
+  /** why the last approval did not go through */
+  adminMessage?: string;
   /** this app's own version */
   appVersion?: string;
   /** the update ring this install follows */

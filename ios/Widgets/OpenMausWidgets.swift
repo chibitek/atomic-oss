@@ -12,6 +12,7 @@ struct OpenMausWidgets: WidgetBundle {
         BotActivityWidget()
         ApprovalsHomeWidget()
         BotsHomeWidget()
+        if #available(iOS 26.0, *) { AlarmCountdownWidget() }
         // Planned next: a Nexus clipboard widget with favorites. Add it here
         // as its own kind (and its own App Group snapshot key) when built.
     }

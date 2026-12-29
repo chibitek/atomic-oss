@@ -311,15 +311,46 @@ export function classifyModels(input: ClassifyInput): GradedModel[] {
       capabilities: owner?.capabilities ?? emptyCapabilities(),
     });
   }
+  return withStrength(graded);
+}
+
+/** A version newer than the graded one it takes its class from goes just
+ * ahead of it; newer than one the weekly report ranks (which may have no
+ * score), ahead of every model the report does not rank. */
+const NEWER_VERSION = 0.0001;
+
+/** Every model's strength on one 0 to 1 scale, so models graded by different
+ * sources can be ordered: its standing among the Artificial Analysis scores,
+ * else its LMArena percentile, else that of the version it inherits from. A
+ * person's override moves a model's class, not its strength. */
+function withStrength(graded: GradedModel[]): GradedModel[] {
+  const scores = graded.flatMap(({ modelClass: { score } }) => score ?? []);
+  const own = ({ score, percentile, scored }: ModelClassGrade): number | undefined =>
+    score !== undefined ? (scores.length === 1 ? 1 : scores.filter((other) => other < score).length / (scores.length - 1)) : percentile ?? scored?.percentile;
+  const byId = new Map(graded.map((model) => [model.id, own(model.modelClass)]));
+  const ranks = new Map(graded.map(({ id, modelClass }) => [id, modelClass.rank]));
+  for (const { id, modelClass } of graded) {
+    const parent = modelClass.inheritedFrom;
+    const parentRank = parent === undefined ? undefined : ranks.get(parent);
+    const inherited = parent === undefined ? undefined : parentRank !== undefined ? 1 + 1 / (1 + parentRank) : byId.get(parent);
+    const strength = byId.get(id) ?? (inherited === undefined ? undefined : inherited + NEWER_VERSION);
+    if (strength !== undefined) modelClass.strength = strength;
+  }
   return graded;
 }
 
-/** The weekly report's rank first (ranked before unranked, lower rank
- * first), then cheapest per task, cheapest per token, fastest; a model
- * without a figure goes after those with one. */
+/** Better class first. Inside a class, the weekly report's rank (ranked
+ * before unranked, lower rank first). Then Mezcal, the class a turn asks for
+ * to get the best model, puts the strongest first whatever it costs (Erick,
+ * 2026-12-23); every other class puts the cheapest per task first, then the
+ * cheapest per token, then the fastest. A model without a figure goes after
+ * those with one. */
 export function compareWithinClass(a: ModelClassGrade, b: ModelClassGrade): number {
+  const byClassFirst = MODEL_CLASSES.indexOf(a.modelClass) - MODEL_CLASSES.indexOf(b.modelClass);
+  if (byClassFirst) return byClassFirst;
   const rank = (a.rank ?? Infinity) - (b.rank ?? Infinity);
   if (rank) return rank;
+  if (a.modelClass === "Mezcal" && a.strength !== b.strength) return (b.strength ?? -1) - (a.strength ?? -1);
   const cost = (a.costPerTask ?? Infinity) - (b.costPerTask ?? Infinity);
   if (cost) return Number.isNaN(cost) ? 0 : cost;
   const price = (a.pricePer1M ?? Infinity) - (b.pricePer1M ?? Infinity);

@@ -50,6 +50,7 @@ Use only mapped, tested commands:
 - [OpenCode model variants through ACP](opencode-variants.md)
 - [Bot setup, model scope, and file continuity](bot-continuity.md)
 - [Reviewed Chief team setup and scoped deletion](team-setup.md)
+- [Approved goal continuity](goal-approval-continuity.md)
 - [Full Access without duplicate approvals](full-access.md)
 - [Peer approval denial, expiry, and cancellation](peer-approvals.md)
 - [Waiting for an occupied desktop](computer-wait.md)
@@ -60,6 +61,7 @@ Use only mapped, tested commands:
 - [In-chat team coordination](room-coordination.md)
 - [Chief access to additional teams](team-access.md)
 - [Engines and Doctor](engines.md)
+- [Hermes MCP session capacity](hermes-mcp-cap.md)
 - [Add-ons on every engine](addons.md)
 - [Connecting apps through the Marketplace](connect-policy.md)
 - [Music Lab native handoff](music-lab-handoff.md)
@@ -220,6 +222,9 @@ The [Group and Goal Local VM recipe](group-local-vm.md) checks per-speaker
 desktop routing, cancellation, and computer authority cleanup.
 
 ## Evidence
+
+The [MCP catalog recovery recipe](mcp-catalog-recovery.md) records connector
+discovery, reconnect checks, cancellation and incident reporting.
 
 The [Japanese desktop font recipe](japanese-desktop.md) checks real Firefox and
 XFCE glyph rendering in disposable managed desktops, including fresh recreation.

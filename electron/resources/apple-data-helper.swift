@@ -1,11 +1,16 @@
-// Read-only access to the person's Apple data on this Mac (Calendar,
-// Reminders, Contacts, iCloud Drive) behind a line-delimited JSON protocol on
-// stdin/stdout, like intelligence-helper.swift. Nothing here writes to Apple
-// data. Requests are answered one at a time, in order:
+// The person's Apple data on this Mac (Calendar, Reminders, Contacts, iCloud
+// Drive) behind a line-delimited JSON protocol on stdin/stdout, like
+// intelligence-helper.swift. Only eventCreate, eventUpdate and reminderCreate
+// write, and the server sends those only when the person turned that on. Requests
+// are answered one at a time, in order:
 //   {"id","op":"status"}                                  each family's permission, never prompts
 //   {"id","op":"request","family"}                        asks macOS for one family (the only op that prompts)
 //   {"id","op":"events","from","to","calendar"?,"max"?}   calendar events in a window (ISO 8601)
+//   {"id","op":"calendars"}                               the calendars, and which can be changed
+//   {"id","op":"eventCreate","title","start","end"?,"calendar"?,"location"?,"notes"?}
+//   {"id","op":"eventUpdate","event","occurrence"?,"scope"?, and any field eventCreate takes but calendar}
 //   {"id","op":"reminders","list"?,"completed"?,"max"?}   reminders, open ones unless completed is true
+//   {"id","op":"reminderCreate","title","due"?,"list"?,"notes"?}
 //   {"id","op":"contacts","query","max"?}                 contacts by name or email address
 //   {"id","op":"driveList","path"?}                       one iCloud Drive folder
 //   {"id","op":"driveRead","path","maxBytes"?}            one iCloud Drive file's text
@@ -158,21 +163,142 @@ func listEvents(_ req: [String: Any]) throws -> [String: Any] {
     .sorted { $0.startDate < $1.startDate }
   let max = limit(req["max"], 25, 100)
   return [
-    "events": found.prefix(max).map { event in
-      compact([
-        "title": event.title ?? "",
-        "start": iso.string(from: event.startDate),
-        "end": iso.string(from: event.endDate),
-        "allDay": event.isAllDay,
-        "calendar": event.calendar?.title,
-        "location": clipped(event.location, 500),
-        "notes": clipped(event.notes, 2_000),
-        "url": event.url?.absoluteString,
-        "attendees": event.attendees.map { $0.count },
-      ])
-    },
+    "events": found.prefix(max).map(eventRow),
     "truncated": found.count > max,
   ]
+}
+
+func eventRow(_ event: EKEvent) -> [String: Any] {
+  compact([
+    "id": event.eventIdentifier,
+    "title": event.title ?? "",
+    "start": iso.string(from: event.startDate),
+    "end": iso.string(from: event.endDate),
+    "allDay": event.isAllDay,
+    "repeats": event.hasRecurrenceRules ? true : nil,
+    "calendar": event.calendar?.title,
+    "location": clipped(event.location, 500),
+    "notes": clipped(event.notes, 2_000),
+    "url": event.url?.absoluteString,
+    "attendees": event.attendees.map { $0.count },
+  ])
+}
+
+func listCalendars() throws -> [String: Any] {
+  try requireAuthorized("appleCalendar")
+  let standard = events.defaultCalendarForNewEvents?.calendarIdentifier
+  return ["calendars": events.calendars(for: .event).map { calendar in
+    compact([
+      "id": calendar.calendarIdentifier,
+      "name": calendar.title,
+      "account": calendar.source?.title,
+      "canChange": calendar.allowsContentModifications,
+      "default": calendar.calendarIdentifier == standard ? true : nil,
+    ])
+  }]
+}
+
+// MARK: changing calendar events
+
+/// A date alone (YYYY-MM-DD) is a day on this Mac's calendar; anything else is an instant.
+func day(_ value: Any?) -> Date? {
+  guard let text = value as? String, text.count == 10 else { return nil }
+  let parts = text.split(separator: "-").compactMap { Int($0) }
+  guard parts.count == 3 else { return nil }
+  let wanted = DateComponents(year: parts[0], month: parts[1], day: parts[2])
+  guard let found = Calendar.current.date(from: wanted),
+        Calendar.current.dateComponents([.year, .month, .day], from: found) == wanted else { return nil }
+  return found
+}
+
+/// Sets both times. For an all-day event `end` is the day after its last day, as Google and iCalendar have it.
+func setTimes(_ event: EKEvent, _ start: Any?, _ end: Any?) throws {
+  if let first = day(start) {
+    let next = Calendar.current.date(byAdding: .day, value: 1, to: first)!
+    let after = end == nil ? next : day(end)
+    guard let after else { throw Failure(code: "bad-event-times") }
+    guard after > first else { throw Failure(code: "bad-event-window") }
+    event.isAllDay = true
+    event.startDate = first
+    event.endDate = Calendar.current.date(byAdding: .day, value: -1, to: after)!
+    return
+  }
+  let from = try date(start)
+  if end != nil && day(end) != nil { throw Failure(code: "bad-event-times") }
+  let to = end == nil ? from.addingTimeInterval(3_600) : try date(end)
+  guard to > from else { throw Failure(code: "bad-event-window") }
+  event.isAllDay = false
+  event.startDate = from
+  event.endDate = to
+}
+
+func writableCalendar(_ value: Any?) throws -> EKCalendar {
+  guard let wanted = value as? String, !wanted.isEmpty else {
+    guard let standard = events.defaultCalendarForNewEvents else { throw Failure(code: "no-such-calendar") }
+    return standard
+  }
+  let all = events.calendars(for: .event)
+  if let exact = all.first(where: { $0.calendarIdentifier == wanted }) {
+    guard exact.allowsContentModifications else { throw Failure(code: "calendar-read-only") }
+    return exact
+  }
+  let named = all.filter { $0.title.caseInsensitiveCompare(wanted) == .orderedSame }
+  if named.isEmpty { throw Failure(code: "no-such-calendar") }
+  let writable = named.filter(\.allowsContentModifications)
+  if writable.isEmpty { throw Failure(code: "calendar-read-only") }
+  if writable.count > 1 { throw Failure(code: "ambiguous-calendar") }
+  return writable[0]
+}
+
+func save(_ event: EKEvent, _ span: EKSpan) throws {
+  do {
+    try events.save(event, span: span, commit: true)
+  } catch {
+    events.reset()
+    throw Failure(code: "save-failed")
+  }
+}
+
+func createEvent(_ req: [String: Any]) throws -> [String: Any] {
+  try requireAuthorized("appleCalendar")
+  events.reset()
+  let event = EKEvent(eventStore: events)
+  event.calendar = try writableCalendar(req["calendar"])
+  event.title = req["title"] as? String ?? ""
+  event.location = req["location"] as? String
+  event.notes = req["notes"] as? String
+  try setTimes(event, req["start"], req["end"])
+  try save(event, .thisEvent)
+  return ["event": eventRow(event)]
+}
+
+func updateEvent(_ req: [String: Any]) throws -> [String: Any] {
+  try requireAuthorized("appleCalendar")
+  events.reset()
+  guard let id = req["event"] as? String, var event = events.event(withIdentifier: id) else { throw Failure(code: "no-such-event") }
+  var span = EKSpan.thisEvent
+  if event.hasRecurrenceRules && req["scope"] as? String == "all" {
+    span = .futureEvents  // from the first repeat, which the identifier finds
+  } else if event.hasRecurrenceRules {
+    // The identifier alone finds the first repeat, so the caller must say which one it means.
+    guard req["occurrence"] != nil else { throw Failure(code: "which-occurrence") }
+    let at = try date(req["occurrence"])
+    let near = events.predicateForEvents(withStart: at.addingTimeInterval(-1), end: at.addingTimeInterval(86_400), calendars: event.calendar.map { [$0] })
+    guard let one = events.events(matching: near).first(where: { $0.eventIdentifier == id && abs($0.startDate.timeIntervalSince(at)) < 1 }) else {
+      throw Failure(code: "no-such-event")
+    }
+    event = one
+    if req["scope"] as? String == "following" { span = .futureEvents }
+  }
+  guard event.calendar?.allowsContentModifications == true else { throw Failure(code: "calendar-read-only") }
+  // Saving a meeting mails its guests; Apple gives no way to hold that back.
+  if event.hasAttendees { throw Failure(code: "has-guests") }
+  if let title = req["title"] as? String { event.title = title }
+  if let location = req["location"] as? String { event.location = location.isEmpty ? nil : location }
+  if let notes = req["notes"] as? String { event.notes = notes.isEmpty ? nil : notes }
+  if req["start"] != nil { try setTimes(event, req["start"], req["end"]) }
+  try save(event, span)
+  return ["event": eventRow(event)]
 }
 
 func listReminders(_ req: [String: Any]) throws -> [String: Any] {
@@ -214,6 +340,40 @@ func listReminders(_ req: [String: Any]) throws -> [String: Any] {
     },
     "truncated": sorted.count > max,
   ]
+}
+
+/// A due time also sets an alarm, as Reminders does; a due date alone does not.
+func createReminder(_ req: [String: Any]) throws -> [String: Any] {
+  try requireAuthorized("appleReminders")
+  events.reset()
+  let lists = events.calendars(for: .reminder)
+  let list: EKCalendar
+  if let wanted = req["list"] as? String, !wanted.isEmpty {
+    let named = lists.filter { $0.calendarIdentifier == wanted || $0.title.caseInsensitiveCompare(wanted) == .orderedSame }
+    guard let found = named.first(where: \.allowsContentModifications) else { throw Failure(code: "no-such-list") }
+    list = found
+  } else {
+    guard let standard = events.defaultCalendarForNewReminders() else { throw Failure(code: "no-such-list") }
+    list = standard
+  }
+  let reminder = EKReminder(eventStore: events)
+  reminder.calendar = list
+  reminder.title = req["title"] as? String ?? ""
+  reminder.notes = req["notes"] as? String
+  if let first = day(req["due"]) {
+    reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day], from: first)
+  } else if req["due"] != nil {
+    let due = try date(req["due"])
+    reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: due)
+    reminder.addAlarm(EKAlarm(absoluteDate: due))
+  }
+  do {
+    try events.save(reminder, commit: true)
+  } catch {
+    events.reset()
+    throw Failure(code: "reminder-not-saved")
+  }
+  return ["reminder": compact(["title": reminder.title, "list": list.title, "due": req["due"] as? String])]
 }
 
 func searchContacts(_ req: [String: Any]) throws -> [String: Any] {
@@ -324,7 +484,11 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
   case "status": return ["families": Dictionary(uniqueKeysWithValues: families.map { ($0, status($0)) })]
   case "request": return try request(req["family"] as? String ?? "")
   case "events": return try listEvents(req)
+  case "calendars": return try listCalendars()
+  case "eventCreate": return try createEvent(req)
+  case "eventUpdate": return try updateEvent(req)
   case "reminders": return try listReminders(req)
+  case "reminderCreate": return try createReminder(req)
   case "contacts": return try searchContacts(req)
   case "driveList": return try driveList(req)
   case "driveRead": return try driveRead(req)

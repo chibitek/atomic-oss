@@ -39,8 +39,8 @@ describe("remaining ACP approval mappings", () => {
     native?: Partial<Record<ApprovalMode, string[]>>;
   }[] = [
     { driver: OpenCodeDriver, argv: ["acp"] },
-    { driver: GeminiAgentDriver, argv: ["--acp"], native: { full: ["--yolo"] } },
-    { driver: QwenAgentDriver, argv: ["--acp"], native: { full: ["--yolo"], auto: ["--approval-mode", "auto"] } },
+    { driver: GeminiAgentDriver, argv: ["--acp"], native: { full: ["--approval-mode", "default"] } },
+    { driver: QwenAgentDriver, argv: ["--acp"], native: { full: ["--approval-mode", "default"], auto: ["--approval-mode", "auto"] } },
     { driver: KimiAgentDriver, argv: ["acp"] },
     { driver: HermesAgentDriver, argv: ["acp"] },
     { driver: DroidAgentDriver, argv: ["exec", "-o", "acp"] },
@@ -98,7 +98,7 @@ describe("remaining ACP approval mappings", () => {
           if (driver === OpenCodeDriver) {
             const permission = JSON.parse(JSON.parse(readFileSync(dump, "utf8")).env.OPENCODE_PERMISSION);
             expect(permission).toMatchObject({ external_directory: approvalMode === "full" ? "allow" : "ask" });
-            if (approvalMode === "full") expect(permission).toMatchObject({ "*": "allow", read: "allow", bash: "allow", edit: "allow" });
+            if (approvalMode === "full") expect(permission).toMatchObject({ "*": "ask", read: "allow", bash: "ask", edit: "allow" });
             else expect(permission).toEqual({ external_directory: "ask" });
           }
         }
@@ -122,9 +122,9 @@ describe("remaining ACP approval mappings", () => {
         // every established session so a saved or configured mode can never
         // outrank the turn's level. A pooled child keeps its session's mode.
         const sessionMode = driver === DroidAgentDriver
-          ? (approvalMode === "full" ? "auto-high" : "normal")
+          ? "normal"
           : driver === KimiAgentDriver
-            ? (approvalMode === "full" ? "yolo" : "default")
+            ? "default"
             : null;
         if (sessionMode) {
           const settings = JSON.parse(readFileSync(`${dump}.config.json`, "utf8"));
@@ -133,9 +133,9 @@ describe("remaining ACP approval mappings", () => {
             params: { sessionId: "fake-acp-session", modeId: sessionMode },
           });
         }
-        // Hermes takes Full as its own YOLO switch in the child env.
+        // Atomic applies Full, so Hermes's own YOLO switch is never set.
         if (driver === HermesAgentDriver && respawned) {
-          expect(JSON.parse(readFileSync(dump, "utf8")).env.HERMES_YOLO_MODE).toBe(approvalMode === "full" ? "1" : undefined);
+          expect(JSON.parse(readFileSync(dump, "utf8")).env.HERMES_YOLO_MODE).toBeUndefined();
         }
         expect(await instance.adapter.respondToRequest("approval-matrix-thread", opened.requestId!, { behavior: "deny" }))
           .toBe("rejected");

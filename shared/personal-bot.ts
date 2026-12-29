@@ -145,7 +145,11 @@ export interface PersonalConnections {
 
 /** The one line a Private Bot turn stops with when none of the person's
  * own accounts and company fallback are both unavailable. */
-export function personalStopLine(input: { until?: number; label?: string; keyWaiting?: boolean; noAccounts?: boolean }, formatTime: (at: number) => string): string {
+export function personalStopLine(input: { until?: number; label?: string; keyWaiting?: boolean; companyKeyWaiting?: boolean; keysPausedUntil?: number; noAccounts?: boolean }, formatTime: (at: number) => string): string {
+  if (input.keysPausedUntil !== undefined) return `Pay-per-use is off until ${formatTime(input.keysPausedUntil)}, so this turn stopped.`;
+  if (input.companyKeyWaiting) {
+    return "Your Private Bot needs a company pay-per-use key to run this request. To allow it, choose Use company key on the notice, then send your message again.";
+  }
   if (input.noAccounts) {
     return "No available AI model can run this request. Your own AI account is optional; check the available company models in Settings > AI & accounts.";
   }

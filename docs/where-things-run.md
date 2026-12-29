@@ -5,9 +5,9 @@ your own computer, what Atomic contacts on the network, and which accounts each
 part needs. The detailed list, with every switch, is "Outbound connections" in
 the [Atomic guide](chibitek/README.md#outbound-connections).
 
-**No Chibitek account is needed to open Atomic.** Signed out, the setup wizard
+**No chieOS account is needed to open Atomic.** Signed out, the setup wizard
 simply asks for your name (`src/lib/setup-wizard.ts`). You do need at least one
-engine you can sign in to, and a Chibitek (Stiki) sign-in for Mochii and Nexus.
+engine you can sign in to, and a chieOS (Stiki) sign-in for Mochii, Nexus and the other chieOS apps.
 
 ## On your computer
 
@@ -26,7 +26,7 @@ engine you can sign in to, and a Chibitek (Stiki) sign-in for Mochii and Nexus.
 |---|---|---|---|
 | Your engines' providers (Anthropic, OpenAI, xAI and others) | Every turn on that engine | Your prompts, files you attach, tool results | Your own subscription or API key, signed in through that engine's CLI. **At least one is required.** |
 | Chibitek update feed (Supabase Storage `atomic-updates`) | 15 seconds after launch, then hourly; downloads only when you press the button | The request for the update yml and the package | None (public-read, unlisted path) |
-| Stiki (`auth.example.invalid`) | When you choose Sign in with Chibitek | The sign-in exchange; tokens stay in `credentials.bin` | Chibitek Google or Microsoft account. Optional to open the app |
+| Stiki (`auth.example.invalid`) | When you choose Sign in with chieOS | The sign-in exchange; tokens stay in `credentials.bin` | Work Google or Microsoft account of any chieOS subscriber. Optional to open the app |
 | Mochii (`mochii-mcp.example.invalid`) and Nexus (`api.nexus.example.invalid`) | When a bot uses their tools | What that tool call sends | Your Stiki sign-in |
 | Chibitek Gateway (LiteLLM on Railway) | Only for key-based models, the last resort | Those turns' prompts and replies | A Gateway key, with per-person budgets. Optional |
 | Model class data (Artificial Analysis, Hugging Face datasets server) | Weekly, or when you press Refresh now; off with `OMB_MODEL_LEVELS_REFRESH=0` | One request each, no personal data | None (Artificial Analysis only with its key) |

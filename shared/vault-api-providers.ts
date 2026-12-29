@@ -41,6 +41,7 @@ export const API_PROVIDERS: readonly ApiProvider[] = [
   bearer(/\b(?:z\.ai|zai|zhipu|glm)\b/i, "https://api.z.ai"),
   bearer(/\btogether(?:\s*ai)?\b/i, "https://api.together.xyz"),
   bearer(/\bfireworks\b/i, "https://api.fireworks.ai"),
+  bearer(/\babliteration(?:\.ai)?\b/i, "https://api.abliteration.ai"),
   bearer(/\bcohere\b/i, "https://api.cohere.com"),
   // Hosting and developer platforms
   bearer(/\bvercel\b/i, "https://api.vercel.com"),

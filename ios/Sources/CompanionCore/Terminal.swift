@@ -51,6 +51,7 @@ public enum TerminalEvent: Hashable, Sendable {
 public struct ConfigFeatures: Codable, Hashable, Sendable {
     public var terminal: Bool?
     public var localTerminal: Bool?
+    public var allBotCollaboration: Bool?
 }
 
 /// What the shell printed, as lines a phone can show. Escape sequences can

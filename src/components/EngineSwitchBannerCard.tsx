@@ -39,7 +39,7 @@ export function FailoverPreferenceCards({ view, onView }: { view: Pick<EngineTie
   return (
     <>
       <EngineSwitchBannerCard />
-      <ConnectionRunOutCard policy={view.connectionRunOut} onView={onView} />
+      <ConnectionRunOutCard />
       <FreeModelsCard on={Boolean(view.includeFree)} onView={onView} />
       <JevAnswerChecksCard />
     </>

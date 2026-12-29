@@ -15,29 +15,36 @@ export interface AtomicEngineAsset {
   sha512: string;
 }
 
-export const ATOMIC_ENGINE_VERSION = "0.21.4-68432dd";
+export const ATOMIC_ENGINE_VERSION = "0.21.4-dbc8ec1";
 
 const ASSETS: readonly AtomicEngineAsset[] = [
   {
-    version: "0.21.4-68432dd",
+    version: "0.21.4-dbc8ec1",
     platform: "darwin-arm64",
-    url: "https://updates.example.invalid/atomic-updates/atomic/feed/atomic-engine-0.21.4-68432dd-darwin-arm64.tar.gz",
-    bytes: 115629976,
-    sha512: "b62d873aadd43655bd3f51af4027104a54462e74774182276783ba55d1824b05b193e839765cd5523b6f2bbe4fe3f47f780da32c2be94ac51b46d25f1fa3a83c",
+    url: "https://updates.example.invalid/atomic-updates/atomic/feed/atomic-engine-0.21.4-dbc8ec1-darwin-arm64.tar.gz",
+    bytes: 115627154,
+    sha512: "572c3246c3154faf7f23a626e955e6add0871bc8e09f3aa852b05f635be0c8e2a7c797448b6b4f90a089bb5f50309aaff69d8a2014348c7e58d37b4bd2dde48f",
   },
   {
-    version: "0.21.4-68432dd",
+    version: "0.21.4-dbc8ec1",
     platform: "win32-x64",
-    url: "https://updates.example.invalid/atomic-updates/atomic/feed/atomic-engine-0.21.4-68432dd-win32-x64.tar.gz",
-    bytes: 103356325,
-    sha512: "a2bb1c23194ca63168a855daee719a851d5213c79b6db083ca676b0aaff26ac55f0e2086e36395f86a677379e8cc0cf53113122b6695b841e12e3619857fc08c",
+    url: "https://updates.example.invalid/atomic-updates/atomic/feed/atomic-engine-0.21.4-dbc8ec1-win32-x64.tar.gz",
+    bytes: 103357487,
+    sha512: "7bc674096aa93b097d143b3db1bca9d77438438abb0fa1303f0f8b22b79be69a43cda2959c96a76cd4daf25498ca8b246017a289e644071e38c393322c725b34",
   },
   {
-    version: "0.21.4-68432dd",
-    platform: "darwin-x64",
-    url: "https://updates.example.invalid/atomic-updates/atomic/feed/atomic-engine-0.21.4-68432dd-darwin-x64.tar.gz",
-    bytes: 107288371,
-    sha512: "8f42c9411363df6969aeea1768f85e2699b3f074d336d8040b8ff4fc3bce798b2727c8071e9a079a00318e60ceab21ef0b752af5e32a073a6d43c8a4d98481fb",
+    version: "0.21.4-dbc8ec1",
+    platform: "linux-x64",
+    url: "https://updates.example.invalid/atomic-updates/atomic/feed/atomic-engine-0.21.4-dbc8ec1-linux-x64.tar.gz",
+    bytes: 122603804,
+    sha512: "fcdcceb62e0bc002ff9e13a947c68de9d689a048ab76ff74b9b9c5ea5f33890655f700c3b7e5b667e475efd86738558029fb7fc90b21b0444b2ef3baf706382f",
+  },
+  {
+    version: "0.21.4-dbc8ec1",
+    platform: "linux-arm64",
+    url: "https://updates.example.invalid/atomic-updates/atomic/feed/atomic-engine-0.21.4-dbc8ec1-linux-arm64.tar.gz",
+    bytes: 116398470,
+    sha512: "3dcd2908b9f151e2109fb29a9d4392b0e17962da7f529c6d4496e8f759c67ab54a60bfba5046120026d0da6a9cf013063188be72580cb9d92571533fde567799",
   },
 ];
 

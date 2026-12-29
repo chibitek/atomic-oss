@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { browserDaemonPidPath } from "./browser-daemon-kill.ts";
 import {
   agentBrowserFrame,
   agentBrowserIntegration,
@@ -157,6 +158,69 @@ describe("deleting one browser session's saved logins", () => {
     const { options } = fixture();
     expect(await clearBrowserSessionState("fixture-browser", session, options)).toBe(false);
     expect(spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("a browser daemon that will not close (milind-soni/OpenMausBot#2603)", () => {
+  it.each([
+    [{ AGENT_BROWSER_SOCKET_DIR: "/s", XDG_RUNTIME_DIR: "/x", AGENT_BROWSER_NAMESPACE: "ns" }, "/s/work.pid"],
+    [{ XDG_RUNTIME_DIR: "/x" }, "/x/agent-browser/work.pid"],
+    [{ XDG_RUNTIME_DIR: "/x", AGENT_BROWSER_NAMESPACE: "ns" }, "/x/agent-browser/namespaces/ns/run/work.pid"],
+    [{ AGENT_BROWSER_NAMESPACE: "ns" }, "/h/.agent-browser/namespaces/ns/run/work.pid"],
+    [{}, "/h/.agent-browser/work.pid"],
+  ])("finds the daemon's pid file where agent-browser writes it (%j)", (extra, expected) => {
+    if (!posix) return;
+    expect(browserDaemonPidPath({ HOME: "/h", USERPROFILE: "/h", AGENT_BROWSER_SESSION: "work", ...extra })).toBe(expected);
+  });
+
+  // A symlink to node stands in for the agent-browser binary: `ps` shows the
+  // path it was started through, and `close` fails because node cannot find
+  // a script by that name — the same failed close a hung daemon gives.
+  const daemons: ChildProcess[] = [];
+  // Each daemon leads its own group, with its child inside it.
+  afterEach(() => { for (const daemon of daemons.splice(0)) { try { process.kill(-daemon.pid!, "SIGKILL"); } catch { /* already stopped */ } } });
+  async function hungDaemon(script: string) {
+    const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
+    vi.mocked(spawn).mockImplementation(actual.spawn);
+    const home = mkdtempSync(join(tmpdir(), "omb-browser-hung-"));
+    scratch.push(home);
+    const binaryPath = join(home, "agent-browser");
+    symlinkSync(process.execPath, binaryPath);
+    const daemon = actual.spawn(binaryPath, ["-e", script], { detached: true, stdio: "ignore" });
+    daemon.unref();
+    daemons.push(daemon);
+    await vi.waitFor(() => expect(daemon.pid).toBeTypeOf("number"));
+    const env = { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work" };
+    mkdirSync(join(home, ".agent-browser"), { recursive: true });
+    return { actual, binaryPath, daemon, env, pidPath: browserDaemonPidPath(env) };
+  }
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+  it.skipIf(!posix)("stops the daemon and the browser under it when close fails", async () => {
+    const { actual, binaryPath, daemon, env, pidPath } = await hungDaemon(
+      "require('node:child_process').spawn('sleep', ['30'], { stdio: 'ignore' }); setInterval(() => {}, 1000);",
+    );
+    let browser = 0;
+    await vi.waitFor(() => {
+      browser = Number(actual.execFileSync("pgrep", ["-P", String(daemon.pid)], { encoding: "utf8" }).trim());
+      expect(browser).toBeGreaterThan(1);
+    });
+    writeFileSync(pidPath, String(daemon.pid));
+    expect(await closeBrowserSession(binaryPath, env, 2_000)).toBe(true);
+    expect(alive(daemon.pid!)).toBe(false);
+    await vi.waitFor(() => expect(alive(browser)).toBe(false));
+  });
+
+  it.skipIf(!posix)("leaves alone a process the pid file names that is not this agent-browser", async () => {
+    const { actual, binaryPath, env, pidPath } = await hungDaemon("setInterval(() => {}, 1000);");
+    const stranger = actual.spawn("sleep", ["30"], { stdio: "ignore" });
+    try {
+      writeFileSync(pidPath, String(stranger.pid));
+      expect(await closeBrowserSession(binaryPath, env, 2_000)).toBe(false);
+      expect(alive(stranger.pid!)).toBe(true);
+    } finally {
+      stranger.kill("SIGKILL");
+    }
   });
 });
 
@@ -338,7 +402,8 @@ describe("finding the browser engine", () => {
     const env = { PATH: [join(dataDir, "empty"), pathDir].join(delimiter) };
 
     expect(resolveAgentBrowserBinary({ dataDir, env, exists })).toBeNull();
-    expect(browserEngineStatus({ dataDir, env, exists })).toMatchObject({ kind: "unavailable", installable: true });
+    // Installable exactly where agent-browser publishes a pinned build (none for Windows yet).
+    expect(browserEngineStatus({ dataDir, env, exists })).toMatchObject({ kind: "unavailable", installable: resolveAgentBrowserReleaseAsset() !== null });
 
     files.add(pathBinary);
     expect(resolveAgentBrowserBinary({ dataDir, env, exists })).toBe(pathBinary);
@@ -416,7 +481,7 @@ describe("what a bot gets", () => {
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
       AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
-      AGENT_BROWSER_HEADLESS: "1", PATH: "/usr/bin",
+      AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
       AGENT_BROWSER_EXECUTABLE_PATH: "/opt/trusted chrome/chrome",
     });
   });
@@ -430,7 +495,7 @@ describe("what a bot gets", () => {
       AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
       AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
-      AGENT_BROWSER_HEADLESS: "1", PATH: "/usr/bin",
+      AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
       AGENT_BROWSER_EXECUTABLE_PATH: "/opt/process-chrome/chrome",
     });
     for (const env of [{}, { AGENT_BROWSER_EXECUTABLE_PATH: "" }]) {
@@ -464,9 +529,21 @@ describe("what a bot gets", () => {
     const spec = agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "k".repeat(64), env: { PATH: "/usr/bin" } });
     expect(spec.command).toBe("/x/agent-browser");
     expect(spec.args).toEqual(["mcp", "--tools", "core", "--no-webmcp"]);
-    expect(spec.env).toMatchObject({ AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"), AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_HEADLESS: "1", PATH: "/usr/bin" });
+    expect(spec.env).toMatchObject({ AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"), AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin" });
     expect(spec.env.AGENT_BROWSER_ENCRYPTION_KEY).toBe("k".repeat(64));
-    expect(agentBrowserIntegration({ binaryPath: "/x", session: "s", encryptionKey: "k", headless: false }).env.AGENT_BROWSER_HEADLESS).toBeUndefined();
+    // The headless:false opt-out survives on a headed-capable platform; on a
+    // displayless Linux host it is overridden (covered below).
+    expect(agentBrowserIntegration({ binaryPath: "/x", session: "s", encryptionKey: "k", headless: false, platform: "darwin" }).env.AGENT_BROWSER_HEADLESS).toBeUndefined();
+  });
+
+  it("pins headless on a displayless Linux host, even for a headed-capable caller (milind-soni/OpenMausBot#1383)", () => {
+    const linux = { binaryPath: "/x/agent-browser", session: "s", encryptionKey: "k", platform: "linux" as const, env: { PATH: "/usr/bin" } };
+    expect(agentBrowserIntegration(linux).env).toMatchObject({ AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0" });
+    expect(agentBrowserIntegration({ ...linux, headless: false }).env).toMatchObject({ AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0" });
+    // a display keeps the caller's choice, as does a non-Linux host
+    expect(agentBrowserIntegration({ ...linux, headless: false, env: { PATH: "/usr/bin", DISPLAY: ":0" } }).env.AGENT_BROWSER_HEADED).toBeUndefined();
+    expect(agentBrowserIntegration({ ...linux, headless: false, env: { PATH: "/usr/bin", WAYLAND_DISPLAY: "wayland-0" } }).env.AGENT_BROWSER_HEADED).toBeUndefined();
+    expect(agentBrowserIntegration({ ...linux, platform: "darwin", headless: false }).env.AGENT_BROWSER_HEADED).toBeUndefined();
   });
 
   it("keeps saved state separate for different bots and never saves guest state", () => {
@@ -548,8 +625,9 @@ describe("agentBrowserFrame", () => {
 
 describe("managedBrowserEngineRoots", () => {
   it("sweeps only the engines this harness manages: the desktop bundle and the pinned download", () => {
-    const resources = "/Applications/Atomic.app/Contents/Resources";
-    const dataDir = "/data";
+    // Absolute on this host (a drive letter on Windows), as the harness resolves them.
+    const resources = resolve("/Applications/Atomic.app/Contents/Resources");
+    const dataDir = resolve("/data");
     const pinned = pinnedBinaryPath(dataDir, "darwin", "arm64");
     const present = new Set([join(resources, "browser-engine"), pinned]);
     const roots = managedBrowserEngineRoots({ dataDir, env: { OMB_RESOURCES_PATH: resources }, platform: "darwin", arch: "arm64", exists: (p) => present.has(p) });

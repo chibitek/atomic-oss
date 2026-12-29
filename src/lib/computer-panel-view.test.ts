@@ -36,3 +36,14 @@ describe("computer panel view persistence", () => {
     expect(readComputerPanelView("scout", { getItem: () => "terminal" })).toBe("terminal");
   });
 });
+
+describe("computer panel tab requests from the composer menu", () => {
+  it("remembers a requested tab until the panel takes it, once", async () => {
+    const { requestComputerPanelView, takeRequestedComputerPanelView } = await import("./computer-panel-view");
+    expect(takeRequestedComputerPanelView("rio")).toBeNull();
+    requestComputerPanelView("rio", "terminal");
+    expect(takeRequestedComputerPanelView("other")).toBeNull();
+    expect(takeRequestedComputerPanelView("rio")).toBe("terminal");
+    expect(takeRequestedComputerPanelView("rio")).toBeNull();
+  });
+});

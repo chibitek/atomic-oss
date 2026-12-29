@@ -1,3 +1,6 @@
+import { GOAL_APPROVAL_POLICY } from "../shared/goal-approval-policy.ts";
+import type { ReplayEntry } from "./context-rebuild.ts";
+import { taskScopeInstructions } from "./task-scope.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
@@ -25,7 +28,7 @@ const goalSchema = z.object({
     log: z.array(godModeLog) }).optional(),
 });
 export type PersonalGoal = z.infer<typeof goalSchema>;
-type Start = Pick<Extract<GoalCommand, {action:"start"}>, "objective" | "criteria" | "maxTurns" | "tokenBudget" | "godModeMs"> & {trigger?:PersonalGoal["trigger"]};
+type Start = Pick<Extract<GoalCommand, {action:"start" | "replace"}>, "objective" | "criteria" | "maxTurns" | "tokenBudget" | "godModeMs"> & {trigger?:PersonalGoal["trigger"]};
 const terminal = (goal: PersonalGoal) => goal.status === "completed" || goal.status === "stopped";
 
 /** A single durable objective per conversation. No provider, timer or authority lives here. */
@@ -54,12 +57,21 @@ export class PersonalGoals {
   start(botId: string, threadId: string, input: Start) {
     if (this.loadError) throw new Error(this.loadError);
     const previous = this.get(threadId);
-    if (previous && !terminal(previous)) throw new Error("This conversation already has a goal. Resume it or stop it first.");
+    if (previous && !terminal(previous)) throw new Error(`This conversation already has a goal (${previous.status}): "${previous.objective}". Keep it, or cancel it and start a new one with /goal replace <objective>.`);
     const { godModeMs, ...plain } = input;
     const goal: PersonalGoal = goalSchema.parse({ ...plain, ...(godModeMs ? { godMode: newGodModeRun(Date.now(), godModeMs) } : {}), objective:redactSecretsInText(input.objective), criteria:input.criteria.map(redactSecretsInText), id:randomUUID(), botId, threadId,
       tokensUsed:0, turnCount:0, status:"working", detail:"Starting goal.",
       createdAt:Date.now(), updatedAt:Date.now(), missing:0, noProgress:0, repeated:0, lastReply:"", lastBlocker:"", blockers:0 });
     this.records.push(goal); this.touch(goal); return goal;
+  }
+  /** Cancel the current unfinished goal, then start the new one. */
+  replace(botId: string, threadId: string, input: Start) {
+    const previous = this.get(threadId);
+    if (previous && !terminal(previous)) {
+      previous.status = "stopped"; previous.detail = "Cancelled and replaced by a new goal.";
+      this.touch(previous);
+    }
+    return this.start(botId, threadId, input);
   }
   control(threadId: string, action: "pause" | "stop") {
     const goal = this.get(threadId);
@@ -142,7 +154,7 @@ export class PersonalGoals {
   }
 }
 
-export function personalGoalInstructions(goal: PersonalGoal): string {
+export function personalGoalInstructions(goal: PersonalGoal, conversation: readonly ReplayEntry[] = []): string {
   if (goal.godMode) return godModeRunInstructions({ ...goal, godMode: goal.godMode }, Date.now());
   return [
     "You are pursuing this conversation's durable goal. Complete authorized work; ordinary turn completion does not end the goal.",
@@ -150,7 +162,9 @@ export function personalGoalInstructions(goal: PersonalGoal): string {
     `Completion criteria: ${JSON.stringify(goal.criteria)}. Supply one non-empty evidence string per criterion when completed.`,
     `Turn ${goal.turnCount}/${goal.maxTurns}. Tokens used: ${goal.tokensUsed}; budget: ${goal.tokenBudget ?? "not set"}.`,
     `Progress: ${goal.detail}`,
-    "Existing permissions and approval requirements still apply. Never claim completion from intent alone. Ask for required human input using needs-input.",
+    taskScopeInstructions(conversation),
+    GOAL_APPROVAL_POLICY,
+    "Use needs-input for the exact missing information, uncovered consequential action, or unsatisfied platform gate. Never claim completion from intent alone.",
     'End with a private envelope: <openmaus-goal>{"status":"continue","next":"self","instruction":"next concrete step","detail":"progress"}</openmaus-goal>',
     'Or status completed, needs-input or blocked with detail and no next/instruction. For completed include "evidence":["verification for criterion 1", ...].',
     "Write useful visible results before the envelope. Never show or explain the envelope. On resume inspect current state before acting.",

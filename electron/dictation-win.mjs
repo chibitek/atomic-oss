@@ -10,6 +10,12 @@ import { readDictationSettings, saveDictationSettings } from "./dictation-store.
 //                    -STA over private stdio): Windows' own on-device speech
 //                    recognizer (System.Speech), typing through the
 //                    clipboard and Ctrl+V, and which program is in front
+//   atomic-dictation-win.exe (native/AtomicDictationWin, Rust): Parakeet TDT
+//                    v3 through sherpa-onnx, the better engine, used for
+//                    speech whenever its model is downloaded (Settings >
+//                    Dictation). It speaks the same speech messages as the
+//                    script, so the script then only types. Without the model,
+//                    or if the engine fails to start, System.Speech is used.
 //
 // Code first: the only model call is the existing, optional auto-correct
 // (server/routes/dictation.ts, same rules and HIPAA lock as macOS).
@@ -20,6 +26,7 @@ import { existsSync } from "node:fs";
 import { release as osRelease } from "node:os";
 import path from "node:path";
 
+import { downloadModel, modelDir as defaultModelDir, modelInstalled } from "./dictation-model-win.mjs";
 import {
   WINDOWS_PRIVACY_URLS,
   applySettingsPatch,
@@ -30,60 +37,13 @@ import {
   windowsAccelerator,
 } from "./dictation-settings.mjs";
 
-export const WINDOWS_HELPER_SCRIPT = "atomic-dictation.ps1";
+import { HUD_FALLBACK, joinChunk, passThroughFor, pickWindowsEngine, windowsHelperArgs } from "./dictation-win-support.mjs";
+export { WINDOWS_HELPER_SCRIPT, WINDOWS_ENGINE_EXE, windowsHelperPath, windowsEnginePath, windowsDictationPaths, pickWindowsEngine, windowsHelperArgs, joinChunk, passThroughFor } from "./dictation-win-support.mjs";
 const CLEANUP_TIMEOUT_MS = 10_000;
 const DOUBLE_PRESS_MS = 250;
 const MAX_LINE = 1_000_000;
 const MIN_CONFIDENCE = 0.1;
 const ATOMIC_IMAGES = new Set(["atomic.exe", "electron.exe"]);
-
-/** English HUD lines, used until the renderer sends the active language's. */
-const HUD_FALLBACK = Object.freeze({
-  listening: "Listening. Press the shortcut again to stop, Esc to cancel.",
-  listeningHipaa: "Listening. HIPAA mode: nothing leaves this PC.",
-  transcribing: "Finishing.",
-  correcting: "Correcting.",
-  cancelled: "Cancelled.",
-  nothingHeard: "Nothing heard.",
-  busy: "Still typing the last one.",
-  micDenied: "Atomic can't use the microphone. Check Windows Settings > Privacy > Microphone.",
-  secureField: "That is a password field. Nothing was typed.",
-  appDisabled: "Dictation is off in this app.",
-  engineUnsupported: "Windows speech recognition is not installed for any language on this PC.",
-  engineFailed: "Windows speech recognition stopped. Try again.",
-  pasteFailed: "Couldn't type here. The words are on the clipboard.",
-  pausedOtherApp: "Paused while another app is in front. Switch back to keep typing.",
-  pausedHeldText: "You switched apps, so the words are on the clipboard.",
-});
-
-/** The helper script: Resources in a packaged app, the source tree in development. */
-export function windowsHelperPath({ isPackaged, resourcesPath, appPath }) {
-  return isPackaged
-    ? path.join(resourcesPath, "atomic-dictation", WINDOWS_HELPER_SCRIPT)
-    : path.join(appPath, "electron", "resources", "windows", WINDOWS_HELPER_SCRIPT);
-}
-
-/** powershell.exe arguments for the helper. -STA: the clipboard needs a
- * single-threaded apartment. Bypass applies to this one process only. */
-export function windowsHelperArgs(scriptPath, { check = false } = {}) {
-  return ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-STA", "-File", scriptPath, ...(check ? ["-Check"] : [])];
-}
-
-/** Joins one recognized phrase onto what this take already typed: System.Speech
- * returns phrases without a leading space, so every phrase after the first
- * gets one. Nothing typed is ever rewritten. */
-export function joinChunk(text, { first }) {
-  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
-  if (!clean) return "";
-  return first ? clean : ` ${clean}`;
-}
-
-/** Whether the shortcut should be let go while `app` is in front: the person
- * switched dictation off there (Settings > Dictation, per-app switches). */
-export function passThroughFor(settings, app) {
-  const id = app?.bundleId;
-  return typeof id === "string" && settings.disabledApps.includes(id);
-}
 
 /**
  * @param {{
@@ -94,6 +54,8 @@ export function passThroughFor(settings, app) {
  *   writeClipboard?: (text: string) => void,
  *   hud?: { show(text: string): void, hide(): void },
  *   spawnHelper?: (scriptPath: string) => import("node:child_process").ChildProcess,
+ *   enginePath?: string | null, modelDir?: string, fetch?: typeof fetch,
+ *   spawnEngine?: (enginePath: string, modelDir: string) => import("node:child_process").ChildProcess,
  *   log?: (line: string) => void, onState?: (state: object) => void,
  *   windowsRelease?: string, now?: () => number,
  * }} deps
@@ -106,7 +68,14 @@ export function createWindowsDictation(deps) {
   let strings = {};
   let hipaa = { enabled: false, source: null, locked: false };
   let child = null;
-  let buffer = "";
+  let engineChild = null;
+  let engineReady = false;
+  let engineFailed = false;
+  let downloading = null;
+  const modelPath = deps.modelDir ?? defaultModelDir(deps.userData);
+  const enginePresent = () => Boolean(deps.enginePath) && existsSync(deps.enginePath);
+  const modelReady = () => modelInstalled(modelPath);
+  const activeEngine = () => pickWindowsEngine({ enginePresent: enginePresent(), modelReady: modelReady(), engineFailed, engineReady });
   let helperVersion = null;
   let recognizers = null;
   let phase = "idle";
@@ -156,8 +125,10 @@ export function createWindowsDictation(deps) {
         permissions: { microphone },
         engine: {
           windows: { supported: !engineMissing, installed: !engineMissing, languages: (recognizers ?? []).map((r) => r.culture) },
-          active: engineMissing ? undefined : "windows",
-          unsupported: engineMissing || undefined,
+          parakeet: { supported: enginePresent(), installed: modelReady(), failed: engineFailed || undefined },
+          downloading: downloading ?? undefined,
+          active: activeEngine() === "parakeet" ? "parakeet" : engineMissing ? undefined : "windows",
+          unsupported: (engineMissing && activeEngine() !== "parakeet") || undefined,
         },
         hotkey: { registered: Boolean(registered), error: hotkeyError ?? undefined, passThrough: passThroughFor(settings, foreground) && phase !== "recording" },
       } : null,
@@ -169,8 +140,19 @@ export function createWindowsDictation(deps) {
   const emit = () => deps.onState?.(state());
 
   function send(type, payload = {}) {
-    if (!child?.stdin?.writable) return;
-    try { child.stdin.write(`${JSON.stringify({ ...payload, type })}\n`); } catch {}
+    writeTo(child, type, payload);
+  }
+
+  function writeTo(proc, type, payload = {}) {
+    if (!proc?.stdin?.writable) return;
+    try { proc.stdin.write(`${JSON.stringify({ ...payload, type })}\n`); } catch {}
+  }
+
+  /** start, stop and cancel go to whichever engine is active; the script
+   * still types (insert) and reports the app in front. */
+  function sendSpeech(type, payload = {}) {
+    if (activeEngine() === "parakeet" && engineChild) writeTo(engineChild, type, payload);
+    else send(type, payload);
   }
 
   function setError(code) {
@@ -229,7 +211,7 @@ export function createWindowsDictation(deps) {
     }
     take = { app: foreground, typed: [], first: true, queue: Promise.resolve(), held: [] };
     phase = "recording";
-    send("start", { culture: null, vocabulary: settings.vocabulary });
+    sendSpeech("start", { culture: null, vocabulary: settings.vocabulary });
     holdEscape(true);
     showHud(hipaa.enabled ? "listeningHipaa" : "listening");
     emit();
@@ -238,7 +220,7 @@ export function createWindowsDictation(deps) {
   function endTake() {
     phase = "finishing";
     holdEscape(false);
-    send("stop");
+    sendSpeech("stop");
     showHud("transcribing");
     emit();
   }
@@ -248,7 +230,7 @@ export function createWindowsDictation(deps) {
     phase = "finishing";
     holdEscape(false);
     if (take) take.cancelled = true;
-    send("cancel");
+    sendSpeech("cancel");
     showHud("cancelled");
     emit();
   }
@@ -355,6 +337,7 @@ export function createWindowsDictation(deps) {
   }
 
   function receive(message) {
+    if (message.engine === "parakeet" && receiveEngine(message)) return;
     switch (message.type) {
       case "hello":
         helperVersion = typeof message.version === "string" ? message.version.slice(0, 40) : null;
@@ -416,19 +399,79 @@ export function createWindowsDictation(deps) {
     emit();
   }
 
-  function onData(chunk) {
-    buffer += chunk;
-    if (buffer.length > MAX_LINE) { buffer = ""; return; }
-    let newline;
-    while ((newline = buffer.indexOf("\n")) !== -1) {
-      const line = buffer.slice(0, newline).trim();
-      buffer = buffer.slice(newline + 1);
-      if (!line.startsWith("{")) continue;
-      let message;
-      try { message = JSON.parse(line); } catch { continue; }
-      if (message && typeof message === "object") receive(message);
+  /** Parakeet-only messages; returns true when handled here. Its final,
+   * ended, status and take errors fall through to the shared handling. */
+  function receiveEngine(message) {
+    if (message.type === "hello") {
+      engineReady = true;
+      log(`dictation engine ready: parakeet ${String(message.version ?? "").slice(0, 40)}`);
+      emit();
+      return true;
     }
+    if (message.type === "pong") return true;
+    if (message.type === "error" && (message.code === "engine-failed" || message.code === "model-missing") && !engineReady) {
+      engineFailed = true;
+      log(`dictation engine failed to start (${message.code}); using Windows speech recognition`);
+      emit();
+      return true;
+    }
+    return false;
   }
+
+  function lineReader(handle) {
+    let buffer = "";
+    return (chunk) => {
+      buffer += chunk;
+      if (buffer.length > MAX_LINE) { buffer = ""; return; }
+      let newline;
+      while ((newline = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line.startsWith("{")) continue;
+        let message;
+        try { message = JSON.parse(line); } catch { continue; }
+        if (message && typeof message === "object") handle(message);
+      }
+    };
+  }
+
+  function launchEngine() {
+    if (engineChild || engineFailed || !enginePresent() || !modelReady()) return;
+    const spawnEngine = deps.spawnEngine ?? ((exe, dir) => spawn(exe, ["--model", dir], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true }));
+    let proc;
+    try { proc = spawnEngine(deps.enginePath, modelPath); } catch (error) {
+      log(`dictation engine launch failed: ${error?.message ?? error}`);
+      engineFailed = true;
+      return;
+    }
+    engineChild = proc;
+    engineReady = false;
+    proc.stdout?.setEncoding?.("utf8");
+    proc.stdout?.on("data", lineReader((m) => receive({ ...m, engine: "parakeet" })));
+    const gone = () => {
+      if (engineChild !== proc) return;
+      engineChild = null;
+      const wasActive = engineReady;
+      engineReady = false;
+      if (!stopping) {
+        // Crashed: this session falls back to Windows' recognizer.
+        engineFailed = true;
+        if (wasActive && phase !== "idle") receive({ type: "ended", cancelled: false, code: "engine-failed" });
+      }
+      emit();
+    };
+    proc.on("exit", gone);
+    proc.on("error", (error) => { log(`dictation engine failed: ${error?.message ?? error}`); gone(); });
+  }
+
+  function stopEngine() {
+    const proc = engineChild;
+    engineChild = null;
+    engineReady = false;
+    writeTo(proc, "quit");
+    setTimeout(() => { try { proc?.kill(); } catch {} }, 2_000).unref?.();
+  }
+
 
   function launch() {
     if (child) return;
@@ -436,9 +479,8 @@ export function createWindowsDictation(deps) {
     let proc;
     try { proc = spawnHelper(deps.scriptPath); } catch (error) { log(`dictation helper launch failed: ${error?.message ?? error}`); return; }
     child = proc;
-    buffer = "";
     proc.stdout?.setEncoding?.("utf8");
-    proc.stdout?.on("data", onData);
+    proc.stdout?.on("data", lineReader(receive));
     const gone = () => {
       if (child !== proc) return;
       child = null;
@@ -470,6 +512,7 @@ export function createWindowsDictation(deps) {
     stopping = false;
     void refreshHipaa();
     launch();
+    launchEngine();
     syncHotkey();
   }
 
@@ -478,6 +521,7 @@ export function createWindowsDictation(deps) {
     holdEscape(false);
     releaseHotkey();
     send("quit");
+    stopEngine();
     const proc = child;
     child = null;
     phase = "idle";
@@ -514,9 +558,33 @@ export function createWindowsDictation(deps) {
     openPrivacySettings(kind) {
       return deps.openExternal(kind === "speech" ? WINDOWS_PRIVACY_URLS.speech : WINDOWS_PRIVACY_URLS.microphone);
     },
-    downloadEngine() {
-      // Windows speech languages are added in Windows Settings > Time & language > Speech.
-      void deps.openExternal("ms-settings:speech");
+    downloadEngine(kind = "windows") {
+      if (kind !== "parakeet") {
+        // Windows speech languages are added in Windows Settings > Time & language > Speech.
+        void deps.openExternal("ms-settings:speech");
+        return true;
+      }
+      if (downloading || !enginePresent()) return false;
+      downloading = { engine: "parakeet", fraction: 0 };
+      emit();
+      let lastEmit = 0;
+      void downloadModel({
+        dir: modelPath,
+        fetch: deps.fetch,
+        onProgress: ({ received, total }) => {
+          downloading = { engine: "parakeet", fraction: total ? received / total : 0 };
+          if (now() - lastEmit > 500) { lastEmit = now(); emit(); }
+        },
+      }).then((result) => {
+        downloading = null;
+        if (result.ok) {
+          engineFailed = false;
+          if (settings.enabled && !stopping) launchEngine();
+        } else {
+          setError(`model-${result.code}`);
+        }
+        emit();
+      });
       return true;
     },
     stop() {
@@ -524,5 +592,6 @@ export function createWindowsDictation(deps) {
     },
     // for tests
     _press: () => onPress(),
+    _activeEngine: () => activeEngine(),
   };
 }

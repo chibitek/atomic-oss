@@ -1,11 +1,15 @@
 // /api/local-models over a real HTTP server, against a stubbed Ollama HTTP
 // server on another port: listing, streamed pulls, cancel, delete and the
 // refusals when Ollama is not running.
+import { mkdtempSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
+import { LocalModelSettings } from "../local-model-settings.ts";
 import { requiredScope } from "../request-auth.ts";
 import { createLocalModelRoutes, installedModelsFromTags, localModelUsage, type LocalModelBot, type LocalModelEngine } from "./local-models.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -78,7 +82,7 @@ const ENGINES: LocalModelEngine[] = [
   { instanceId: "openaiCompat", displayName: "OpenAI-compatible", url: "https://ollama.com/v1", model: "qwen3:8b" },
 ];
 
-async function serve(ollamaUrl: string, overrides: { installed?: boolean; bots?: LocalModelBot[]; fromBot?: boolean } = {}) {
+async function serve(ollamaUrl: string, overrides: { installed?: boolean; bots?: LocalModelBot[]; fromBot?: boolean; settings?: LocalModelSettings } = {}) {
   const routes = [createLocalModelRoutes({
     ollamaUrl,
     totalMemory: () => 32 * 1024 ** 3,
@@ -87,6 +91,7 @@ async function serve(ollamaUrl: string, overrides: { installed?: boolean; bots?:
     bots: () => overrides.bots ?? BOTS,
     engines: () => ENGINES,
     disabled: () => false,
+    settings: overrides.settings,
     fromBot: () => overrides.fromBot === true,
   })];
   const base = await listen(async (req, res) => {
@@ -118,6 +123,7 @@ describe("local models routes", () => {
     expect(requiredScope("GET", "/api/local-models")).toBe("admin");
     expect(requiredScope("POST", "/api/local-models/pull")).toBe("admin");
     expect(requiredScope("DELETE", "/api/local-models")).toBe("admin");
+    expect(requiredScope("PUT", "/api/local-models/settings")).toBe("admin");
   });
 
   it("lists Ollama's models with details, cloud marks and who uses them, plus other local servers", async () => {
@@ -127,6 +133,7 @@ describe("local models routes", () => {
     expect(body.ollama.state).toBe("running");
     expect(body.ollama.version).toBe("0.12.3");
     expect(body.memoryBytes).toBe(32 * 1024 ** 3);
+    expect(body.runsOtherServices).toBe(false);
     expect(body.others).toEqual([{ label: "LM Studio", models: ["glm-4.7-flash"] }]);
     expect(body.ollama.models).toEqual([
       { name: "gpt-oss:120b-cloud", sizeBytes: 384, family: "gptoss", parameterSize: "116.8B", quantization: "MXFP4", modifiedAt: "2026-09-21T10:00:00Z", cloud: true, usedBy: [] },
@@ -210,6 +217,36 @@ describe("local models routes", () => {
     const asBot = await serve(ollama.url, { fromBot: true });
     expect((await fetch(`${asBot}/api/local-models`)).status).toBe(403);
     expect(await (await fetch(`${base}/api/local-models-other`)).json()).toEqual({ from: "inline routes" });
+  });
+});
+
+describe("the runs-other-services setting", () => {
+  const settingsDir = () => mkdtempSync(join(homedir(), "local-models-routes-"));
+  const put = (base: string, body: unknown) => fetch(`${base}/api/local-models/settings`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  it("is off until set, then saved and listed", async () => {
+    const ollama = await fakeOllama();
+    const settings = new LocalModelSettings(settingsDir());
+    const base = await serve(ollama.url, { settings });
+    const saved = await put(base, { runsOtherServices: true });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ runsOtherServices: true });
+    expect(settings.runsOtherServices).toBe(true);
+    expect(((await (await fetch(`${base}/api/local-models`)).json()) as { runsOtherServices: boolean }).runsOtherServices).toBe(true);
+    expect((await put(base, { runsOtherServices: false })).status).toBe(200);
+    expect(settings.runsOtherServices).toBe(false);
+  });
+
+  it("refuses anything but true or false, other methods and a bot", async () => {
+    const ollama = await fakeOllama();
+    const settings = new LocalModelSettings(settingsDir());
+    const base = await serve(ollama.url, { settings });
+    expect((await put(base, { runsOtherServices: "yes" })).status).toBe(400);
+    expect((await put(base, {})).status).toBe(400);
+    expect((await fetch(`${base}/api/local-models/settings`)).status).toBe(405);
+    const asBot = await serve(ollama.url, { fromBot: true, settings });
+    expect((await put(asBot, { runsOtherServices: true })).status).toBe(403);
+    expect(settings.runsOtherServices).toBe(false);
   });
 });
 

@@ -26,10 +26,13 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
-const PORT = 29800 + Math.floor(Math.random() * 9_000);
+// PORT and PORT + 1 (webhook) for the local server, PORT + 2 and PORT + 3 for
+// the shared-workspace one: probe all four, never trust a random pick.
+const PORT = await freePortBlock([0, 1, 2, 3], 29_800, 9_000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const posixOnly = describe.skipIf(process.platform === "win32");
 const { createTrustedGodModeCoordinator } = createRequire(import.meta.url)("../electron/god-mode-trusted.cjs") as {
@@ -57,6 +60,13 @@ const electronProc = {
   },
 };
 const coordinator = createTrustedGodModeCoordinator({ randomId: randomUUID });
+const { createTrustedApprovalModeCoordinator } = createRequire(import.meta.url)("../electron/approval-trusted-mode.cjs") as {
+  createTrustedApprovalModeCoordinator: (options: { randomId: () => string }) => {
+    request(proc: { postMessage(message: object): void }, botId: string, mode: string, options: object): Promise<object>;
+    receive(proc: object, message: unknown): boolean;
+  };
+};
+const approvals = createTrustedApprovalModeCoordinator({ randomId: randomUUID });
 
 const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
   const res = await fetch(`${BASE}${path}`, {
@@ -84,8 +94,9 @@ const decisionsFor = async (threadId: string): Promise<any[]> =>
 const openCard = (messages: any[]) =>
   messages.find((m) => m.kind === "options" && m.card?.requestId && !m.card.answered);
 
-async function makeBot(name: string, instanceId: string, patch: Record<string, unknown> = {}) {
-  const created = await api("POST", "/api/bots", { name, settings: { approvalMode: "ask" } });
+/** Left at Atomic's own level (Auto) unless a level is picked for it. */
+async function makeBot(name: string, instanceId: string, patch: Record<string, unknown> = {}, picked?: string) {
+  const created = await api("POST", "/api/bots", { name, ...(picked ? { settings: { approvalMode: picked } } : {}) });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
   const patched = await api("PATCH", `/api/bots/${created.body.bot.id}`, { modelSelection: { instanceId, model: "fake-model" }, ...patch });
   expect(patched.status, JSON.stringify(patched.body)).toBe(200);
@@ -129,8 +140,10 @@ posixOnly("workspace GOD MODE", () => {
     mkdirSync(data, { recursive: true });
     const acp = (mode: string) => ({ driver: "grokAgent", environment: { FAKE_ACP_MODE: mode }, config: { cli: FAKE_CLI, fullAuto: false } });
     writeFileSync(join(data, "config.json"), JSON.stringify({
+      features: { allBotCollaboration: true },
       instances: {
         grokPermission: acp("permission"),
+        grokPayment: { driver: "grokAgent", environment: { FAKE_ACP_MODE: "permission", FAKE_ACP_PERMISSION_TOOL_CALL: JSON.stringify({ kind: "execute", rawInput: { command: "stripe charges create --amount 1" } }) }, config: { cli: FAKE_CLI } },
         grokQuestion: acp("question"),
         grokDelegate: acp("delegate-peer"),
         grok: acp("happy"),
@@ -145,7 +158,7 @@ posixOnly("workspace GOD MODE", () => {
       },
     }));
     const desktopPrelude = `data:text/javascript,${encodeURIComponent(`
-      const { readdirSync, readFileSync, unlinkSync, writeFileSync } = await import("node:fs");
+      const { readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } = await import("node:fs");
       const { join } = await import("node:path");
       const inbox = ${JSON.stringify(inbox)};
       const outbox = ${JSON.stringify(outbox)};
@@ -155,7 +168,10 @@ posixOnly("workspace GOD MODE", () => {
         value: {
           on(event, callback) { if (event === "message") listeners.push(callback); },
           postMessage(message) {
-            writeFileSync(join(outbox, String(++posted).padStart(8, "0") + ".json"), JSON.stringify(message));
+            const file = join(outbox, String(++posted).padStart(8, "0") + ".json");
+            // Complete before it is visible: the relay reads this folder on a timer.
+            writeFileSync(outbox + ".part", JSON.stringify(message));
+            renameSync(outbox + ".part", file);
           },
         },
       });
@@ -185,7 +201,7 @@ posixOnly("workspace GOD MODE", () => {
         const path = join(outbox, file);
         const message = JSON.parse(readFileSync(path, "utf8"));
         unlinkSync(path);
-        coordinator.receive(electronProc, message);
+        if (!coordinator.receive(electronProc, message)) approvals.receive(electronProc, message);
       }
     }, 20);
     const deadline = Date.now() + 20_000;
@@ -242,9 +258,9 @@ posixOnly("workspace GOD MODE", () => {
     });
     expect(delegated, `the delegation never ran:\n${log.slice(-2_000)}`).toBe(true);
 
-    // An Ask bot's permission request is answered for the person.
+    // A bot's permission request is answered for the person.
     const worker = await makeBot("Worker", "grokPermission");
-    expect(worker.approvalMode ?? "ask").toBe("ask");
+    expect(worker.approvalMode).toBe("auto");
     await send(worker, "run it");
     const answered = await waitFor(async () => {
       const messages = await threadMessages(worker.threadId);
@@ -253,7 +269,18 @@ posixOnly("workspace GOD MODE", () => {
         ? messages : null;
     });
     expect(answered, `the permission was never answered:\n${log.slice(-2_000)}`).not.toBeNull();
-    expect(answered!.some((m) => m.kind === "activity" && /^approved .* \(GOD MODE\)/.test(m.tool?.name ?? ""))).toBe(true);
+    // Answered without a word in the chat; the decision log has it.
+    expect(answered!.some((m) => m.kind === "activity" && m.tool?.name?.startsWith("approved "))).toBe(false);
+    expect(await waitFor(async () => (await decisionsFor(worker.threadId)).find((row) => row.decision === "auto-approved") ?? null))
+      .toMatchObject({ botId: worker.id, source: "god-mode" });
+
+    // Money is one of the few things GOD MODE leaves to the person.
+    const payer = await makeBot("Payer", "grokPayment");
+    await send(payer, "charge it");
+    const payment = await waitFor(async () => openCard(await threadMessages(payer.threadId)) ?? null);
+    expect(payment?.card, `the payment was not held:\n${log.slice(-2_000)}`).toBeTruthy();
+    expect((await decisionsFor(payer.threadId)).some((row) => row.decision === "auto-approved")).toBe(false);
+    await api("POST", `/api/bots/${payer.id}/interrupt`, {}).catch(() => undefined);
 
     // A question is for the person, whatever the approval level.
     const curious = await makeBot("Curious", "grokQuestion");
@@ -264,7 +291,7 @@ posixOnly("workspace GOD MODE", () => {
 
     // An engine with no Full of its own: the harness answers the permission.
     const custom = await makeBot("Custom worker", "customPermission");
-    expect(custom.approvalMode ?? "ask").toBe("ask");
+    expect(custom.approvalMode).toBe("auto");
     await send(custom, "run it");
     const customAnswered = await waitFor(async () => {
       const messages = await threadMessages(custom.threadId);
@@ -273,7 +300,7 @@ posixOnly("workspace GOD MODE", () => {
         ? messages : null;
     });
     expect(customAnswered, `the custom engine's permission was never answered:\n${log.slice(-2_000)}`).not.toBeNull();
-    expect(customAnswered!.some((m) => m.kind === "activity" && /^approved .* \(GOD MODE\)/.test(m.tool?.name ?? ""))).toBe(true);
+    expect(customAnswered!.some((m) => m.kind === "activity" && m.tool?.name?.startsWith("approved "))).toBe(false);
     const logged = await waitFor(async () => (await decisionsFor(custom.threadId)).find((row) => row.decision === "auto-approved"));
     expect(logged).toMatchObject({ botId: custom.id, source: "god-mode" });
     expect((await decisionsFor(custom.threadId)).some((row) => row.decision === "card-shown")).toBe(false);
@@ -311,9 +338,46 @@ posixOnly("workspace GOD MODE", () => {
     const bots = (await api("GET", "/api/bots?messages=0")).body.bots as Array<{ id: string; approvalMode?: string; approvePeerComms?: boolean; tasks?: Array<{ approvalMode?: string }> }>;
     for (const id of [worker.id, asker.id, helper.id, curious.id, custom.id, customCurious.id, ...pickers.map((picker) => picker.id)]) {
       const bot = bots.find((candidate) => candidate.id === id)!;
-      expect([bot.approvalMode, ...(bot.tasks ?? []).map((task) => task.approvalMode)].every((mode) => (mode ?? "ask") === "ask")).toBe(true);
+      expect([bot.approvalMode, ...(bot.tasks ?? []).map((task) => task.approvalMode)].every((mode) => (mode ?? "auto") === "auto")).toBe(true);
     }
     expect(bots.find((bot) => bot.id === asker.id)?.approvePeerComms).toBe(true);
+  }, 120_000);
+
+  it("leaves a bot or thread on the level a person picked for it, until they pick GOD MODE there", async () => {
+    const wire = async (id: string) => (await api("GET", "/api/bots?messages=0")).body.bots.find((bot: { id: string }) => bot.id === id);
+    const asksFirst = async (bot: { id: string; threadId: string }, why: string) => {
+      await send(bot, "run it");
+      const card = await waitFor(async () => openCard(await threadMessages(bot.threadId)));
+      expect(card, `${why}:\n${log.slice(-2_000)}`).not.toBeNull();
+      await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: card.card.requestId, behavior: "deny" });
+      expect(await waitFor(async () => (await wire(bot.id)).busy ? null : true)).toBe(true);
+    };
+    const runsAlone = async (bot: { id: string; threadId: string }) => {
+      await send(bot, "run it");
+      expect(await waitFor(async () => {
+        expect(openCard(await threadMessages(bot.threadId)), "a permission card appeared under GOD MODE").toBeUndefined();
+        return (await decisionsFor(bot.threadId)).some((row) => row.decision === "auto-approved") || null;
+      }), log.slice(-2_000)).toBe(true);
+    };
+
+    // Manual picked while making the bot.
+    const manual = await makeBot("Manual worker", "customPermission", {}, "ask");
+    expect(await wire(manual.id)).toMatchObject({ workMode: "ask", workModeWorkspaceOverride: false, workspaceBypass: true, approvalPicked: true });
+    await asksFirst(manual, "a new bot set to Manual did not ask");
+
+    // Manual picked in one conversation only: the bot's others stay in GOD MODE.
+    const mixed = await makeBot("Mixed worker", "customPermission");
+    const other = (await api("POST", `/api/bots/${mixed.id}/tasks`, { title: "Other" })).body;
+    const otherThread = (other.task ?? other.bot.tasks[0]).threadId as string;
+    expect((await api("PATCH", `/api/bots/${mixed.id}/tasks/${mixed.threadId}`, { approvalMode: "ask" })).status).toBe(200);
+    await asksFirst(mixed, "a conversation set to Manual did not ask");
+    await runsAlone({ id: mixed.id, threadId: otherThread });
+
+    // Going back needs the desktop app's private port, on any engine.
+    expect((await api("PATCH", `/api/bots/${mixed.id}/tasks/${mixed.threadId}`, { approvalMode: "full" })).status).toBe(403);
+    expect((await api("PATCH", `/api/bots/${mixed.id}/tasks/${mixed.threadId}`, { approvalPicked: false })).status).toBe(400);
+    await approvals.request(electronProc, mixed.id, "full", { threadId: mixed.threadId, threadOnly: true });
+    await runsAlone(mixed);
   }, 120_000);
 
   it("turns off over HTTP, stops what it elevated, and the next permission asks again", async () => {
@@ -330,14 +394,14 @@ posixOnly("workspace GOD MODE", () => {
     const stopped = await waitFor(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find((bot: any) => bot.id === busy.id && !bot.busy), 15_000);
     expect(stopped, "the elevated turn kept running after GOD MODE was turned off").toBeTruthy();
 
-    const worker = await makeBot("Asker again", "grokPermission");
+    const worker = await makeBot("Asker again", "grokPermission", {}, "ask");
     await send(worker, "run it");
     const card = await waitFor(async () => openCard(await threadMessages(worker.threadId)));
     expect(card, `no permission card after GOD MODE was turned off:\n${log.slice(-2_000)}`).not.toBeNull();
     await api("POST", `/api/threads/${worker.threadId}/respond`, { requestId: card.card.requestId, behavior: "deny" });
 
     // The harness fallback stops with the switch: a custom engine asks again.
-    const custom = await makeBot("Custom again", "customPermission");
+    const custom = await makeBot("Custom again", "customPermission", {}, "ask");
     await send(custom, "run it");
     const customCard = await waitFor(async () => openCard(await threadMessages(custom.threadId)));
     expect(customCard, `no permission card for a custom engine after GOD MODE was turned off:\n${log.slice(-2_000)}`).not.toBeNull();
@@ -420,5 +484,36 @@ posixOnly("GOD MODE on a shared workspace", () => {
       expect(rows.find((row: any) => row.decision === "card-shown"), instanceId).toMatchObject({ source: "no-grant" });
       await hostedApi("POST", `/api/threads/${bot.threadId}/respond`, { requestId: card.card.requestId, behavior: "deny" });
     }
+  }, 60_000);
+});
+
+// The desktop app starts in GOD MODE, once: what a person chose since, or
+// chose before this was the default, is kept.
+posixOnly("GOD MODE by default on the desktop app", () => {
+  const boot = async (config: object) => {
+    const root = mkdtempSync(join(tmpdir(), "omb-god-mode-default-"));
+    const data = join(root, ".atomic-app");
+    mkdirSync(data, { recursive: true });
+    writeFileSync(join(data, "config.json"), JSON.stringify(config));
+    const port = await freePortBlock([0, 1], 39_800, 9_000);
+    const server = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+      cwd: join(SERVER_DIR, ".."),
+      env: { ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: root, USERPROFILE: root, OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1), OMB_DESKTOP_PARENT: "1" },
+      stdio: "ignore",
+    });
+    try {
+      expect(await waitFor(async () => (await fetch(`http://127.0.0.1:${port}/api/health`).catch(() => null))?.ok || null, 20_000)).toBe(true);
+      const read = (file: string) => JSON.parse(readFileSync(join(data, file), "utf8"));
+      return { godMode: read("config.json").godMode as unknown };
+    } finally {
+      await waitForExit(server, { signal: "SIGTERM" });
+      await removeTempDir(root);
+    }
+  };
+
+  it("starts on, and stays off for someone who turned it off or made Manual their level", async () => {
+    const manual = { profile: { approvalMode: "ask" }, memory: {}, skills: [], routines: [] };
+    const [fresh, off, asks] = await Promise.all([boot({}), boot({ godMode: false }), boot({ newBotDefaults: manual })]);
+    expect([fresh.godMode, off.godMode, asks.godMode]).toEqual([true, false, false]);
   }, 60_000);
 });

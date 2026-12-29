@@ -69,6 +69,7 @@ describe("independent bot tasks through the isolated control surface", () => {
   beforeEach(async () => {
     session = await launchVerificationServer();
     evidence = [{ fixture: session.info }];
+    expect((await api("PATCH", "/api/config", { features: { allBotCollaboration: true } })).status).toBe(200);
     const wrapper = join(session.info.dataDir, "gated-claude.mjs");
     const fake = pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href;
     writeFileSync(wrapper, [

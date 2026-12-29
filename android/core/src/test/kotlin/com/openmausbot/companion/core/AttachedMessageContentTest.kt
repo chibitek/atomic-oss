@@ -27,6 +27,17 @@ class AttachedMessageContentTest {
     }
 
     @Test
+    fun showsWhatWasPointedAtInsteadOfItsBlock() {
+        val parsed = AttachedMessageContent.parse(
+            "What is this?\n\n<pointed-screen label=\"a spot in Safari\">\nfor the bot\n</pointed-screen>\n\n<attached-image path=\"/tmp/p.jpg\" />",
+        )
+        assertEquals("What is this?\n\n[a spot in Safari]", parsed.text)
+        assertEquals(listOf("p.jpg"), parsed.attachments.map { it.name })
+        val open = "<pointed-screen label=\"x\">\nhello"
+        assertEquals(open, AttachedMessageContent.parse(open).text)
+    }
+
+    @Test
     fun fallsBackToBasenameForOlderFileTags() {
         val parsed = AttachedMessageContent.parse(
             """<attached-file path="C:\Users\Maus\brief.docx" />""",

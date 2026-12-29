@@ -62,6 +62,12 @@ describe("the Private Bot on the desktop", () => {
     expect(html).toContain("Your Private Bot is waiting");
     expect(html).toContain("Use my key");
     expect(html).toContain("Mezcal requires company-cost confirmation.");
+    const company = renderToStaticMarkup(createElement(PayPerUseNoticeCard, {
+      episode: { id: "ppu-personal-2", startedAt: 1, scope: "personal", company: true }, busy: null, error: null, onKeepGoing: () => {}, onChoose: () => {},
+    }));
+    expect(company).toContain("Use company key");
+    expect(company).toContain("which the company pays for per request");
+    expect(company).not.toContain("Use my key");
     expect(payPerUseScope({ id: "a", startedAt: 1, scope: "personal" }).base).toBe("/api/personal-bot/pay-per-use");
     expect(payPerUseScope({ id: "a", startedAt: 1 }).base).toBe("/api/engine-tiers/pay-per-use");
   });

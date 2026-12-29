@@ -49,9 +49,14 @@ final class DownloadedModelsTests: XCTestCase {
         XCTAssertEqual(DownloadableModel.recommended(totalMemoryBytes: UInt64(16 * gb))?.id, "LiquidAI/LFM2.5-2.6B-MLX-4bit")
     }
     func testPinnedCatalogAndCorruptDownloadRejection() throws {
-        XCTAssertEqual(DownloadableModel.catalog.count, 9)
+        XCTAssertEqual(DownloadableModel.catalog.count, 12)
         for model in DownloadableModel.catalog {
             XCTAssertEqual(model.revision.count, 40)
+            XCTAssertFalse(model.maker.isEmpty)
+            XCTAssertFalse(model.description.isEmpty)
+            XCTAssertFalse(model.publisher.isEmpty)
+            // Weights and tokenizer data only, never executable model code.
+            XCTAssertFalse(model.files.contains { $0.name.hasSuffix(".py") })
             XCTAssertTrue(model.weightsBytes > 0)
             XCTAssertTrue(model.files.allSatisfy { $0.sha256.count == 64 && !$0.name.contains("/") })
         }
@@ -63,6 +68,19 @@ final class DownloadedModelsTests: XCTestCase {
         XCTAssertNoThrow(try DownloadedModelStore.verify(url, file: file))
         try Data("corrupt".utf8).write(to: url)
         XCTAssertThrowsError(try DownloadedModelStore.verify(url, file: file))
+    }
+    func testCatalogGroupsBySizeAToZWithoutChangingRank() {
+        let groups = DownloadableModel.grouped()
+        XCTAssertEqual(groups.map(\.size), [.large, .medium, .small])
+        XCTAssertEqual(groups.flatMap(\.models).count, DownloadableModel.catalog.count)
+        for group in groups {
+            let labels = group.models.map(\.label)
+            XCTAssertEqual(labels, labels.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        }
+        XCTAssertEqual(DownloadableModel.catalog.first?.id, "LiquidAI/LFM2.5-2.6B-MLX-4bit")
+        let dolphin = DownloadableModel.catalog.first { $0.id == "mlx-community/Dolphin3.0-Llama3.1-8B-4bit" }
+        XCTAssertEqual(dolphin?.size, .large)
+        XCTAssertEqual(dolphin?.publisher, "mlx-community")
     }
     func testIncompleteDownloadIsNeverInstalled() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

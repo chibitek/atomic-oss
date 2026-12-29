@@ -13,6 +13,7 @@ async function withRooms(test: (f: any) => Promise<void>) {
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
   try {
+    await api("/api/config", { features: { allBotCollaboration: true } }, "PATCH");
     const sender = (await cli("new-bot", "--name", "Director", "--section", "A")).bot;
     const target = (await cli("new-bot", "--name", "Engineer", "--section", "A")).bot;
     const source = (await tool("create_channel", { name: "Planning", member_ids: [sender.id], bulletin: "SOURCE_ONLY" })).channel;
@@ -58,20 +59,21 @@ it.each(["", "Leadership"])("lists and coordinates with a supervising Chief and 
   expect(children.every((node: any) => node.status === "completed" && node.groupId === f.source.id && node.threadId === f.source.activeTaskId)).toBe(true);
 }), 45_000);
 
-it.each(["unmanaged", "outsider", "disallowed-peer"])("refuses supervisor room coordination with %s", reason => withRooms(async f => {
-  const chief = await addSupervisingChief(f);
+it.each(["unmanaged", "outsider", "disallowed-peer", "chibi-only"])("refuses supervisor room coordination with %s", reason => withRooms(async f => {
+  const chief = await addSupervisingChief(f, reason === "chibi-only" ? "Leadership" : "");
   if (reason === "unmanaged") await f.api(`/api/bots/${chief.id}`, { managedSections: [] }, "PATCH");
   if (reason === "outsider") {
     const outsider = (await f.cli("new-bot", "--name", "Outsider", "--section", "Finance")).bot;
     await f.tool("update_channel", { channel_id: f.source.id, member_ids: [f.sender.id, f.target.id, chief.id, outsider.id] });
   }
+  if (reason === "chibi-only") await f.api("/api/config", { features: { allBotCollaboration: false } }, "PATCH");
   if (reason === "disallowed-peer") await f.api(`/api/bots/${f.sender.id}`, { peers: [] }, "PATCH");
   f.plan[f.sender.id].steps = [{ expectError: true, arguments: { bot_ids: [chief.id], request_key: "refused", message: "Do not bypass the room boundary" } }];
   await f.start(); expect((await f.wait()).status).toBe("settled");
   expect(f.nodes()).toEqual([]);
   const turn = f.provider().find((entry: any) => entry.botId === f.sender.id);
   expect(turn.evidence.find((entry: any) => entry.step).response.result.isError).toBe(true);
-  if (reason === "disallowed-peer") expect(JSON.parse(turn.evidence[1].result.content[0].text).rooms).toEqual([]);
+  if (reason === "disallowed-peer" || reason === "chibi-only") expect(JSON.parse(turn.evidence[1].result.content[0].text).rooms).toEqual([]);
   else expect(turn.evidence[1].result.isError).toBe(true);
 }), 45_000);
 

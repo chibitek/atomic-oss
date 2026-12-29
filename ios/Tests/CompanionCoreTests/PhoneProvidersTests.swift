@@ -3,7 +3,7 @@ import XCTest
 
 final class PhoneProvidersTests: XCTestCase {
     func testCatalogAndProtocolRequests() throws {
-        XCTAssertEqual(PhoneProviderCatalog.bundled.providers.count, 19)
+        XCTAssertEqual(PhoneProviderCatalog.bundled.providers.count, 20)
         let messages = [LocalChatMessage(role: .user, text: "Hello")]
         let minimax = try PhoneAPIClient.request(providerID: "minimaxPlan", model: "MiniMax-M3.1-Flash", key: "test-credential", messages: messages)
         XCTAssertEqual(minimax.url?.absoluteString, "https://api.minimax.io/v1/chat/completions")

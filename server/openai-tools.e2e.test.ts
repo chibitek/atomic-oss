@@ -145,7 +145,8 @@ it("runs structured MCP calls through real harness approval and continuation, pr
           expect(result?.content).toContain("created verification artifact");
           expect(messages.messages.some((message: any) => message.text?.includes("The artifact was created."))).toBe(true);
         } else {
-          expect(settled.status).toBe("failed");
+          expect(settled.status).toBe("settled");
+          expect(messages.messages.some((message: { tool?: { name: string } }) => message.tool?.name.startsWith("error:"))).toBe(false);
           expect(result?.content).toMatch(/denied/i);
           expect(existsSync(artifact)).toBe(false);
         }

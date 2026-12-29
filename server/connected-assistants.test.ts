@@ -51,7 +51,7 @@ describe("connected assistant tokens", () => {
     const file = join(dir, "connected-assistants.json");
     const raw = readFileSync(file, "utf8");
     expect(raw).not.toContain(token);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(assistant).not.toHaveProperty("tokenHash");
     // survives a restart
     const reloaded = new ConnectedAssistants({ file });
@@ -62,7 +62,7 @@ describe("connected assistant tokens", () => {
     const { token, assistant } = assistants.issue({ label: "Claude Code" });
     const file = writeAssistantToken(dir, assistant.id, token);
     expect(readFileSync(file, "utf8").trim()).toBe(token);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it("reaches the team's chat routes without the desktop owner header", () => {
@@ -190,6 +190,6 @@ describe("assistant audit", () => {
     const rows = recentAssistantAudit(dir, 10);
     expect(rows.map((row) => row.path)).toEqual(["/api/bots/b1/respond", "/api/bots"]);
     expect(rows[0]).toMatchObject({ allowed: false, status: 403 });
-    expect(statSync(join(dir, "assistant-audit", "2026-09.ndjson")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "assistant-audit", "2026-09.ndjson")).mode & 0o777).toBe(0o600);
   });
 });

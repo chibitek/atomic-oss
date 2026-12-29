@@ -173,3 +173,17 @@ describe("computer control", () => {
     expect(changes).toEqual([]);
   });
 });
+
+describe("why a computer is held", () => {
+  it("names Atomic Live only while its own lease holds, and never in a snapshot", () => {
+    const control = new ComputerControl();
+    control.acquireLease("b1", "live", "Atomic Live is paused");
+    expect(control.holdReason("b1")).toBe("Atomic Live is paused");
+    expect(JSON.stringify(control.snapshot("b1"))).not.toContain("Atomic Live");
+    control.releaseLease("b1", "live");
+    expect(control.holdReason("b1")).toBeUndefined();
+    control.take("b1");
+    expect(control.acquireLease("b1", "live", "Atomic Live is paused").owned).toBe(false);
+    expect(control.holdReason("b1")).toBeUndefined();
+  });
+});

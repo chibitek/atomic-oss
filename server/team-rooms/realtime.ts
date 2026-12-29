@@ -28,6 +28,7 @@ const MAX_BACKOFF_MS = 60_000;
 export class RoomsRealtime {
   private socket: WebSocket | null = null;
   private ref = 0;
+  private generation = 0;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private backoff = 1_000;
@@ -43,11 +44,13 @@ export class RoomsRealtime {
   start(): void {
     if (!this.stopped) return;
     this.stopped = false;
-    void this.connect();
+    this.generation += 1;
+    void this.connect(this.generation);
   }
 
   stop(): void {
     this.stopped = true;
+    this.generation += 1;
     if (this.retry) clearTimeout(this.retry);
     if (this.heartbeat) clearInterval(this.heartbeat);
     this.retry = null;
@@ -59,8 +62,12 @@ export class RoomsRealtime {
 
   /** Push a refreshed rooms token to the live channel. */
   async refreshToken(): Promise<void> {
-    if (!this.socket || this.socket.readyState !== 1) return;
-    this.send({ topic: this.topic, event: "access_token", payload: { access_token: await this.options.token() } });
+    const socket = this.socket;
+    const gen = this.generation;
+    if (!socket || socket.readyState !== 1) return;
+    const accessToken = await this.options.token();
+    if (this.stopped || gen !== this.generation || this.socket !== socket || socket.readyState !== 1) return;
+    this.send({ topic: this.topic, event: "access_token", payload: { access_token: accessToken } });
   }
 
   private nextRef(): string {
@@ -72,15 +79,16 @@ export class RoomsRealtime {
     try { this.socket?.send(JSON.stringify({ ref: this.nextRef(), ...message })); } catch { /* reconnect handles it */ }
   }
 
-  private async connect(): Promise<void> {
-    if (this.stopped) return;
+  private async connect(gen: number): Promise<void> {
+    if (this.stopped || gen !== this.generation) return;
     let token: string;
     try {
       token = await this.options.token();
     } catch {
-      this.schedule();
+      if (!this.stopped && gen === this.generation) this.schedule(gen);
       return;
     }
+    if (this.stopped || gen !== this.generation) return;
     const Impl = this.options.WebSocketImpl ?? globalThis.WebSocket;
     if (!Impl) return;
     const wsUrl = `${this.options.url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(this.options.key)}&vsn=1.0.0`;
@@ -88,11 +96,15 @@ export class RoomsRealtime {
     try {
       socket = new Impl(wsUrl);
     } catch {
-      this.schedule();
+      if (!this.stopped && gen === this.generation) this.schedule(gen);
       return;
     }
     this.socket = socket;
     socket.onopen = () => {
+      if (this.stopped || gen !== this.generation || this.socket !== socket) {
+        try { socket.close(); } catch { /* already closed */ }
+        return;
+      }
       const joinRef = this.nextRef();
       socket.send(JSON.stringify({
         topic: this.topic, event: "phx_join", ref: joinRef, join_ref: joinRef,
@@ -104,25 +116,30 @@ export class RoomsRealtime {
           access_token: token,
         },
       }));
+      if (this.heartbeat) clearInterval(this.heartbeat);
       this.heartbeat = setInterval(() => this.send({ topic: "phoenix", event: "heartbeat", payload: {} }), HEARTBEAT_MS);
       (this.heartbeat as { unref?: () => void }).unref?.();
     };
-    socket.onmessage = (event) => this.receive(String(event.data));
+    socket.onmessage = (event) => {
+      if (this.stopped || gen !== this.generation || this.socket !== socket) return;
+      this.receive(String(event.data));
+    };
     socket.onclose = () => {
+      if (this.socket !== socket) return;
       if (this.heartbeat) clearInterval(this.heartbeat);
       this.heartbeat = null;
-      if (this.socket === socket) this.socket = null;
+      this.socket = null;
       this.options.onStatus?.(false);
-      this.schedule();
+      if (!this.stopped && gen === this.generation) this.schedule(gen);
     };
     socket.onerror = () => { try { socket.close(); } catch { /* closing */ } };
   }
 
-  private schedule(): void {
-    if (this.stopped || this.retry) return;
+  private schedule(gen: number): void {
+    if (this.stopped || gen !== this.generation || this.retry) return;
     this.retry = setTimeout(() => {
       this.retry = null;
-      void this.connect();
+      void this.connect(gen);
     }, this.backoff);
     (this.retry as { unref?: () => void }).unref?.();
     this.backoff = Math.min(this.backoff * 2, MAX_BACKOFF_MS);

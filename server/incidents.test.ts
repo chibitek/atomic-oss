@@ -1,7 +1,8 @@
+import { setCollaborationReader } from "./peer-roster.ts";
 // Who hears about a broken run, how often, and in what words.
-import { describe, expect, it } from "vitest";
+import { beforeEach, afterEach, describe, expect, it } from "vitest";
 
-import { chiefForBot, INCIDENT_HARD_LIMIT, INCIDENT_RETRY_LIMIT, IncidentLedger, incidentChip, incidentText, type Incident } from "./incidents.ts";
+import { chiefForBot, INCIDENT_HARD_LIMIT, INCIDENT_RETRY_LIMIT, IncidentLedger, incidentChip, incidentText, runWentOn, silentFallback, type Incident, type IncidentKind } from "./incidents.ts";
 
 const bots = [
   { id: "clive", name: "Clive", section: "Ops", chiefOfStaff: true },
@@ -13,6 +14,8 @@ const bots = [
 ];
 
 describe("chiefForBot", () => {
+  beforeEach(() => setCollaborationReader(() => true));
+  afterEach(() => setCollaborationReader(() => false));
   it("picks the Chief of the bot's own section first, then a Chief allowed to coordinate it", () => {
     expect(chiefForBot(bots, bots[1]!)?.id).toBe("clive");
     // Research's own Chief is hidden; Maya may coordinate Research
@@ -28,11 +31,16 @@ describe("chiefForBot", () => {
 describe("chiefForBot with Chibi", () => {
   const chibi = { id: "chibi", name: "Chibi", builtin: "chibi", section: "HQ", chiefOfStaff: true };
   const team = [...bots, chibi];
-  it("falls back to Chibi for a bot with no Chief, after the team's own and managing Chiefs", () => {
+  it("files Chibi's connector incidents in its own Team incidents, without exposing Private Bot failures", () => {
+    expect(chiefForBot(team, chibi, "mcp-unavailable")).toBe(chibi);
+    expect(chiefForBot(team, chibi, "failed")).toBeNull();
+    expect(chiefForBot(team, { ...chibi, personal: true }, "mcp-unavailable")).toBeNull();
+  });
+  it("routes every company bot and team Chief through Chibi by default", () => {
     expect(chiefForBot(team, bots[5]!)?.id).toBe("chibi");
-    expect(chiefForBot(team, bots[1]!)?.id).toBe("clive");
-    expect(chiefForBot(team, bots[2]!)?.id).toBe("maya");
-    expect(chiefForBot(team, bots[4]!), "a Chief still has no Chief").toBeNull();
+    expect(chiefForBot(team, bots[1]!)?.id).toBe("chibi");
+    expect(chiefForBot(team, bots[2]!)?.id).toBe("chibi");
+    expect(chiefForBot(team, bots[4]!)?.id).toBe("chibi");
   });
   it("never routes a Private Bot's or a hidden-from-the-person bot's incident to Chibi", () => {
     expect(chiefForBot(team, { id: "mine", name: "Mine", personal: true })).toBeNull();
@@ -130,5 +138,15 @@ describe("incident wording", () => {
     expect(incidentChip({ ...incident, kind: "could-not-start", title: null })).toContain("Ada's run in its main conversation could not start");
     expect(incidentChip({ ...incident, kind: "routine-failed", title: "Inbox digest" })).toContain("Ada's scheduled routine in its thread #Inbox digest failed");
     expect(incidentChip({ ...incident, room: "Standup" })).toContain('Ada\'s run in the room "Standup" failed');
+  });
+});
+
+describe("silentFallback (Erick, 2026-12-16: no stopping of work or notifications when it falls back)", () => {
+  const kinds: IncidentKind[] = ["failed", "stalled", "could-not-start", "routine-failed", "model-fallback", "engine-fallback", "free-fallback", "mcp-unavailable"];
+  it("covers every kind of automatic fallback and nothing that broke", () => {
+    expect(kinds.filter(silentFallback).sort()).toEqual(["engine-fallback", "free-fallback", "model-fallback"]);
+    // Every silent fallback is also a run that went on, so it is never read as a failure to retry.
+    for (const kind of kinds.filter(silentFallback)) expect(runWentOn(kind)).toBe(true);
+    for (const kind of ["failed", "stalled", "could-not-start", "routine-failed"] as const) expect(silentFallback(kind)).toBe(false);
   });
 });

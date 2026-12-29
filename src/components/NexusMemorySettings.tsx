@@ -19,6 +19,9 @@ interface MemoryStatus {
   failed: number;
   lastSentAt: number | null;
   lastError: string | null;
+  /** Files still to upload and the last problem uploading one. Kept apart
+   * from `lastError`: a slow or stuck file is not Nexus being unavailable. */
+  uploads?: { waiting: number; lastError: string | null };
 }
 
 interface ItemSource { surface?: string | null; bot?: string | null; at?: string | null; scope?: string }
@@ -145,12 +148,14 @@ export function NexusMemorySettings() {
                 ? t("settings.memory.pending", { count: status.pending })
                 : t("settings.memory.allSent")}
           </span>
+          {status.connected && (status.uploads?.waiting ?? 0) > 0 && <span>{t("settings.memory.uploadsWaiting", { count: status.uploads?.waiting ?? 0 })}</span>}
           {status.lastSentAt && <span>{t("settings.memory.lastSent", { when: new Date(status.lastSentAt).toLocaleString() })}</span>}
           {status.pending > 0 && status.connected && (
             <button type="button" className="ui-button" disabled={busy} onClick={() => void sendNow()}>{t("settings.memory.sendNow")}</button>
           )}
         </div>
         {status.lastError && <p className="text-[12px] text-ink-secondary">{t("settings.memory.lastError", { error: status.lastError })}</p>}
+        {status.uploads?.lastError && <p className="text-[12px] text-ink-secondary">{t("settings.memory.uploadProblem", { error: status.uploads.lastError })}</p>}
         {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       </Card>
 

@@ -76,9 +76,14 @@ it("applies the Ponytail add-on on Claude and on an API engine, with the switch,
       rtk: { enabled: true },
       "github-threat-recon": { enabled: true },
       "ui-skills": { enabled: false },
-      reticle: { enabled: false, install: { state: "not-installed" } },
       skillspector: { enabled: false },
     });
+
+    expect((await api("GET", "/api/config")).addons).not.toHaveProperty("reticle");
+    const retired = await fetch(`${fixture.info.url}/api/addons/reticle/install`, {
+      method: "POST", headers: { origin: fixture.info.url, "content-type": "application/json" }, body: "{}",
+    });
+    expect(retired.status).toBe(404);
 
     // on by default: engineering bots only; Claude by plugin, the API engine by rules
     expect(await claude(engineer.id)).toEqual({ plugins: [expect.stringMatching(/ponytail$/)], rules: 0 });

@@ -4,7 +4,7 @@
 // (prove the handshake, list the tools) and for anything else the harness
 // itself must ask a remote server. It never logs a header value.
 import type { RemoteMcpSpec } from "./contracts.ts";
-import { nexusAccessNotice } from "./company-mcp-tenancy.ts";
+import { chieosAccessNotice } from "./company-mcp-tenancy.ts";
 import { isElicitationResult, type ElicitationResult } from "./mcp-elicitation.ts";
 
 /** Answers a server's `elicitation/create` (server/mcp-elicitation.ts). Only
@@ -89,7 +89,7 @@ function parseSseBlock(block: string): SseEvent | null {
     if (field === "event") event = value;
     else if (field === "data") data.push(value);
   }
-  return data.length ? { event, data: data.join("\n") } : null;
+  return data.length ? { event: event || "message", data: data.join("\n") } : null;
 }
 
 /** Read an event stream until the handler says stop, the server ends it,
@@ -161,6 +161,7 @@ export class RemoteMcpClient {
   /** Legacy SSE: one long GET stream carries every response. */
   private readonly pending = new Map<number, Pending>();
   private sseEndpoint: Promise<string> | null = null;
+  private sseFailure: Error | undefined;
   private readonly sseAbort = new AbortController();
   private readonly onElicitation: ElicitationHandler | undefined;
 
@@ -240,7 +241,7 @@ export class RemoteMcpClient {
       throw new McpHttpError("network", "request failed");
     }
     if (!response.ok) {
-      const notice = response.status === 403 ? await accessNotice(response) : undefined;
+      const notice = response.status === 403 ? await accessNotice(response, this.target) : undefined;
       if (!notice) drain(response);
       throw new McpHttpError("status", `HTTP ${response.status}`, response.status, notice);
     }
@@ -315,6 +316,7 @@ export class RemoteMcpClient {
     this.sseEndpoint = new Promise<string>((resolveEndpoint, rejectEndpoint) => {
       let settled = false;
       const fail = (error: Error) => {
+        this.sseFailure = error;
         if (!settled) {
           settled = true;
           rejectEndpoint(error);
@@ -374,6 +376,7 @@ export class RemoteMcpClient {
 
   private async ssePost(frame: unknown, signal: AbortSignal): Promise<void> {
     const endpoint = await this.openSseStream(signal);
+    if (this.sseFailure) throw this.sseFailure;
     const response = await this.post(endpoint, frame, signal);
     drain(response);
   }
@@ -411,10 +414,10 @@ function isServerRequest(message: JsonRpcMessage): boolean {
 
 /** A refusal's calm notice for the person (server/company-mcp-tenancy.ts),
  * read from at most 4 KB of the body. Anything else in the body is dropped. */
-async function accessNotice(response: Response): Promise<string | undefined> {
+async function accessNotice(response: Response, server: RemoteMcpSpec): Promise<string | undefined> {
   try {
     const text = (await response.text()).slice(0, 4_096);
-    return nexusAccessNotice(text);
+    return chieosAccessNotice(text, server);
   } catch {
     return undefined;
   }

@@ -4,7 +4,7 @@
 // download, a download in progress, a restart to apply, or an error.
 // Closing it while an update waits leaves a small reminder button there.
 import { useEffect, useState } from "react";
-import { ArrowDownToLine, Loader2, PackageOpen, RefreshCw, Sparkles, X } from "lucide-react";
+import { ArrowDownToLine, Loader2, PackageOpen, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useUpdaterState } from "@/lib/updater";
 import { cn } from "@/lib/cn";
 import { brand } from "../lib/brand";
@@ -51,9 +51,10 @@ export function UpdateBanner() {
   // A click has to go renderer → main → broadcast before the real status
   // arrives. Latch the pressed button as busy on the same frame so it greys
   // out immediately; the incoming status clears the latch.
-  const [pending, setPending] = useState<"download" | "install" | "check" | null>(null);
+  const [pending, setPending] = useState<"download" | "install" | "check" | "allow" | null>(null);
   const status = s?.status;
-  useEffect(() => setPending(null), [status]);
+  const adminMessage = s?.adminMessage;
+  useEffect(() => setPending(null), [status, adminMessage]);
 
   if (!s || s.status === "idle" || s.status === "checking") return null;
   const key = `${s.status}:${s.version ?? ""}`;
@@ -89,8 +90,14 @@ export function UpdateBanner() {
               : s.status === "handed-off"
                 ? "Finish in a terminal"
                 : "Update failed";
+  // A copy macOS installed as root cannot replace itself without a password,
+  // and the password dialog would open with nobody there to answer it. Ask
+  // here first; one approval and later updates run on their own.
+  const needsApproval = s.status === "available" && s.adminRepairable === true && Boolean(window.ogb?.updater?.allowUpdates);
   const subtitle =
-    s.status === "available"
+    needsApproval
+      ? s.adminMessage || "Approve once and Atomic can install updates and restart on its own."
+      : s.status === "available"
       ? "A newer version is ready to download."
       : s.status === "downloading"
         ? // no percent yet means the transfer hasn't reported in — don't imply 0
@@ -171,7 +178,31 @@ export function UpdateBanner() {
 
       {!busy && (
         <div className="mt-2.5 flex gap-2">
-          {s.status === "available" && (
+          {needsApproval && (
+            <button
+              onClick={() => {
+                setPending("allow");
+                // Cleared when the call settles: a second refusal repeats the same
+                // message, so the status/message latch alone never frees the button.
+                void Promise.resolve(updater.allowUpdates?.())
+                  .catch(() => undefined)
+                  .finally(() => setPending(null));
+              }}
+              disabled={pending !== null}
+              className={primaryAction}
+            >
+              {pending === "allow" ? (
+                <>
+                  <Loader2 size={13} className="animate-spin" /> Waiting for approval…
+                </>
+              ) : (
+                <>
+                  <ShieldCheck size={13} /> Allow updates
+                </>
+              )}
+            </button>
+          )}
+          {s.status === "available" && !needsApproval && (
             <button
               onClick={() => {
                 setPending("download");

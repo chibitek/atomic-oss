@@ -11,6 +11,7 @@
 //   PATCH  /api/team-rooms/:id                      { title } owner
 //   POST   /api/team-rooms/:id/archive              owner closes the room
 //   POST   /api/team-rooms/:id/messages             { body, clientMsgId? }
+//   GET    /api/team-rooms/:id/files/:fileId        a file a message carries
 //   POST   /api/team-rooms/:id/read
 //   POST   /api/team-rooms/:id/leave
 //   PUT    /api/team-rooms/:id/notify               { notify: all | mentions | none }
@@ -42,6 +43,7 @@ export interface TeamRoomsRouteDeps {
 const ID = "([0-9a-f-]{36})";
 const ROOM = new RegExp(`^/api/team-rooms/${ID}$`);
 const ROOM_ACTION = new RegExp(`^/api/team-rooms/${ID}/(archive|messages|read|leave|notify|invites|bots|save-to-nexus)$`);
+const ROOM_FILE = new RegExp(`^/api/team-rooms/${ID}/files/${ID}$`);
 const ROOM_MEMBER = new RegExp(`^/api/team-rooms/${ID}/members/${ID}$`);
 const INVITE = new RegExp(`^/api/team-rooms/invites/${ID}$`);
 const BOT = new RegExp(`^/api/team-rooms/bots/${ID}$`);
@@ -84,7 +86,7 @@ export function createTeamRoomsRoutes(deps: TeamRoomsRouteDeps): RouteHandler {
         });
       }
       if (!service || service.currentStatus().state !== "ready") {
-        return json(res, 401, { error: "Sign in to Chibitek to use Team Rooms.", code: "not_signed_in" });
+        return json(res, 401, { error: "Sign in to chieOS to use Team Rooms.", code: "not_signed_in" });
       }
 
       if (path === "/api/team-rooms" && method === "POST") {
@@ -137,6 +139,22 @@ export function createTeamRoomsRoutes(deps: TeamRoomsRouteDeps): RouteHandler {
       if (match && method === "DELETE") {
         await service.removeMember(match[1]!, match[2]!);
         return json(res, 200, { ok: true });
+      }
+      match = ROOM_FILE.exec(path);
+      if (match && method === "GET") {
+        const { file, bytes } = await service.openFile(match[1]!, match[2]!);
+        // Only a picture is shown in place. Anything else is somebody else's
+        // file, so the browser saves it and never runs it.
+        const shown = /^image\/(png|jpeg|gif|webp)$/.test(file.mime);
+        res.writeHead(200, {
+          "content-type": shown ? file.mime : "application/octet-stream",
+          "content-length": bytes.length,
+          "content-disposition": `${shown ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name.replace(/[\ud800-\udfff]/gu, "_")).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`,
+          "x-content-type-options": "nosniff",
+          "cache-control": "private, max-age=3600",
+        });
+        res.end(bytes);
+        return;
       }
       match = ROOM.exec(path);
       if (match) {

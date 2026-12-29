@@ -3,6 +3,17 @@ import XCTest
 @testable import CompanionCore
 
 final class MessageAttachmentsTests: XCTestCase {
+    func testMarketplaceLinksStayInsideAtomicWithoutOpeningOtherSchemes() throws {
+        XCTAssertEqual(LocalMessageLink.resolve("chibi://marketplace?q=Slack"), .marketplace(MarketplaceDestination(query: "Slack")))
+        XCTAssertEqual(LocalMessageLink.resolve("chibi://marketplace?q=Google%20Drive&server=claude:google-drive"), .marketplace(MarketplaceDestination(query: "Google Drive")))
+        XCTAssertEqual(LocalMessageLink.resolve("chibi://marketplace"), .marketplace(MarketplaceDestination()))
+        for link in ["chibi://marketplace.evil?q=Slack", "chibi://user@marketplace?q=Slack", "chibi://marketplace:80?q=Slack",
+                     "chibi://marketplace/run?q=Slack", "chibi://marketplace?q=Slack&q=Other", "chibi://marketplace?q=%0A",
+                     "chibi://marketplace?q=Slack#fragment", "chibi://marketplace?redirect=https://example.com", "chibi://marketplace?q"] {
+            XCTAssertNil(LocalMessageLink.resolve(link), link)
+        }
+    }
+
     func testInternalThreadLinksStayInsideAtomic() throws {
         XCTAssertEqual(LocalMessageLink.resolve("chibi://thread/t%201?bot=ada"),
                        .thread(ThreadRef(botId: "ada", threadId: "t 1", title: "")))

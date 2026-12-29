@@ -18,6 +18,10 @@ export const APPROVAL_TTL_MS = 24 * 60 * 60_000;
 export const PRESENCE_FRESH_MS = 2 * 60_000;
 export const PRESENCE_HEARTBEAT_MS = 60_000;
 export const DEFAULT_DAILY_TURN_CAP = 25;
+/** Staff Channels are not part of the open-source edition. */ export const STAFF_REALM = "";
+/** How many times one person's request may pass from Chibi to Chibi before a
+ * person has to pick it up. Also a check constraint on room_turns.depth. */
+export const CHANNEL_HANDOFF_DEPTH = 4;
 
 /** Same-company HIPAA rooms wait for the Supabase HIPAA add-on and a BAA on
  * atomic-rooms (decision 7). Until then a HIPAA realm cannot use rooms at
@@ -211,6 +215,11 @@ export function isCrossCompany(members: RoomMemberRealm[]): boolean {
   return new Set(members.map((member) => member.realm ?? "none")).size > 1;
 }
 
+/** Every member is Chibitek staff, by verified company id. */
+export function isStaffOnly(members: Pick<RoomMemberRealm, "realm">[]): boolean {
+  return STAFF_REALM !== "" && members.length > 0 && members.every((member) => member.realm === STAFF_REALM);
+}
+
 /** Company names for the banner, in first-seen order. */
 export function companyNames(members: RoomMemberRealm[], noCompany = "No company"): string[] {
   const names: string[] = [];
@@ -243,25 +252,33 @@ export function canAddBot(bot: RoomBotCandidate, room: { crossCompany: boolean; 
 
 // ── What a bot may share (plan 5.3) ─────────────────────────────────────
 
-export const SHARE_CATEGORIES = ["tasks", "freeBusy", "memories", "accounts", "files"] as const;
+export const SHARE_CATEGORIES = ["tasks", "freeBusy", "memories", "accounts", "files", "paw", "connections"] as const;
 export type ShareCategory = typeof SHARE_CATEGORIES[number];
 export type SharePolicy = Record<ShareCategory, boolean>;
 
-export const SAME_COMPANY_SHARE: Readonly<SharePolicy> = Object.freeze({ tasks: true, freeBusy: true, memories: false, accounts: false, files: false });
-export const CROSS_COMPANY_SHARE: Readonly<SharePolicy> = Object.freeze({ tasks: false, freeBusy: false, memories: false, accounts: false, files: false });
+export const SAME_COMPANY_SHARE: Readonly<SharePolicy> = Object.freeze({ tasks: true, freeBusy: true, memories: false, accounts: false, files: false, paw: false, connections: false });
+export const CROSS_COMPANY_SHARE: Readonly<SharePolicy> = Object.freeze({ tasks: false, freeBusy: false, memories: false, accounts: false, files: false, paw: false, connections: false });
+/** A Channel of Chibitek staff: everything but the computer's files, which no
+ * Channel ever opens. The owner may turn each category off. */
+export const STAFF_CHANNEL_SHARE: Readonly<SharePolicy> = Object.freeze({ ...CROSS_COMPANY_SHARE });
+export const ROOM_SHARE_CATEGORIES: readonly ShareCategory[] = ["tasks", "freeBusy", "memories", "accounts", "files"];
+export const CHANNEL_SHARE_CATEGORIES: readonly ShareCategory[] = ["tasks", "freeBusy", "paw", "memories", "accounts", "connections"];
 
 export function defaultSharePolicy(crossCompany: boolean): SharePolicy {
   return { ...(crossCompany ? CROSS_COMPANY_SHARE : SAME_COMPANY_SHARE) };
 }
 
-/** A stored policy read leniently: anything missing or malformed falls
- * back to the defaults for the room's current company mix. */
-export function sharePolicy(raw: unknown, crossCompany: boolean): SharePolicy {
-  const base = defaultSharePolicy(crossCompany);
+function storedOver(base: SharePolicy, raw: unknown): SharePolicy {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
   const value = raw as Record<string, unknown>;
   for (const key of SHARE_CATEGORIES) if (typeof value[key] === "boolean") base[key] = value[key] as boolean;
   return base;
+}
+
+/** A stored policy read leniently: anything missing or malformed falls
+ * back to the defaults for the room's current company mix. */
+export function sharePolicy(raw: unknown, crossCompany: boolean): SharePolicy {
+  return storedOver(defaultSharePolicy(crossCompany), raw);
 }
 
 /** Nothing beyond the room's messages and the bot's own instructions. */
@@ -273,12 +290,24 @@ export function sharesNothing(policy: SharePolicy): boolean {
 
 export type AuthorKind = "human" | "bot" | "system";
 
-/** Only a human message starts turns, one per distinct mentioned active
- * bot. Bot and system messages never dispatch, so bots cannot loop. */
-export function turnsToStart(message: { authorKind: AuthorKind; mentions: string[]; deleted?: boolean }, activeBotIds: Iterable<string>): string[] {
-  if (message.authorKind !== "human" || message.deleted) return [];
+export interface DispatchMessage {
+  authorKind: AuthorKind;
+  mentions: string[];
+  deleted?: boolean;
+  /** Set for a Chibi's reply in a staff-only Channel: which Chibi wrote it,
+   * and how many times its request had already been passed on. */
+  staffChannelReply?: { botId: string; depth: number };
+}
+
+/** One turn per distinct mentioned active bot. A person's message always
+ * starts them; a Chibi's reply only in a staff-only Channel, never for
+ * itself, and only while the request has hand-offs left. */
+export function turnsToStart(message: DispatchMessage, activeBotIds: Iterable<string>): string[] {
+  if (message.deleted) return [];
+  const reply = undefined as DispatchMessage["staffChannelReply"];
+  if (message.authorKind !== "human" && (!reply || reply.depth >= CHANNEL_HANDOFF_DEPTH)) return [];
   const active = new Set(activeBotIds);
-  return [...new Set(message.mentions)].filter((id) => active.has(id));
+  return [...new Set(message.mentions)].filter((id) => active.has(id) && id !== reply?.botId);
 }
 
 export interface MentionableBot { id: string; displayName: string }
@@ -343,7 +372,21 @@ export function isChannel(source: unknown): boolean {
     && (source as Record<string, unknown>).kind === "channel";
 }
 
-/** Channels never expose an owner's private capabilities through room sharing. */
-export function roomSharePolicy(source: unknown, raw: unknown, crossCompany: boolean): SharePolicy {
-  return isChannel(source) ? { ...CROSS_COMPANY_SHARE } : sharePolicy(raw, crossCompany);
+/** What a bot may use in this room. A Channel shares only while everyone in
+ * it is Chibitek staff; any other Channel shares nothing, whatever is stored. */
+export function roomSharePolicy(source: unknown, raw: unknown, company: { crossCompany: boolean; staffOnly: boolean }): SharePolicy {
+  if (!isChannel(source)) return { ...sharePolicy(raw, company.crossCompany), paw: false, connections: false };
+  if (!company.staffOnly) return { ...CROSS_COMPANY_SHARE };
+  return { ...storedOver({ ...STAFF_CHANNEL_SHARE }, raw), files: false };
+}
+
+export const WITHHELD_REPLY = "This answer was held back: someone from another company joined while it was being written.";
+
+/** What a finished turn posts, and the Chibis it asks. `staffSharing` is
+ * whether the turn started with staff sharing; `staffNow` whether the Channel
+ * is still staff only. */
+export function channelReply(input: { reply: string; ok: boolean; staffSharing: boolean; staffNow: boolean; botId: string; bots: MentionableBot[] }): { body: string; mentions: string[] } {
+  if (input.staffSharing && !input.staffNow) return { body: WITHHELD_REPLY, mentions: [] };
+  const mentions = input.ok && input.staffNow ? mentionedBots(input.reply, input.bots).filter((id) => id !== input.botId) : [];
+  return { body: input.reply, mentions };
 }

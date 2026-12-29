@@ -75,7 +75,7 @@ export function ProgressBar({ label, received, total }: { label: string; receive
 }
 
 /** Who to ask for help with setup: Erick Grau. */
-export const SUPPORT_EMAIL = "erick.grau@example.invalid";
+export const SUPPORT_EMAIL = "support@example.invalid";
 export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Help setting up Atomic")}`;
 
 /** A plain error with the way forward, always: Try again (when it can be

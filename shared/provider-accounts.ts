@@ -254,6 +254,16 @@ export const ACCOUNT_PROVIDERS: readonly AccountProvider[] = [
     keyUrl: "https://console.cloud.google.com/vertex-ai",
   },
   {
+    // Abliteration (abliteration.ai): OpenAI-compatible API at
+    // api.abliteration.ai/v1 with Bearer project API keys (ak_...),
+    // default model arlen-1. /v1/models requires authentication, so the
+    // key test verifies the key and lists the account's live models.
+    id: "abliteration", kind: "apiKey", label: "Abliteration", billing: "payPerUse", driver: "openai-compat", envVar: "ABLIT_KEY",
+    config: { url: "https://api.abliteration.ai/v1", apiKeyEnv: "ABLIT_KEY", model: "arlen-1", provider: "" },
+    keyTest: { provider: "openaiCompat", url: "https://api.abliteration.ai/v1" },
+    keyUrl: "https://abliteration.ai/console", signupUrl: "https://abliteration.ai/pricing",
+  },
+  {
     // Ollama's Free, Pro, Max and Team plans each include a monthly credit.
     // Unused credit does not carry over (use it or lose it); use past it is
     // billed by Ollama (Erick, 2026-11-15).
@@ -276,10 +286,9 @@ export const ACCOUNT_PROVIDERS: readonly AccountProvider[] = [
     id: "opencodeGo", kind: "apiKey", label: "OpenCode Go", billing: "subscription", driver: "opencodeGo", envVar: "OPENCODE_API_KEY",
     config: {}, keyUrl: "https://opencode.ai/go", signupUrl: "https://opencode.ai/go",
   },
-  // Permanent free tiers (docs/specs/free-models-in-auto): the last resort
-  // when every subscription and pay-per-use key is out (Erick's rule, a
-  // model or billing error never stops the user). Off by default
-  // (engineTiers.includeFree); never used for client-facing bots.
+  // Permanent free tiers (docs/specs/free-models-in-auto): with "Allow free
+  // models" on (engineTiers.includeFree, off by default), Auto uses them after
+  // every subscription and local model and before any pay-per-use key.
   {
     id: "openrouterFree", kind: "apiKey", label: "OpenRouter (free models)", billing: "free", driver: "openai-compat", envVar: "OPENROUTER_FREE_API_KEY", icon: "openrouter",
     // Only free models are listed (`:free` ids and OpenRouter's own free
@@ -310,7 +319,7 @@ export const ACCOUNT_PROVIDERS: readonly AccountProvider[] = [
   // No key, no sign-up: Pollinations' anonymous tier serves one small model
   // (openai-fast, gpt-oss-20b, Añejo). It answered an identical prompt with
   // an identical cached reply when checked (2026-11-22), so prompts may be
-  // stored: opt-in only, never for client data (the free band skips it).
+  // stored: opt-in only.
   {
     id: "pollinationsFree", kind: "apiKey", label: "Pollinations (no sign-up)", billing: "free", driver: "openai-compat", envVar: "POLLINATIONS_FREE_API_KEY", keyless: true,
     config: { url: "https://text.pollinations.ai/openai", apiKeyEnv: "POLLINATIONS_FREE_API_KEY", key: "anonymous", model: "openai-fast", provider: "" },

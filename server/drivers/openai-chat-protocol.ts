@@ -3,9 +3,19 @@ export interface ChatToolCall {
   id: string;
   type: "function";
   function: { name: string; arguments: string };
+  /** Gemini's thought signature (`{ google: { thought_signature } }`): sent back with the call, or Gemini rejects the
+   * next round with "Function call is missing a thought_signature". */
+  extra_content?: Record<string, unknown>;
 }
 
+/** The most tool calls in one completion, and in one ordinary turn. */
 export const MAX_CHAT_TOOL_CALLS = 32;
+
+/** How far one turn may go. Working a screen takes a call for every look and
+ * every click, so a turn with a computer or browser gets more room. */
+export function chatTurnLimits(screen: boolean): { rounds: number; toolCalls: number } {
+  return screen ? { rounds: 100, toolCalls: 200 } : { rounds: 16, toolCalls: MAX_CHAT_TOOL_CALLS };
+}
 const MAX_ARGUMENT_CHARS = 256_000;
 
 export class ChatProtocolError extends Error {}
@@ -63,7 +73,9 @@ export class ChatReasoningDetails {
 
 /** One accumulator per completion: indexes identify deltas; IDs correlate results. */
 export class ChatToolCalls {
-  private calls = new Map<number, ChatToolCall>();
+  private calls: { index: number; call: ChatToolCall }[] = [];
+  /** The call each provider index is currently filling. */
+  private open = new Map<number, ChatToolCall>();
   private argumentChars = 0;
 
   add(value: unknown, streaming: boolean): void {
@@ -75,7 +87,17 @@ export class ChatToolCalls {
       if (!delta || !Number.isInteger(index) || Number(index) < 0 || Number(index) >= MAX_CHAT_TOOL_CALLS) {
         throw new ChatProtocolError("provider returned an invalid tool-call index");
       }
-      const call = this.calls.get(Number(index)) ?? { id: "", type: "function", function: { name: "", arguments: "" } };
+      let call = this.open.get(Number(index));
+      // Some Ollama versions send every parallel call whole under index 0. A new
+      // id that brings its own function name is the next call; a new id alone is
+      // still refused below.
+      const nextCall = streaming && call?.id && typeof delta.id === "string" && delta.id !== call.id && Boolean(object(delta.function)?.name);
+      if (!call || nextCall) {
+        if (this.calls.length >= MAX_CHAT_TOOL_CALLS) throw new ChatProtocolError("tool-call limit reached");
+        call = { id: "", type: "function", function: { name: "", arguments: "" } };
+        this.calls.push({ index: Number(index), call });
+        this.open.set(Number(index), call);
+      }
       if (delta.type !== undefined && delta.type !== "function") throw new ChatProtocolError("unsupported tool-call type");
       if (delta.id !== undefined) {
         if (typeof delta.id !== "string" || !delta.id || delta.id.length > 256 || (call.id && call.id !== delta.id)) {
@@ -93,15 +115,19 @@ export class ChatToolCalls {
           if (field === "arguments") this.argumentChars += fn[field].length;
         }
       }
+      const extra = object(delta.extra_content);
+      if (extra) {
+        call.extra_content = extra;
+        this.argumentChars += JSON.stringify(extra).length;
+      }
       if (call.function.name.length > 64 || this.argumentChars > MAX_ARGUMENT_CHARS) {
         throw new ChatProtocolError("provider tool calls exceeded the size limit");
       }
-      this.calls.set(Number(index), call);
     }
   }
 
   finish(reason: string | null, malformedFrame: boolean): ChatToolCall[] {
-    const calls = [...this.calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+    const calls = this.calls.toSorted((a, b) => a.index - b.index).map(({ call }) => call);
     if (malformedFrame) throw new ChatProtocolError("provider stream contained a malformed completion frame");
     if (reason === "function_call") throw new ChatProtocolError("legacy function_call is unsupported; use structured tool_calls");
     if (reason === "tool_calls" && !calls.length) throw new ChatProtocolError("provider ended for tool calls without a complete call");

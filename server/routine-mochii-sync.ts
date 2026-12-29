@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
 import { customMcpServers, type AppConfig } from "./config.ts";
 import type { McpServerSpec } from "./contracts.ts";
-import { nexusClientFor, NexusUnavailableError, type NexusToolClient } from "./nexus-memory/client.ts";
+import { nexusClientFor, NexusUnavailableError, retireNexusClient, type NexusToolClient } from "./nexus-memory/client.ts";
 import { scheduleText } from "./routine-requests.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 
@@ -258,7 +258,7 @@ export class RoutineMochiiSync {
     const spec = this.deps.serverSpec ? this.deps.serverSpec(customMcpServers(cfg).mochii) : customMcpServers(cfg).mochii;
     const key = JSON.stringify(spec ?? null);
     if (key !== this.clientKey) {
-      void this.client?.close();
+      if (this.client) void retireNexusClient(this.client); // lets a handshake under way finish
       this.client = nexusClientFor(spec);
       this.clientKey = key;
     }

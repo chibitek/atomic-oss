@@ -128,6 +128,7 @@ export function createWorkspaceBackupRoutes(options: {
     const method = req.method;
     try {
       check(req, auth);
+      if (path !== `${PREFIX}/status` && path !== `${PREFIX}/saved`) { req.setTimeout(0); res.setTimeout(0); }
       if (method === "GET" && path === `${PREFIX}/status`) {
         const restored = options.restored;
         json(res, 200, {
@@ -157,6 +158,7 @@ export function createWorkspaceBackupRoutes(options: {
         const body = z.object({
           password: passwordSchema.optional(), encrypted: z.boolean().default(true), includeSecrets: z.boolean().default(false),
           clientState: z.record(z.string(), z.string()).default({}), excludePrivateBot: z.boolean().default(false),
+          includeTaskWorkspaces: z.boolean().default(true),
         }).parse(await options.readBody(req, MAX_CLIENT_STATE_BYTES + 8 * 1024));
         if (Buffer.byteLength(JSON.stringify(body.clientState)) > MAX_CLIENT_STATE_BYTES) throw failure("Saved drafts exceed the 2 MB backup preference limit.", 413);
         if (body.encrypted !== (body.password !== undefined)) throw failure(body.encrypted ? "Set a backup password of at least 12 characters." : "An unencrypted backup does not use a password.");
@@ -174,6 +176,7 @@ export function createWorkspaceBackupRoutes(options: {
           return createWorkspaceBackup(options.dataDir, {
             password: body.password, includeSecrets: body.includeSecrets, secrets, onProgress,
             clientState, appVersion: options.appVersion, excludePrivateBot: body.excludePrivateBot,
+            includeTaskWorkspaces: body.includeTaskWorkspaces,
           });
         }));
         try { check(req, auth); } catch (error) { removeWorkspaceBackupJob(options.dataDir, result.id); throw error; }

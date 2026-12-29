@@ -194,7 +194,8 @@ describe("sign-in accounts", () => {
       ["codex", false], [one.body.instanceId, true], [two.body.instanceId, true],
     ]);
     const added = listed.accounts.find((row: any) => row.instanceId === one.body.instanceId);
-    expect(added.signInCommand).toContain(`CODEX_HOME='${homeOne}'`);
+    // POSIX shells take an env prefix; Windows gets a PowerShell block (provider-accounts.ts).
+    expect(added.signInCommand).toContain(process.platform === "win32" ? `$env:CODEX_HOME = '${homeOne}'` : `CODEX_HOME='${homeOne}'`);
     expect(added.signInCommand).toContain("'login'");
     expect((await api("DELETE", "/api/provider-accounts/codex")).status).toBe(400);
   });
@@ -403,10 +404,10 @@ describe("a provider that asks for its own address (Azure OpenAI)", () => {
     const bad = await api("POST", "/api/provider-accounts", { provider: "azureOpenai", displayName: "Azure", key: "k", url: "https://example.com/openai/v1", model: "d" });
     expect(bad.status).toBe(400);
     expect(bad.body.error).toContain("your-resource.openai.azure.com");
-    const added = await api("POST", "/api/provider-accounts", { provider: "azureOpenai", displayName: "Azure", key: "k", url: "https://openai.example.invalid/openai/v1/", model: "gpt-5.4-mini" });
+    const added = await api("POST", "/api/provider-accounts", { provider: "azureOpenai", displayName: "Azure", key: "k", url: "https://example.openai.azure.com/openai/v1/", model: "gpt-5.4-mini" });
     expect(added.status).toBe(201);
     expect(instanceConfigs(cfg, {})[added.body.instanceId]).toMatchObject({ account: "azureOpenai",
-      config: { url: "https://openai.example.invalid/openai/v1", model: "gpt-5.4-mini", apiKeyEnv: "AZURE_OPENAI_API_KEY" } });
+      config: { url: "https://example.openai.azure.com/openai/v1", model: "gpt-5.4-mini", apiKeyEnv: "AZURE_OPENAI_API_KEY" } });
     expect(provider((await api("GET", "/api/provider-accounts")).body, "azureOpenai").setup.model.required).toBe(true);
     expect((await api("POST", "/api/provider-accounts", { provider: "claude", displayName: "c", url: "https://x" })).status).toBe(400);
   });

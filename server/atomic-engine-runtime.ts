@@ -45,6 +45,41 @@ export function atomicEnginePython(root: string, platform: NodeJS.Platform = pro
   return platform === "win32" ? join(root, "atomic-engine", "python", "python.exe") : join(root, "atomic-engine", "python", "bin", "python3");
 }
 
+/** Bundled engine inside the desktop resources (offline install). */
+export function bundledAtomicEngine(
+  resourcesPath?: string,
+  platform: NodeJS.Platform = process.platform,
+): ManagedAtomicEngine | null {
+  const base = resourcesPath ?? process.env.OMB_RESOURCES_PATH ?? "";
+  if (!base) return null;
+  // Resources layout: resources/atomic-engine holds the unpacked tree,
+  // and resources/atomic-cli/atomic is the launcher sibling.
+  const candidates = [
+    join(base, "atomic-engine"),
+    join(base, "atomic-engine", "atomic-engine"),
+  ];
+  for (const root of candidates) {
+    const python = atomicEnginePython(root, platform);
+    if (existsSync(python)) {
+      // version from VERSION file or unknown
+      let version = "bundled";
+      try {
+        version = readFileSync(join(root, "VERSION"), "utf8").trim().split("\n")[0] || version;
+      } catch {}
+      return { version, root, python };
+    }
+  }
+  return null;
+}
+
+/** Prefer bundled engine, else managed download. */
+export function resolvedAtomicEngine(
+  baseDir: string = DATA_DIR,
+  resourcesPath?: string,
+): ManagedAtomicEngine | null {
+  return bundledAtomicEngine(resourcesPath) ?? managedAtomicEngine(baseDir);
+}
+
 /** The managed install of the pinned version, when it is complete. */
 export function managedAtomicEngine(
   baseDir: string = DATA_DIR,

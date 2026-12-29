@@ -47,10 +47,13 @@ function fixture() {
   return { appRoot, resources, cuaRoot, chromiumSandbox, browserRoot, chromeRoot, systemRoot, apparmorDir, parser, apparmorStatus };
 }
 
-function runHook(appRoot) {
+function runHook(appRoot, arch = "amd64") {
+  const bin = path.join(appRoot, "test-bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "dpkg"), `#!/bin/sh\nprintf '%s\\n' '${arch}'\n`, { mode: 0o755 });
   return spawnSync("/bin/sh", [hook], {
     encoding: "utf8",
-    env: { ...process.env, OPENMAUSBOT_POSTINSTALL_TEST_ROOT: appRoot },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, OPENMAUSBOT_POSTINSTALL_TEST_ROOT: appRoot },
   });
 }
 
@@ -70,7 +73,7 @@ afterEach(() => {
 describe("Linux DEB sandbox policy", () => {
   it("allows user namespaces only for the exact installed browser executable", () => {
     const policy = fs.readFileSync(browserPolicy, "utf8").replace(/^\s*#.*$/gm, "");
-    expect(policy).toContain("profile openmausbot-browser /opt/Atomic/resources/browser-engine/chrome/chrome-headless-shell-linux64/chrome-headless-shell flags=(unconfined)");
+    expect(policy).toContain("profile openmausbot-browser /opt/Atomic/resources/browser-engine/chrome/chrome-headless-shell-{linux64,linux-arm64}/chrome-headless-shell flags=(unconfined)");
     expect(policy).toContain("userns,");
     expect(policy).not.toMatch(/\*|@\{HOME\}|\/home\/|\/tmp\//);
   });
@@ -311,4 +314,23 @@ describe.skipIf(process.platform !== "linux")("Linux DEB upgrade hook", () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("must stay under /tmp");
   });
+});
+
+it.skipIf(process.platform !== "linux")("installs the ARM64 browser sandbox without an x64 computer driver", () => {
+  const f = fixture();
+  fs.rmSync(f.cuaRoot, { recursive: true });
+  const armChrome = path.join(path.dirname(f.chromeRoot), "chrome-headless-shell-linux-arm64");
+  fs.renameSync(f.chromeRoot, armChrome);
+  const result = runHook(f.appRoot, "arm64");
+  expect(result.status, result.stderr).toBe(0);
+  expect(fs.statSync(path.join(armChrome, "chrome-headless-shell")).mode & 0o777).toBe(0o755);
+  expect(fs.statSync(f.chromiumSandbox).mode & 0o7777).toBe(0o4755);
+  expect(fs.existsSync(path.join(f.apparmorDir, "openmausbot-browser"))).toBe(true);
+});
+
+it.skipIf(process.platform !== "linux")("rejects an x64 computer driver in an ARM64 install", () => {
+  const f = fixture();
+  const result = runHook(f.appRoot, "arm64");
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("must not contain the x64 computer driver");
 });

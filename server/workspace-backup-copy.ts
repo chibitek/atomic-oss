@@ -56,9 +56,9 @@ export function copyRegular(source: string, destination: string, onLiveChange?: 
   return captured ?? null;
 }
 
-// File indexes can exceed 16 MB well below the entry cap. Keep a bounded
-// metadata budget large enough for ordinary 100,000-entry workspaces.
-export const MAX_METADATA_BYTES = 64 * 1024 ** 2;
+// File indexes grow with workspace entry count. Keep a bounded metadata
+// budget large enough for up to 1,000,000-entry workspaces on export and restore.
+export const MAX_METADATA_BYTES = 256 * 1024 ** 2;
 
 export function entryExists(path: string): boolean {
   try { lstatSync(path); return true; }

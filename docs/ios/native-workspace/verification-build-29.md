@@ -1,6 +1,6 @@
 # iOS build 29 verification (native phone workspace)
 
-Date: 2026-10-16. Branch `Dev_Erick-ios-native-workspace`, worktree `/Users/erick/repos/atomic-ios-native-workspace`.
+Date: 2026-10-16. Branch `Dev_Erick-ios-native-workspace`, worktree `/Users/user/repos/atomic-ios-native-workspace`.
 
 ## What changed since build 28
 

@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Download, Loader2, Search } from "lucide-react";
 
-import { cn } from "@/lib/cn";
+import { cn, FULL_NAME_CLASS } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api } from "@/state/store";
@@ -174,9 +174,9 @@ export function McpImportDetected({ disabled, onImported }: {
                       onChange={() => toggle(server.id)}
                       aria-label={t("mcp.detect.selectAria", { name: server.name })}
                     />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 wrap-anywhere">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-[13px] font-medium text-ink">{server.name}</span>
+                        <span className={cn(FULL_NAME_CLASS, "basis-full text-[13px] font-medium text-ink")} data-mcp-name>{server.name}</span>
                         <span className="rounded-full bg-raised px-2 py-0.5 text-[10.5px] text-ink-secondary">
                           {t(server.transport === "stdio" ? "mcp.transport.stdio" : "mcp.transport.remote")}
                         </span>
@@ -195,7 +195,7 @@ export function McpImportDetected({ disabled, onImported }: {
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 truncate font-mono text-[11.5px] text-ink-secondary" title={server.target}>{server.target}</div>
+                      <div className="mt-1 font-mono text-[11.5px] text-ink-secondary" title={server.target}>{server.target}</div>
                       {secretKeys.length > 0 && <div className="mt-1 text-[11px] text-ink-secondary">{t("mcp.detect.secrets", { keys: secretKeys.join(", ") })}</div>}
                       {server.notes.map((note, index) => (
                         <div key={index} className="mt-1 text-[11px] text-ink-secondary">{noteText(note)}</div>

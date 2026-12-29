@@ -21,9 +21,9 @@ export function createMusicLabHandoff({ready,current,session,confirm,api,readTok
       try {
         context=await ready();
         const signedInUser=await session();
-        if(!signedInUser){await reply({error:'Sign in to Chibitek in Atomic, then reconnect Music Lab.'});return;}
+        if(!signedInUser){await reply({error:'Sign in to chieOS in Atomic, then reconnect Music Lab.'});return;}
         if(!await confirm()){await reply({error:'Connection was not approved.'});return;}
-        if(await session()!==signedInUser||!current(context)){await reply({error:'Your Chibitek sign-in changed. Reconnect Music Lab.'});return;}
+        if(await session()!==signedInUser||!current(context)){await reply({error:'Your chieOS sign-in changed. Reconnect Music Lab.'});return;}
         // The owner approves this grant in Atomic. Its allowlist cannot answer cards,
         // read secrets, alter settings, create bots, or elevate the target conversation.
         issued=await api('/api/assistants',{label:'Music Lab',allowCreate:false},context);

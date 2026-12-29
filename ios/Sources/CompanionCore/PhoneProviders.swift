@@ -43,13 +43,14 @@ public struct PhoneProviderCatalog: Decodable, Sendable {
 /// Redirects are refused; provider error bodies and credentials never reach UI text.
 public final class PhoneAPIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     public enum Failure: Error, LocalizedError {
-        case invalidInput, tooLarge, signIn, limit, unavailable, invalidResponse, interrupted
+        case invalidInput, tooLarge, signIn, limit, refused, unavailable, invalidResponse, interrupted
         public var errorDescription: String? {
             switch self {
             case .invalidInput: "Choose a provider and model, and enter its API or plan key."
             case .tooLarge: "This conversation exceeds the provider request limit. Your messages are still saved."
             case .signIn: "The provider rejected this credential. Check this account in Settings."
             case .limit: "This account has reached a usage or request limit."
+            case .refused: "The provider refused this request. Choose another model and try again."
             case .unavailable: "The provider could not complete the request. Try again later."
             case .invalidResponse: "The provider returned no readable reply."
             case .interrupted: "The provider stopped partway through this reply. What arrived is kept; ask again to continue."
@@ -87,7 +88,7 @@ public final class PhoneAPIClient: NSObject, URLSessionTaskDelegate, @unchecked 
             return try SubscriptionChatClient.request(model: model, key: key, messages: ollamaMessages(messages, system: system))
         }
         let format = provider.format(for: model)
-        var wire = messages.map { ["role": $0.role.rawValue, "content": $0.text] }
+        var wire: [[String: Any]] = messages.map { ["role": $0.role.rawValue, "content": content($0, format: format)] }
         var body: [String: Any] = ["model": model, "stream": stream]
         let path: String
         switch format {
@@ -106,8 +107,32 @@ public final class PhoneAPIClient: NSObject, URLSessionTaskDelegate, @unchecked 
         request.httpMethod = "POST"
         if stream { request.setValue("text/event-stream", forHTTPHeaderField: "Accept") }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        guard (request.httpBody?.count ?? 0) <= 128 * 1024 else { throw Failure.tooLarge }
+        guard (request.httpBody?.count ?? 0) <= 128 * 1024 + allowance(messages) else { throw Failure.tooLarge }
         return request
+    }
+
+    /// Room for photos and files, which have their own limits, on top of the conversation's.
+    static func allowance(_ messages: [LocalChatMessage]) -> Int { messages.reduce(0) { $0 + ($1.extras?.allowance ?? 0) } }
+
+    /// Plain text, or the pictures ahead of it in each protocol's own form.
+    private static func content(_ message: LocalChatMessage, format: String) -> Any {
+        guard let pictures = message.extras?.pictures, !pictures.isEmpty else { return message.modelText }
+        let parts: [[String: Any]] = pictures.map { picture in
+            let data = picture.base64EncodedString()
+            switch format {
+            case "messages": return ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": data]]
+            case "responses": return ["type": "input_image", "image_url": "data:image/jpeg;base64," + data]
+            default: return ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + data]]
+            }
+        }
+        return parts + [["type": format == "responses" ? "input_text" : "text", "text": message.modelText]]
+    }
+
+    /// Whether the request itself was turned down, as a model that cannot see does with a picture.
+    public static func isRefusal(_ error: Error) -> Bool {
+        if case Failure.refused = error { return true }
+        if case SubscriptionChatClient.Failure.refused = error { return true }
+        return false
     }
 
     private func withResponse<T>(_ request: URLRequest,
@@ -122,6 +147,7 @@ public final class PhoneAPIClient: NSObject, URLSessionTaskDelegate, @unchecked 
         case 200: break
         case 401, 403: throw Failure.signIn
         case 402, 429: throw Failure.limit
+        case 400, 413, 415, 422: throw Failure.refused
         default: throw Failure.unavailable
         }
         return try await body(bytes, http)

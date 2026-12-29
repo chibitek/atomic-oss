@@ -14,7 +14,7 @@ describe("redactForJev", () => {
   });
 
   it("masks email addresses and phone numbers", () => {
-    const out = redactForJev("Email erick.grau@example.com or call +1 (305) 555-0142, or 305.555.0199, or +44 20 7946 0958.");
+    const out = redactForJev("Email support@example.com or call +1 (305) 555-0142, or 305.555.0199, or +44 20 7946 0958.");
     expect(out).not.toMatch(/example\.com/);
     expect(out).not.toMatch(/555/);
     expect(out).not.toMatch(/7946/);

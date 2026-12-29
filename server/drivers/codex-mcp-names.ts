@@ -120,10 +120,10 @@ export function mountedMcpServerName(name: string, taken: { has(name: string): b
  * paid for it again. One of the person's servers is now reported like a gate
  * reports it (server/mcp-health.ts); Atomic's own mounts are not. */
 export function noteCodexMcpStartup(params: unknown, configuredByMountName: ReadonlyMap<string, string>,
-  report: (name: string, kind: McpAuthSignalKind) => void = (name, kind) => writeMcpAuthSignal(mcpAuthSignalDir(), { name, kind, at: Date.now() })): void {
+  report: (name: string, kind: McpAuthSignalKind) => void = (name, kind) => writeMcpAuthSignal(mcpAuthSignalDir(), { name, kind, at: Date.now(), threadId }), threadId?: string, deferFailure = false): void {
   const update = params && typeof params === "object" ? params as { name?: unknown; status?: unknown; failureReason?: unknown } : {};
   const name = typeof update.name === "string" ? configuredByMountName.get(update.name) : undefined;
   if (!name) return;
   if (update.status === "ready") report(name, "ok");
-  else if (update.status === "failed") report(name, update.failureReason === "reauthenticationRequired" ? "sign-in-required" : "start-failed");
+  else if (update.status === "failed" && (!deferFailure || update.failureReason === "reauthenticationRequired")) report(name, update.failureReason === "reauthenticationRequired" ? "sign-in-required" : "start-failed");
 }

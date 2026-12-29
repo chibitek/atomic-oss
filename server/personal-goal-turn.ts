@@ -11,12 +11,17 @@ interface GoalTurnHost {
   busy(botId:string,threadId:string):boolean;
   start(botId:string,text:string,options:{threadId:string;cardContinuation:boolean;trigger?:PersonalGoal["trigger"];onTurnSettled:()=>void;onDispatchError:(message:string)=>void}):Promise<unknown>;
 }
-export function updatePersonalGoalReceipt(goal:PersonalGoal,store:Store) {
-  if (!store.taskByThread(goal.botId, goal.threadId)) return;
-  const goalRun = { runId: goal.id, goal: goal.objective, status: goal.status,
-    coordinatorBotId: goal.botId, coordinatorName: store.bot(goal.botId)?.name ?? "Bot",
+export type PersonalGoalRun = ReturnType<typeof personalGoalRun>;
+/** A goal as its card and the composer's Goal control show it. */
+export function personalGoalRun(goal:PersonalGoal, coordinatorName:string) {
+  return { runId: goal.id, goal: goal.objective, status: goal.status,
+    coordinatorBotId: goal.botId, coordinatorName,
     turnCount: goal.turnCount, maxTurns: goal.maxTurns, detail: `${goal.detail} Tokens: ${goal.tokensUsed}${goal.tokenBudget === undefined ? "" : `/${goal.tokenBudget}`}.`, startedAt: goal.createdAt,
     ...(goal.godMode ? { godMode: { endsAt: goal.godMode.endsAt, attempts: goal.godMode.attempts, log: goal.godMode.log.slice(-100) } } : {}) };
+}
+export function updatePersonalGoalReceipt(goal:PersonalGoal,store:Store) {
+  if (!store.taskByThread(goal.botId, goal.threadId)) return;
+  const goalRun = personalGoalRun(goal, store.bot(goal.botId)?.name ?? "Bot");
   if (goal.receiptMessageId) store.patchMessage(goal.threadId, goal.receiptMessageId, {goalRun});
   else goal.receiptMessageId = store.appendMessage(goal.threadId, {role:"bot", kind:"goal.run", goalRun}).id;
 }

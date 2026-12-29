@@ -65,13 +65,15 @@ it("runs a bot's threads in its linked repos and fixes the primary after the fir
       return JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
     };
 
+    // The prompt is compared as JSON, where Windows backslashes are escaped.
+    const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
     // A new thread inherits the bot's repos.
     const first = (await ok("POST", `/api/bots/${bot.id}/tasks`, {})).bot.threadId as string;
     const sent = await turn(first, "Look at the code");
     expect(sent.cwd).toBe(apiPath);
     expect(sent.argv[sent.argv.indexOf("--add-dir") + 1]).toBe(webPath);
-    expect(JSON.stringify(sent.prompt)).toContain(`Primary: api [repo id: ${apiRepo.id}] at ${apiPath}`);
-    expect(JSON.stringify(sent.prompt)).toContain(`Also linked: web [repo id: ${webRepo.id}] at ${webPath}`);
+    expect(JSON.stringify(sent.prompt)).toContain(inJson(`Primary: api [repo id: ${apiRepo.id}] at ${apiPath}`));
+    expect(JSON.stringify(sent.prompt)).toContain(inJson(`Also linked: web [repo id: ${webRepo.id}] at ${webPath}`));
     expect(await taskOf(first)).toMatchObject({ cwd: apiPath, repoPrimary: apiRepo.id });
 
     // The primary is fixed; additional repos can still change.

@@ -2,7 +2,7 @@
 
 Reported October 19, 2026. The supplied screenshot shows the transcript, navigation and composer extending beyond both horizontal edges while the keyboard is visible. A separate screenshot shows internal check-in links rejected as insecure.
 
-Worktree: `/Users/erick/repos/atomic-ios-chat-overflow`, branch `Dev_Erick-ios-chat-overflow`, based on build 32 source `e84dbc56`.
+Worktree: `/Users/user/repos/atomic-ios-chat-overflow`, branch `Dev_Erick-ios-chat-overflow`, based on build 32 source `e84dbc56`.
 
 Acceptance: attachments, message text, navigation and composer stay inside the available phone width with the keyboard visible. Internal thread links use existing authenticated thread navigation; other unsupported custom schemes remain blocked.
 

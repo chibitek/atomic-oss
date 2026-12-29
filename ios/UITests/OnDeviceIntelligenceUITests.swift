@@ -59,6 +59,7 @@ final class OnDeviceIntelligenceUITests: XCTestCase {
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
             "-companion.prefs.islandIntro", "never",
             "-companion.onboarding.welcomeSeen", "YES",
+            "-atomic.primaryBot.introSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES"
         ]
         app.launch()

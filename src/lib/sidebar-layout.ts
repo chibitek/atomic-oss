@@ -3,7 +3,7 @@ import type { GroupGoalRunCardData } from "../../shared/group-goal-run";
 export const PINNED_SECTION_ID = "builtin:pinned";
 export const CHANNELS_SECTION_ID = "builtin:channels";
 export const BOT_CHATS_SECTION_ID = "builtin:bot-chats";
-export const BOTS_SECTION_ID = "builtin:bots";
+export const GENERAL_SECTION_ID = "builtin:general";
 
 const USER_SECTION_PREFIX = "section:";
 
@@ -106,7 +106,7 @@ export function sidebarSectionLabel(id: SidebarSectionId): string {
   if (id === PINNED_SECTION_ID) return "Pinned";
   if (id === CHANNELS_SECTION_ID) return "Group chats";
   if (id === BOT_CHATS_SECTION_ID) return "Bot threads";
-  if (id === BOTS_SECTION_ID) return "Bots";
+  if (id === GENERAL_SECTION_ID) return "General";
   return userSectionName(id) ?? id;
 }
 

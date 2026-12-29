@@ -37,6 +37,7 @@ it("preserves peer approval expiry through real HTTP responses and durable deleg
   };
   try {
     expect((await cli("doctor")).ok).toBe(true);
+    await api("PATCH", "/api/config", { features: { allBotCollaboration: true } });
     const from = (await cli("new-bot", "--name", "Approval source")).bot;
     const target = (await cli("new-bot", "--name", "Approval target")).bot;
     target.threadId = target.activeTaskId;

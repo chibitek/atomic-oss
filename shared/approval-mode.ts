@@ -5,9 +5,19 @@
 export const APPROVAL_MODES = ["ask", "edits", "auto", "full", "custom", "plan"] as const;
 
 export type ApprovalMode = (typeof APPROVAL_MODES)[number];
-export interface WorkModeWire {
+export interface ApprovalPick {
+  /** A person picked this level, so workspace GOD MODE leaves it alone. On a
+   * thread, false means they picked GOD MODE there whatever the bot's own
+   * pick, and missing means it follows the bot. */
+  approvalPicked?: boolean;
+}
+
+export interface WorkModeWire extends ApprovalPick {
   workMode?: ApprovalMode;
   workModeWorkspaceOverride?: boolean;
+  /** Workspace GOD MODE reaches this bot, so each of its conversations runs in
+   * it unless a person picked a level there (approvalPicked). */
+  workspaceBypass?: boolean;
 }
 
 /** Only providers with an implemented permission mapping may expose a level.
@@ -26,9 +36,9 @@ export function supportsApprovalMode(driverKind: string | undefined, mode: Appro
   // engines could never stop asking — not by its own level, and not through
   // a Chief's delegated Full access either.
   //
-  // Kimi runs Full as its ACP session mode `yolo` (tool calls auto-approved,
-  // questions still asked), Droid as its `auto-high` session mode, and
-  // Hermes as HERMES_YOLO_MODE on the child. Engines missing here (pi,
+  // No engine runs its own never-ask mode under Full: it asks, and Atomic
+  // answers at once except for GOD MODE's own stops (shared/god-mode-run.ts
+  // ownChatStop). Engines missing here (pi,
   // custom ACP engines such as Atomic Engine) have no auto-approve switch;
   // GOD MODE still covers them: the harness answers their tool permission
   // requests (server/index.ts godModeCovers).

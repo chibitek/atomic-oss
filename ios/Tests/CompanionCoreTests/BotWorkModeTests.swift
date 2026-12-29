@@ -8,7 +8,26 @@ final class BotWorkModeTests: XCTestCase {
         XCTAssertEqual(status.current, "ask")
         XCTAssertEqual(status.confirmation?.mode, "full")
         XCTAssertEqual(BotWorkModeOption.label(nil), "Mode unavailable")
-        XCTAssertEqual(BotWorkModeOption.label("full"), "God Mode")
+        XCTAssertEqual(BotWorkModeOption.label("full"), "Full access")
+        XCTAssertTrue(BotWorkModeOption.isFullAccess(workMode: "full", approvalMode: "ask"))
+        XCTAssertFalse(BotWorkModeOption.isFullAccess(workMode: "ask", approvalMode: "full"))
+        XCTAssertFalse(BotWorkModeOption.isFullAccess(workMode: "full", approvalMode: "full", phoneWorkspace: true))
+    }
+
+    func testSessionGodModeFollowsTheThreadNotTheWorkspaceSwitch() {
+        // Effective full from the server: on for this session.
+        XCTAssertTrue(SessionGodMode.isOn(workMode: "full", approvalMode: "ask"))
+        // Workspace GOD MODE on but this bot is not covered (server sends its own level).
+        XCTAssertFalse(SessionGodMode.isOn(workMode: "ask", approvalMode: "full"))
+        XCTAssertFalse(SessionGodMode.isOn(workMode: "plan", approvalMode: "ask"))
+        // Older server without workMode: the thread's own level, never a workspace flag.
+        XCTAssertTrue(SessionGodMode.isOn(workMode: nil, approvalMode: "full"))
+        XCTAssertFalse(SessionGodMode.isOn(workMode: nil, approvalMode: "ask"))
+        XCTAssertFalse(SessionGodMode.isOn(workMode: nil, approvalMode: nil))
+        // On This iPhone, GOD MODE never runs.
+        XCTAssertFalse(SessionGodMode.isOn(workMode: "full", approvalMode: "full", phoneWorkspace: true))
+        XCTAssertEqual(SessionGodMode.label(isOn: true), "GOD MODE: On")
+        XCTAssertEqual(SessionGodMode.label(isOn: false), "GOD MODE: Off")
     }
 
     private func status(_ mode: String = "ask") throws -> BotWorkModeStatus {
@@ -61,11 +80,16 @@ final class BotWorkModeTests: XCTestCase {
         let messages = codes.map { BotWorkModeState.message(for: APIError.status(code: $0, message: secret)) }
         XCTAssertEqual(Set(messages).count, codes.count)
         XCTAssertTrue(messages[0].contains("Pair"))
-        XCTAssertTrue(messages[1].contains("Administrator"))
+        XCTAssertTrue(messages[1].contains("desktop app"))
         XCTAssertTrue(messages[2].contains("Update"))
         XCTAssertFalse(messages.joined().contains(secret))
         let decode = BotWorkModeState.message(for: APIError.transport("The computer sent something this app couldn't read."))
-        XCTAssertTrue(decode.contains("unreadable"))
+        XCTAssertTrue(decode.contains("Update Atomic on both devices"))
         XCTAssertNotEqual(decode, BotWorkModeState.message(for: URLError(.notConnectedToInternet)))
+        // One short line each: a menu row truncates anything longer.
+        for message in messages + [decode, BotWorkModeState.message(for: URLError(.notConnectedToInternet))] {
+            XCTAssertLessThanOrEqual(message.count, 48, message)
+            XCTAssertFalse(message.contains("\n"))
+        }
     }
 }

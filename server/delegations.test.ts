@@ -1,3 +1,4 @@
+import { setCollaborationReader } from "./peer-roster.ts";
 // Async peer handoff (`delegate_bot`) — pure logic. Each test stands up a
 // real Store with throwaway bots, a fake comms-bus (records broadcasts),
 // and a runTarget stub that captures the would-be turn so the test can
@@ -6,7 +7,6 @@
 // e2e through the agents proxy + fake ACP CLI).
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import type { CommsBus } from "./comms-visibility.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
@@ -33,9 +33,7 @@ import {
 } from "./delegations.ts";
 import { cancelPeerApprovalsForThread, peerAllowKey, resolvePeerComms } from "./peer-approval.ts";
 import { Store, type BotRecord, type GroupRecord } from "./store.ts";
-
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "fake-model" });
-
 interface BusPair {
   commsBus: CommsBus;
   approvalBus: { store: Store; broadcast: (payload: unknown) => void };
@@ -367,7 +365,7 @@ describe("drainDelegations", () => {
     ).toBe(true);
   });
 
-  it("drops a queued handoff when the sender's allow-list stops covering the target", async () => {
+  it.each(["peer-list", "workspace-policy"])("drops a queued handoff when %s stops covering the target", async restriction => {
     // The allow-list is checked again at the dispatch edge for the same
     // reason section membership is: a handoff can sit in the queue across a
     // busy target or an approval card, and the grant it was queued under may
@@ -378,8 +376,8 @@ describe("drainDelegations", () => {
       { toBotId: target.id, message: "do this", depth: 0 },
       1,
     );
-    store.patchBot(from.id, { peers: [] });
-
+    if (restriction === "workspace-policy") setCollaborationReader(() => false);
+    else store.patchBot(from.id, { peers: [] });
     drainDelegations(commsBus, approvalBus, from.threadId, (toBotId, message, commsDepth) => {
       runTargetCalls.push({ toBotId, message, commsDepth });
     });
@@ -1416,3 +1414,5 @@ describe("delegated turn status helpers", () => {
     expect(lines).toEqual(["tool: step-6", "tool: step-7", "tool: step-8"]);
   });
 });
+
+beforeEach(() => setCollaborationReader(() => true)); afterEach(() => setCollaborationReader(() => false));

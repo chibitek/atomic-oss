@@ -1,0 +1,23 @@
+{
+  "id": "diagram-design",
+  "name": "Diagram Design",
+  "version": "2.6.265",
+  "description": "Draw branded architecture, flowchart, sequence, network, org chart, timeline, swimlane and chart diagrams as single self-contained HTML/SVG files, offline by default (system fonts, no Google Fonts request).",
+  "defaultEnabled": true,
+  "triggerTerms": [
+    "/diagram-design",
+    "diagram",
+    "diagrams",
+    "architecture diagram",
+    "flowchart",
+    "sequence diagram",
+    "network diagram",
+    "network map",
+    "org chart",
+    "swimlane",
+    "draw.io",
+    "mermaid",
+    "plantuml"
+  ],
+  "requiredCapabilities": []
+}

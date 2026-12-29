@@ -1,8 +1,10 @@
+import "./lib/zod-jitless";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { readSessionState, SERVICE_TRUST_REASON, takePairingCodeFromLocation, takeInvitedEmailFromLocation } from "./lib/session";
 import { bootstrapBrand } from "./lib/brand";
+import { startPawFocusSync } from "./lib/paw-focus-sync";
 import { initializeAppearance } from "./lib/skins";
 import { PairPage } from "./pair/PairPage";
 import "katex/dist/katex.min.css";
@@ -32,3 +34,6 @@ async function chooseRoot(): Promise<React.ReactNode> {
 void Promise.all([bootstrapBrand(), chooseRoot()]).then(([, root]) => {
   createRoot(document.getElementById("root")!).render(<StrictMode>{root}</StrictMode>);
 });
+
+// PAW pulls from Nexus whenever the window comes back into focus.
+startPawFocusSync();

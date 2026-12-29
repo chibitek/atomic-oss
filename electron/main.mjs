@@ -8,8 +8,9 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { startCua, stopCua, registerCuaIpc, setCuaStateListener } from "./cua.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
-import { finishSpeech, startSpeech, stopSpeech } from "./speech.mjs";
+import { finishSpeech, speechOwner, startSpeech, stopSpeech } from "./speech.mjs";
 import { looksLikeCommand, openBlankTerminal, runInMacTerminal, runInWindowsTerminal, trustedTerminalCommands } from "./terminal-launch.mjs";
+import { setupBrowserOpener, registerBrowserChoices, registerSetupPermissions } from "./setup-desktop.mjs";
 import { pasteMenuItem } from "./paste-menu-item.mjs";
 import { attachUpdaterWindow, currentUpdateRing, startUpdater, registerUpdaterIpc } from "./updater.mjs";
 import { createHarnessBusyCheck } from "./update-busy-gate.mjs";
@@ -122,6 +123,8 @@ let pendingOrganizationEntry = takeOrganizationDeepLink(process.argv);
 let pendingPackageInstallUrl = pendingOrganizationEntry ? null : packageUrlFromCommandLine(process.argv);
 let organizationEntryReady = false;
 let mainWindow = null;
+
+const openWebLink = setupBrowserOpener({ app, dialog, shell, getWindow: () => mainWindow });
 const serverUnavailableWindows = new WeakSet();
 let unreadCount = 0;
 let unreadOverlayIcon = null;
@@ -547,7 +550,7 @@ import {
   companionPairing,
   companionRefreshTailscale,
   companionDeviceAccess,
-  companionRevoke,
+  companionRevoke, notifyCompanionRevoked,
   companionRunning,
   companionState,
   rememberCompanionEnabled,
@@ -560,7 +563,9 @@ import {
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { createOllamaMemory } from "./ollama-memory.mjs";
 import { createDictation, dictationBundlePath } from "./dictation.mjs";
-import { createWindowsDictation, windowsHelperPath } from "./dictation-win.mjs";
+import { dictationHud } from "./dictation-hud.mjs";
+import { registerShowAndTell } from "./show-and-tell.mjs"; import { registerTimerAlerts } from "./register-timer-alerts.mjs";
+import { createWindowsDictation, windowsDictationPaths } from "./dictation-win.mjs";
 import { captureWatchFrame } from "./watch-capture.mjs";
 import { createWatchAudio, watchAudioSupport } from "./watch-audio.mjs";
 
@@ -642,7 +647,7 @@ function dictationController() {
   if (process.platform === "win32") {
     dictation ??= createWindowsDictation({
       userData: app.getPath("userData"),
-      scriptPath: windowsHelperPath({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }),
+      ...windowsDictationPaths(app, process.resourcesPath),
       globalShortcut,
       openExternal: (url) => shell.openExternal(url),
       writeClipboard: (text) => clipboard.writeText(text),
@@ -663,44 +668,6 @@ function dictationController() {
     onState: sendDictationState,
   });
   return dictation;
-}
-
-// Windows dictation's status bubble: a small window that never takes focus
-// (focusable: false, shown inactive, clicks pass through), bottom center of
-// the screen the pointer is on, so typing keeps going to the app in front.
-function dictationHud() {
-  let win = null;
-  const page = "data:text/html;charset=utf-8," + encodeURIComponent(
-    '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
-    + '<body style="margin:0;background:transparent;font:13px Segoe UI,system-ui,sans-serif;overflow:hidden">'
-    + '<div id="t" style="margin:4px;padding:9px 14px;border-radius:10px;background:rgba(24,24,27,.92);color:#fafafa;'
-    + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></body>');
-  const ensure = () => {
-    if (win && !win.isDestroyed()) return win;
-    win = new BrowserWindow({
-      width: 460, height: 52, show: false, frame: false, transparent: true, resizable: false, movable: false,
-      focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true },
-    });
-    win.setAlwaysOnTop(true, "screen-saver");
-    win.setIgnoreMouseEvents(true);
-    void win.loadURL(page);
-    return win;
-  };
-  return {
-    show(text) {
-      const hud = ensure();
-      const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-      hud.setPosition(Math.round(workArea.x + (workArea.width - 460) / 2), Math.round(workArea.y + workArea.height - 52 - 24));
-      const apply = () => hud.webContents.executeJavaScript(`document.getElementById("t").textContent = ${JSON.stringify(String(text))}`).catch(() => {});
-      if (hud.webContents.isLoading()) hud.webContents.once("did-finish-load", apply);
-      else void apply();
-      if (!hud.isVisible()) hud.showInactive();
-    },
-    hide() {
-      if (win && !win.isDestroyed()) win.hide();
-    },
-  };
 }
 
 function slog(line) {
@@ -977,12 +944,11 @@ async function refreshDesktopCompanionTailscale() {
   return decorateDesktopCompanionState(await companionRefreshTailscale());
 }
 
-// A sleeping Mac's Tailscale takes a moment to rejoin the tailnet after
-// waking, and the sidecar only probes for a MagicDNS name once, at its own
-// startup — which usually happened long before this wake. Without this, a
-// lapsed cache only self-heals if someone finds the manual refresh button.
+// Post-wake: refresh Tailscale MagicDNS (sidecar probes once at startup)
+// and nudge the Nexus Cross-Harness Relay poller for immediate catch-up.
 powerMonitor.on("resume", () => {
   if (companionRunning()) void companionRefreshTailscale().catch((error) => slog(`post-wake Tailscale refresh failed: ${error?.message ?? error}`));
+  void fetch(`http://127.0.0.1:${SERVER_PORT}/api/nexus-relay/wake`, { method: "POST", signal: AbortSignal.timeout(5_000), redirect: "error", credentials: "omit", headers: desktopServerHeaders({}, { packaged: app.isPackaged, token: desktopMutationToken }) }).catch((error) => slog(`post-wake Nexus relay poll failed: ${error?.message ?? error}`));
 });
 
 setCompanionLifecycleListener(({ expected, pid }) => {
@@ -1157,7 +1123,7 @@ function ensureManagedDesktop() {
     applyPolicy: policy => managedDesktopRelay.sendPolicy(serverProc, policy),
     migrateIdentity: identity => managedDesktopRelay.sendIdentity(serverProc, identity),
     appVersion: app.getVersion(),
-    openBrowser: url => shell.openExternal(url),
+    openBrowser: url => openWebLink(url),
     onState: state => {
       // Losing company access (sign-out, expiry, revocation, a lapsed licence)
       // pauses daily backups; the schedule clears itself only when a different
@@ -1544,7 +1510,7 @@ async function startServerOn(port) {
   utilityServerExits.set(proc, new Promise((resolve) => {
     resolveServerExit = resolve;
   }));
-  proc.stdout?.on("data", (d) => slog(`[out] ${String(d).trimEnd()}`));
+  proc.stdout?.on("data", (d) => { listening ||= String(d).includes("Atomic server on "); slog(`[out] ${String(d).trimEnd()}`); });
   proc.stderr?.on("data", (d) => slog(`[err] ${String(d).trimEnd()}`));
   proc.on("message", (message) => {
     if (!serverSupervisor.isCurrent(proc)) return;
@@ -1554,7 +1520,7 @@ async function startServerOn(port) {
       if (managedDesktopRelay.receive(proc, message)) return;
       if (receivePhoneSecretSave(proc, message) || receiveOAuthAccountsSave(proc, message) || receiveMcpSecretsSave(proc, message)) return;
       if (receiveWorkspaceSecrets(proc, message, { available: () => mcpSecretStore === "os", read: () => secureCredentialState?.read() ?? {}, update: updateSecureCredentialDocument, vaultKey: nativeVaultKeyStore(desktopDataDir(), safeStorage), relaunch: relaunchAfterDesktopRemoteChange, log: slog })) return;
-      if (receiveStikiTokenRequest(proc, message)) return;
+      if (receiveStikiTokenRequest(proc, message) || timerAlerts.receive(message)) return;
     } catch (error) {
       slog(`desktop private sync rejected: ${error?.message ?? error}`);
     }
@@ -1567,12 +1533,12 @@ async function startServerOn(port) {
     syncNativeVaultKey(proc, desktopDataDir(), safeStorage, slog);
     syncStikiSession(proc);
   });
-  let exited = false;
+  let exited = false, listening = false;
   proc.once("exit", (code) => {
     exited = true;
     trustedApprovalMode.rejectProcess(proc);
     trustedGodMode.rejectProcess(proc);
-    managedDesktopRelay.rejectProcess(proc);
+    managedDesktopRelay.rejectProcess(proc); timerAlerts.clear();
     resolveServerExit();
     slog(`exited code=${code}`);
   });
@@ -1595,7 +1561,7 @@ async function startServerOn(port) {
     // child a "foreign owner" on its first health answer.
     pid: () => proc.pid,
     bootTimeoutMs: SERVER_BOOT_TIMEOUT_MS,
-    isExited: () => exited || desktopShutdownStarted,
+    isExited: () => exited || desktopShutdownStarted, isListening: () => listening, listeningGraceMs: SERVER_LISTENING_GRACE_MS,
   });
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };
   if (identity.outcome === "exited") {
@@ -1665,7 +1631,7 @@ function buildErrorPage({ allPortsOccupied }) {
 // first boots write data dirs and pre-listen network calls (workspace
 // credentials) can stall a healthy child far past 20s on some
 // machines, which used to surface as the misleading "ports are busy" page.
-const SERVER_BOOT_TIMEOUT_MS = 60_000;
+const SERVER_BOOT_TIMEOUT_MS = 60_000, SERVER_LISTENING_GRACE_MS = 180_000; // + grace once it logs it is listening (milind-soni/OpenMausBot#2825)
 
 let cuaReady = Promise.resolve({ mode: "unavailable", reason: "not-started" });
 const androidDevice = createAndroidDeviceController({ resourcesPath: process.resourcesPath });
@@ -2299,7 +2265,7 @@ function createWindow({ deferNavigation = false } = {}) {
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     try {
-      void shell.openExternal(externalWebUrl(url)).catch(() => {
+      void openWebLink(externalWebUrl(url)).catch(() => {
         console.warn("The external web link could not be opened");
       });
     } catch {
@@ -2488,9 +2454,9 @@ function createWindow({ deferNavigation = false } = {}) {
 }
 
 // Local-control screen preview — served from the main process so the Screen
-// Recording permission prompt attributes to the app, never the server
+// Recording permission prompt attributes to the app, never the server (Linux has its own)
 ipcMain.handle("screen:frame", localOnly("screen:frame", async () => {
-  if (process.platform !== "darwin") return null;
+  if (process.platform !== "darwin" && process.platform !== "win32") return null;
   const sources = await desktopCapturer.getSources({
     types: ["screen"],
     thumbnailSize: { width: 1280, height: 800 },
@@ -2723,9 +2689,11 @@ ipcMain.handle("window:state", (event) => {
 });
 
 ipcMain.handle("desktop:open-external", localOnly("desktop:open-external", async (_event, rawUrl) => {
-  await shell.openExternal(externalWebUrl(rawUrl));
+  await openWebLink(externalWebUrl(rawUrl));
   return true;
 }));
+
+registerBrowserChoices({ ipcMain, localOnly, app });
 
 // The setup wizard's MDM defaults (GoogleSignIn, GoogleDomain) from the
 // organisation's profile, read the same way as the update keys. Plain data.
@@ -2781,20 +2749,7 @@ ipcMain.handle("desktop-viewer:state-now", localOnly("desktop-viewer:state-now",
   contextId: desktopViewerContextId,
 })));
 
-ipcMain.handle("perm:status", () => ({
-  mic:
-    nativeActions.appleMediaPermissions
-      ? systemPreferences.getMediaAccessStatus?.("microphone") ?? "unknown"
-      : "unsupported",
-}));
-ipcMain.handle("perm:request-mic", localOnly("perm:request-mic", async () => {
-  if (!nativeActions.appleMediaPermissions) return false;
-  try {
-    return await systemPreferences.askForMediaAccess("microphone");
-  } catch {
-    return false;
-  }
-}));
+registerSetupPermissions({ ipcMain, localOnly, nativeActions, systemPreferences, desktopCapturer });
 
 // macOS never re-prompts a denied permission — the only path is System
 // Settings; deep-link straight to the right privacy pane.
@@ -2823,7 +2778,7 @@ ipcMain.handle("speech:start", localOnly("speech:start", (event, options) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) return;
   if (!nativeActions.appleSpeech) {
-    win.webContents.send("speech:end", { code: 2, reason: "unsupported-platform" });
+    win.webContents.send("speech:end", { code: 2, reason: "unsupported-platform", ...speechOwner(options) });
     return;
   }
   startSpeech(win, options);
@@ -2849,6 +2804,15 @@ ipcMain.handle("speech:stop", localOnly("speech:stop", () => {
 ipcMain.handle("speech:finish", localOnly("speech:finish", () => {
   if (nativeActions.appleSpeech) finishSpeech();
 }));
+
+// ── Show and tell (electron/show-and-tell.mjs, docs/chibitek/show-and-tell.md) ──
+const showMainWindow = () => desktopTray?.show() || activateExistingWindow(BrowserWindow.getAllWindows().filter((win) => win === mainWindow)) || createWindow(), ownServer = (route, init = {}) => fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { signal: AbortSignal.timeout(30_000), ...init, redirect: "error", credentials: "omit", headers: desktopServerHeaders(init.headers ?? {}, { packaged: app.isPackaged, token: desktopMutationToken }) });
+const timerAlerts = registerTimerAlerts({ request: ownServer, showMainWindow, log: slog }), showAndTell = registerShowAndTell({
+  available: () => serverReady && !desktopRemoteAccess && !activeEnvironment(environmentsState), request: ownServer,
+  mainWindow: () => mainWindow, showMainWindow,
+  dictating: () => dictation?.state().status?.phase === "recording",
+  log: (line) => slog(line),
+});
 
 // ── companion sidecar ──────────────────────────────────────────────────
 // The renderer gets these five and nothing else: it can turn the companion
@@ -2889,7 +2853,7 @@ for (const capability of ["cloud-desktop", "terminal"]) ipcMain.handle(`companio
   (_event, deviceId, allowed) => companionDeviceAccess(capability, deviceId, Boolean(allowed)).then(() => desktopCompanionState()),
 ));
 ipcMain.handle("companion:revoke", localOnly("companion:revoke", (_event, deviceId) =>
-  companionRevoke(deviceId).then(() => desktopCompanionState()),
+  companionRevoke(deviceId).then(() => { notifyCompanionRevoked(serverProc, deviceId); return desktopCompanionState(); }),
 ));
 
 function publicDesktopRemoteState() {
@@ -3209,13 +3173,13 @@ ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mo
 }));
 
 ipcMain.handle("approvals:set-god-mode", localOnly("approvals:set-god-mode", (_event, enabled) => {
-  // Same trust path as a bot's Full access: GOD MODE is never turned on over
-  // loopback HTTP, which a bot's own shell can reach.
+  // Same trust path as a bot's Full access: never loopback HTTP, which a bot's own shell can reach.
   if (!app.isPackaged || !serverProc) throw new Error("GOD MODE requires the embedded desktop server");
   if (typeof enabled !== "boolean") throw new Error("invalid GOD MODE selection");
   return elevationConfirm.godMode(enabled, () => trustedGodMode.request(serverProc, enabled));
 }));
 
+ipcMain.handle("approvals:set-permissions", localOnly("approvals:set-permissions", (_event, settings) => require("./permissions-trusted.cjs").setPermissions({ settings, packaged: app.isPackaged && Boolean(serverProc), proc: () => serverProc, showMessageBox: (options) => dialog.showMessageBox(mainWindow, options) }))); // Settings > Permissions grants
 async function broadcastDesktopCapabilities() {
   const localConnection = await cuaReady;
   const build = (remote) =>
@@ -3329,6 +3293,7 @@ app.whenReady().then(async () => {
   } catch (error) {
     slog(`branded MCP bridge migration skipped: ${error?.message ?? error}`);
   }
+  await import("./atomic-cli-launcher.mjs").then((launcher) => launcher.registerAtomicLauncher(app, slog), (error) => slog(`atomic launcher not installed: ${error?.message ?? error}`));
   if (app.isPackaged) {
     app.setAsDefaultProtocolClient("chibi");
     // Chromium adds this capability below JavaScript, so renderer requests
@@ -3485,6 +3450,7 @@ app.whenReady().then(async () => {
   // System-wide dictation comes back on by itself when it was left on.
   if (!desktopRemoteAccess) {
     try { dictationController()?.start(); } catch (error) { slog(`dictation start failed: ${error?.message ?? error}`); }
+    void showAndTell.refresh();
   }
   // Device permissions (microphone, notifications, clipboard) are for the
   // local UI only; privileged capabilities (camera, geolocation, USB, MIDI,
@@ -3567,6 +3533,7 @@ function stopOwnedChildren() {
   watchAudio.stop();
   // the system-wide dictation helper quits with Atomic
   try { dictation?.stop(); } catch {}
+  try { showAndTell.close(); } catch {}
   const ownedHelperCleanup = Promise.race([
     Promise.all([
       stopCua().catch(() => {}),

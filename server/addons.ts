@@ -4,8 +4,7 @@
 // Plugins are vetted, unmodified third-party copies under
 // resources/plugins/<folder> (dev tree), shipped by electron-builder as
 // Resources/plugins/<folder> (packaged app). RTK is a program built from
-// third_party/rtk, skills live in the skill catalog, and Reticle is installed
-// on demand into Atomic's data folder. Nothing is installed into the
+// third_party/rtk and skills live in the skill catalog. Nothing is installed into the
 // person's own engine setup (~/.claude, ~/.codex, ~/.qwen, ...).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,13 +17,11 @@ import {
   type AddonDefinition,
   type AddonId,
   type BotAddonOverrides,
-  type McpServerAddon,
   type PluginAddon,
   type SkillsAddon,
 } from "../shared/addons.ts";
 import type { BotTier } from "../shared/engine-tiers.ts";
 import { SERVER_ROOT } from "./proxy-paths.ts";
-import { reticleInstructions, reticleServer } from "./reticle.ts";
 import { rtkHookNote, rtkInstructions, rtkLauncher } from "./rtk.ts";
 import { skillLibraryPrompt, skillLibraryRoot } from "./skill-addons.ts";
 
@@ -84,8 +81,6 @@ export interface AddonResources {
   pluginDir(addon: PluginAddon): string | null;
   /** Atomic's RTK launcher, or null when this build has no RTK. */
   rtk(): string | null;
-  /** The installed, pinned MCP server, or null until it is installed. */
-  mcpServer(addon: McpServerAddon): AddonMcpServer | null;
   /** Root of a vendored skill library, or null when the add-on has none. */
   skillLibrary(addon: SkillsAddon): string | null;
 }
@@ -93,7 +88,6 @@ export interface AddonResources {
 export const LOCAL_ADDON_RESOURCES: AddonResources = {
   pluginDir: (addon) => addonDir(addon),
   rtk: () => rtkLauncher(),
-  mcpServer: (addon) => reticleServer(addon),
   skillLibrary: (addon) => skillLibraryRoot(addon),
 };
 
@@ -202,13 +196,6 @@ export function addonTurn(
           const prompt = skillLibraryPrompt(root, { fileTools: options.fileTools && options.local });
           if (prompt && !addText(addon, prompt)) continue;
         }
-        break;
-      }
-      case "mcp-server": {
-        if (!options.local) continue;
-        const server = resources.mcpServer(addon);
-        if (!server || !addText(addon, reticleInstructions(addon.serverName))) continue;
-        turn.mcpServers[addon.serverName] = server;
         break;
       }
       case "skill-scanner":

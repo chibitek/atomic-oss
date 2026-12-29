@@ -95,7 +95,7 @@ export function LocalNewBotDialog({ defaultsMode = false, onClose, section, onCr
     void api<{ defaults: NewBotDefaults; modelSelection: ModelSelection; suggestedName: string }>("/api/bot-defaults")
       .then(result => {
         if (cancelled) return;
-        const defaults = foundationRole ? foundationDefaults(foundationRole) : structuredClone(result.defaults);
+        const defaults = foundationRole ? foundationDefaults(foundationRole, result.defaults.profile.approvalMode) : structuredClone(result.defaults);
         defaults.profile.modelSelection ??= result.modelSelection;
         if (!defaultsMode) defaults.profile.name = defaults.profile.name?.trim() || result.suggestedName;
         if (section !== undefined) defaults.profile.section = section;

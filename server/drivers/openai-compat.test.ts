@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordEvents } from "../testing/events.ts";
 import { buildTurnContext, NATIVELY_REPLAYING_DRIVER_KINDS } from "../turn-context.ts";
-import { OpenAICompatDriver } from "./openai-compat.ts";
+import { listedDefault, OpenAICompatDriver } from "./openai-compat.ts";
 
 describe("OpenAICompatDriver", () => {
   const savedUrl = process.env.OPENAI_COMPAT_URL;
@@ -19,6 +19,12 @@ describe("OpenAICompatDriver", () => {
     else process.env.OPENAI_COMPAT_API_KEY = savedKey;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("with no model set, defaults to one that can hold a conversation", () => {
+    expect(listedDefault(["bigcode/starcoder2-15b", "nvidia/embed-qa-4", "google/gemma-3-12b-it"])).toBe("google/gemma-3-12b-it");
+    expect(listedDefault(["vendor/some:free", "openrouter/free"])).toBe("openrouter/free");
+    expect(listedDefault(["whisper-large-v3"])).toBe("whisper-large-v3");
   });
 
   it("registers with the openai-compat kind and a display name", () => {

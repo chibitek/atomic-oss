@@ -49,4 +49,16 @@ describe("new-bot templates", () => {
     const memory = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`memory/file${index}.md`, "x".repeat(262_144)]));
     expect(newBotDefaultsSchema.safeParse({ memory }).success).toBe(false);
   });
+
+  it("marks a level somebody chose, so workspace GOD MODE leaves the bot on it", () => {
+    const picked = (saved: object | undefined, settings?: object) =>
+      resolveBotCreationDefaults(saved && newBotDefaultsSchema.parse({ profile: saved }), { name: "Bot", ...(settings ? { settings } : {}) }).approvalPicked;
+    expect(picked(undefined)).toBe(false);
+    expect(picked(undefined, { computer: "local" })).toBe(false);
+    expect(picked({ approvalMode: "auto" })).toBe(true);
+    expect(picked({ approvalMode: "auto", computer: "local" })).toBe(true);
+    expect(picked({ approvalMode: "ask" })).toBe(true);
+    expect(picked(undefined, { approvalMode: "ask" })).toBe(true);
+    expect(picked(undefined, { approvalMode: "ask", computer: "local" })).toBe(true);
+  });
 });

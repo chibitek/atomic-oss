@@ -1,10 +1,10 @@
 {
   "name": "atomic-impeccable-runner",
   "private": true,
-  "version": "4.7.0",
-  "description": "Pins impeccable 4.7.0 for Atomic's Impeccable add-on. Installed with npm ci --ignore-scripts into Atomic's data folder; never global.",
+  "version": "4.13.20",
+  "description": "Pins impeccable 4.13.20 for Atomic's Impeccable add-on. Installed with npm ci --ignore-scripts into Atomic's data folder; never global.",
   "license": "Apache-2.0",
   "dependencies": {
-    "impeccable": "4.7.0"
+    "impeccable": "4.13.20"
   }
 }

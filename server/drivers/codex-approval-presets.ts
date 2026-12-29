@@ -9,12 +9,14 @@ export function namedApprovalParams(mode: Exclude<ApprovalMode, "custom">): { th
   if (mode === "full") {
     return {
       thread: {
-        approvalPolicy: "never",
+        // No sandbox, but Codex still asks: Atomic answers at once, except
+        // for what GOD MODE never does by itself (shared/god-mode-run.ts).
+        approvalPolicy: "untrusted",
         approvalsReviewer: "user",
         sandbox: "danger-full-access",
       },
       turn: {
-        approvalPolicy: "never",
+        approvalPolicy: "untrusted",
         approvalsReviewer: "user",
         sandboxPolicy: { type: "dangerFullAccess" },
       },

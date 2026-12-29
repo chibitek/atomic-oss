@@ -9,6 +9,7 @@ import { Activity, Archive, ArchiveRestore, Check, ChevronDown, FolderInput, Lis
 import { useStore, type Bot, type BotProject, type Group, type Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { imeComposing } from "@/lib/ime";
 import { formatTaskTokens, headlineTokens, usageDetail } from "@/lib/usage";
 import { nextRename } from "@/lib/rename";
 import { FolderIcon, NewThreadButton } from "./BotProjects";
@@ -16,12 +17,12 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { AttentionThreadRows, crossBotAttentionThreads, threadsWhenTreeHidden, type AttentionThread } from "./SidebarBotActivity";
 import { formatUpdatedAt, isArchived, orderedThreadList, threadByline, threadRecency } from "./SidebarThreadRow";
 import { formatConversationTime } from "@/lib/relative-time";
+import { Tooltip } from "./Tooltip";
 
 /** Click-to-switch used to close this menu immediately, which unmounted the
  * row before a double-click (or right-click) could start a rename. Linger
  * just long enough for the second click to land; rename cancels the close. */
 export const TASK_PICKER_DISMISS_MS = 500;
-
 
 /** Decide what a pointer event on a task row should do. The click that
  * accompanies a dblclick (detail >= 2) must not switch/close — that is
@@ -273,7 +274,7 @@ function ConversationTaskPicker({
                 onChange={(e) => setQuery(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
-                onKeyDown={(e) => {
+                onKeyDown={(e) => { if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
                   if (e.key === "Escape") {
                     e.preventDefault();
                     e.stopPropagation();
@@ -281,7 +282,7 @@ function ConversationTaskPicker({
                     else closeMenu();
                     return;
                   }
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  if (e.key === "Enter") {
                     e.preventDefault();
                     const first = results[0];
                     if (!first) return;
@@ -327,8 +328,8 @@ function ConversationTaskPicker({
                       onClick={(e) => e.stopPropagation()}
                       onMouseDown={(e) => e.stopPropagation()}
                       onBlur={() => commitRename(task.threadId, true)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      onKeyDown={(e) => { if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
+                        if (e.key === "Enter") {
                           e.preventDefault();
                           e.stopPropagation();
                           commitRename(task.threadId, true);
@@ -514,11 +515,10 @@ export function TaskPicker({ bot }: { bot: Bot }) {
     <div className="flex min-w-0 items-center gap-1.5" data-chat-thread-menu>
       {named && <span data-current-thread className="min-w-0 max-w-[200px] truncate text-[12.5px] text-ink-secondary @max-4xl/chathead:max-w-[120px]" title={named.title}>{named.title}</span>}
       {showThreads && <div className="relative" ref={ref}>
-        <button type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={t("chat.threadMenu")} title={t("chat.threadMenu")}
-          aria-haspopup="menu" aria-expanded={menuOpen}
-          className="flex rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink">
+        <Tooltip label={t("chat.threadMenu")}><button type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label={t("chat.threadMenu")}
+          aria-haspopup="menu" aria-expanded={menuOpen} className="flex rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink">
           <MoreHorizontal size={16} aria-hidden="true" />
-        </button>
+        </button></Tooltip>
         {menuOpen && <div role="menu" className="absolute left-0 top-full z-40 mt-1 w-[220px] overflow-hidden rounded-xl border border-hairline/50 bg-card py-1 shadow-2xl shadow-black/50">
           <button type="button" role="menuitem" className={menuItem} onClick={() => {
             setMenuOpen(false);

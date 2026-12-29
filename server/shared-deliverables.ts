@@ -19,6 +19,8 @@ const inside = (root: string, path: string) => {
 
 export function sharedDeliverableAccess(settings: SharedDeliverables, options: {
   dataDir: string; pawRoot: string; store: Store; senderId?: string;
+  /** The computer's owner, who may also open teammates' task files. */
+  ownerViewer?: boolean;
   canSeeBot: (id: string) => boolean;
   canSeeGroup: (id: string) => boolean;
 }): MessageFileAccess {
@@ -36,10 +38,17 @@ export function sharedDeliverableAccess(settings: SharedDeliverables, options: {
   const roomRoots = protectedRooms.flatMap(group => [group.cwd, group.pinnedCwd,
     ...store.groupTasks(group.id).map(task => task.pinnedCwd),
   ].filter((path): path is string => typeof path === "string" && path.length > 0));
+  // A bot often links the original a teammate made for it, or one
+  // from another of its own chats. The computer's owner can open those task files. A teammate's memory (workspaces/) and
+  // settings (bots/) stay out, and so does every protected bot or room.
+  const teammates = options.ownerViewer ? store.bots.filter(bot => !protectedBotIds.has(bot.id)) : [];
+  const privateRoots = [...personal, ...protectedBots.flatMap(bot => botRoots(bot.id, bot.cwd)), ...roomRoots];
   return {
+    teamRoots: teammates.map(bot => join(dataDir, "task-workspaces", bot.id)),
+    teamBlockedRoots: privateRoots,
     sharedRoots: settings.current(),
     sharedRootBoundaries: [join(settings.home, "workspace")],
-    sharedBlockedRoots: [dataDir, ...personal, ...protectedBots.flatMap(bot => botRoots(bot.id, bot.cwd)), ...roomRoots],
+    sharedBlockedRoots: [dataDir, ...privateRoots],
     blockedRoots: [
       ...(store.bot(senderId ?? "")?.personal === true ? [] : personal),
       ...protectedBots.filter(bot => bot.id !== senderId).flatMap(bot => botRoots(bot.id, bot.cwd)),

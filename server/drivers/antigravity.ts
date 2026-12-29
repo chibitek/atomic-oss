@@ -48,6 +48,15 @@ export function antigravityPermissionMode(fullAuto: boolean, approvalMode?: Appr
   return approvalMode === "edits" ? "auto_edit" : "default";
 }
 
+/** What a person is told when Google refuses every Antigravity model tried
+ * for their sign-in. The wording avoids "sign in again" on purpose: the
+ * failure classifier reads that phrase as a dead login and would rest the
+ * whole account, while this is only the model resting (model-access-refusal.ts). */
+export function antigravityModelRejectionMessage(requested: string, engineMessage: string): string {
+  return "Google's sign-in on this Antigravity account can't use " + requested +
+    ". Sign in with Google once more under Engines in Settings, or choose another model tier. (Antigravity said: " + engineMessage + ")";
+}
+
 export function antigravityModelsFromSession(value: unknown): ModelCatalog | null {
   return catalogFromAntigravityConfigOptions(value, STATIC_ANTIGRAVITY_MODELS.default);
 }
@@ -70,6 +79,8 @@ const support: AcpSupport = {
   images: true,
   spawnArgs: () => [],
   selectModel: { configId: "model" },
+  modelsFromSession: antigravityModelsFromSession,
+  describeModelRejection: antigravityModelRejectionMessage,
   resumeMethod: "resume",
   clientFileSystem: true,
   redactStderr: true,

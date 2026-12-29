@@ -37,15 +37,25 @@ export class PersonalGoalRuntime {
     if (this.goals.loadError) return this.goals.loadError;
     let goal = this.goals.get(threadId);
     if (command.action === "status") return goal ? this.describe(goal) : "This conversation has no goal. " + GOAL_HELP;
-    if (command.action === "start" || command.action === "resume") {
+    if (command.action === "start" || command.action === "replace" || command.action === "resume") {
       if (this.host.busy(botId,threadId) || (goal && this.running.has(goal.id))) throw new Error("This conversation is still working. Wait for its turn to settle.");
       if (command.action === "start" && command.godModeMs && !this.host.godMode?.(botId)) {
         throw new Error("A GOD MODE run needs GOD MODE on for this bot. Turn it on in Settings, then start the run again.");
       }
-      goal = command.action === "start" ? this.goals.start(botId,threadId,{...command,...(trigger?.kind === "user" || trigger?.kind === "owner" ? {trigger} : {})}) : this.goals.resume(threadId,command);
+      // Show the current goal and the explicit choice instead of a bare refusal.
+      if (command.action === "start" && goal && goal.status !== "completed" && goal.status !== "stopped") {
+        return `This conversation already has a goal (${goal.status}): "${goal.objective}"\n${goal.detail}\nKeep it: /goal status, /goal resume or /goal pause.\nCancel it and start your new goal ("${command.objective}"): /goal replace ${command.objective}`;
+      }
+      const replaced = command.action === "replace" && goal && goal.status !== "completed" && goal.status !== "stopped" ? goal : undefined;
+      if (command.action === "resume") goal = this.goals.resume(threadId,command);
+      else if (command.action === "start" || command.action === "replace") {
+        const input = { objective: command.objective, criteria: command.criteria, maxTurns: command.maxTurns, tokenBudget: command.tokenBudget, godModeMs: command.godModeMs, ...(trigger?.kind === "user" || trigger?.kind === "owner" ? {trigger} : {}) };
+        goal = command.action === "replace" ? this.goals.replace(botId,threadId,input) : this.goals.start(botId,threadId,input);
+      } else throw new Error("Unsupported goal command.");
       // Persist the human command before provider setup reads the conversation.
       this.running.add(goal.id);
       this.scheduled.set(goal.id,setImmediate(() => { this.scheduled.delete(goal!.id); void this.run(goal!); }));
+      if (replaced) return `Cancelled the previous goal: "${replaced.objective}"\n` + this.describe(goal);
     } else {
       goal = this.goals.control(threadId,command.action);
       const pending = this.scheduled.get(goal.id);
@@ -97,7 +107,12 @@ export async function receiveGoalCommand(runtime:PersonalGoalRuntime, store:Stor
   let result:string;
   try { result = await runtime.command(botId,threadId,command,trigger); }
   catch (error) { throw Object.assign(error instanceof Error ? error : new Error(String(error)), {status:409}); }
+  return {...recordAnswer(store,threadId,text,result,sendId,sender),goalSummary:result};
+}
+
+/** What the person said and what Atomic answered by itself, without a turn. */
+export function recordAnswer(store:Store, threadId:string, text:string, answer:string, sendId:string | undefined, sender:Message["sender"]) {
   const message = store.appendMessage(threadId,{role:"user",kind:"text",text,sendId,sender});
-  store.appendMessage(threadId,{role:"bot",kind:"text",text:result});
-  return {ok:true as const,threadId,message,goalSummary:result};
+  store.appendMessage(threadId,{role:"bot",kind:"text",text:answer});
+  return {ok:true as const,threadId,message};
 }

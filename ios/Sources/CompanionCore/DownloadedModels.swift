@@ -11,10 +11,40 @@ public struct DownloadableModel: Codable, Identifiable, Sendable {
     }
     public let id: String
     public let label: String
+    /// Who made the model, which can differ from who converted it.
+    public let maker: String
+    /// One plain sentence on what the model is good for.
+    public let description: String
     public let revision: String
     public let files: [File]
     public var downloadBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
     public var weightsBytes: Int64 { files.filter { $0.name.hasSuffix(".safetensors") }.reduce(0) { $0 + $1.bytes } }
+    /// The Hugging Face account the files download from.
+    public var publisher: String { String(id.split(separator: "/").first ?? "") }
+    public var size: Size {
+        if weightsBytes >= 3_500_000_000 { return .large }
+        if weightsBytes >= 1_500_000_000 { return .medium }
+        return .small
+    }
+    public enum Size: Int, CaseIterable, Sendable {
+        case large, medium, small
+        public var title: String {
+            switch self {
+            case .large: "Most capable"
+            case .medium: "Balanced"
+            case .small: "Small and fast"
+            }
+        }
+    }
+    /// The catalog grouped by size, largest first, A to Z within each group.
+    /// Ranking for the recommendation still follows the catalog's own order.
+    public static func grouped(_ models: [DownloadableModel] = catalog) -> [(size: Size, models: [DownloadableModel])] {
+        Size.allCases.compactMap { size in
+            let group = models.filter { $0.size == size }
+                .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+            return group.isEmpty ? nil : (size, group)
+        }
+    }
     public var storageKey: String { id.replacingOccurrences(of: "/", with: "--") + "-" + revision }
     public var requiredWorkingBytes: Int64 { Int64(Double(weightsBytes) * 1.25) + 512 * 1024 * 1024 }
     /// The best-ranked model that fits this phone, falling back to one that
@@ -38,6 +68,20 @@ public struct DownloadableModel: Codable, Identifiable, Sendable {
               let models = try? JSONDecoder().decode([DownloadableModel].self, from: data) else { return [] }
         return models
     }()
+    /// Speech models that read replies aloud in voice mode. Kept apart from
+    /// `catalog` so they never show up as chat models.
+    public static let voiceCatalog: [DownloadableModel] = {
+        guard let url = Bundle.module.url(forResource: "local-audio-models", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let models = try? JSONDecoder().decode([DownloadableModel].self, from: data) else { return [] }
+        return models
+    }()
+    /// A manifest file name stays inside the model's folder: relative, no
+    /// empty, `.` or `..` parts. Subfolders such as `audio_detokenizer/` are fine.
+    public static func isSafeFileName(_ name: String) -> Bool {
+        guard !name.isEmpty, !name.hasPrefix("/"), !name.contains("\\") else { return false }
+        return name.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
 }
 
 public enum LocalModelMemoryFit: String, Sendable {
@@ -196,7 +240,9 @@ public actor DownloadedModelStore {
                   response.url?.scheme == "https" else { throw DownloadedModelError.invalidDownload }
             try Self.verify(temporary, file: file)
             try Task.checkCancellation()
-            try fm.moveItem(at: temporary, to: staging.appendingPathComponent(file.name))
+            let target = staging.appendingPathComponent(file.name)
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.moveItem(at: temporary, to: target)
             completed += file.bytes
             progress(completed, model.downloadBytes)
         }
@@ -221,6 +267,7 @@ public actor DownloadedModelStore {
         }
     }
     private func valid(_ model: DownloadableModel) -> Bool {
-        DownloadableModel.catalog.contains { $0.id == model.id && $0.revision == model.revision && $0.files.map(\.sha256) == model.files.map(\.sha256) && $0.files.map(\.name) == model.files.map(\.name) && $0.files.map(\.bytes) == model.files.map(\.bytes) }
+        guard model.files.allSatisfy({ DownloadableModel.isSafeFileName($0.name) }) else { return false }
+        return (DownloadableModel.catalog + DownloadableModel.voiceCatalog).contains { $0.id == model.id && $0.revision == model.revision && $0.files.map(\.sha256) == model.files.map(\.sha256) && $0.files.map(\.name) == model.files.map(\.name) && $0.files.map(\.bytes) == model.files.map(\.bytes) }
     }
 }

@@ -33,6 +33,7 @@ function makeMemory(env: NodeJS.ProcessEnv = {}): NexusMemory {
     env,
     platform: "darwin",
     log: () => undefined,
+    retry: { random: () => 0, sleep: async () => undefined },
   });
   memories.push(memory);
   return memory;
@@ -469,7 +470,7 @@ describe("offline queue", () => {
     before.recordTurn(turn({ turnId: "offline-2" }));
     expect(await before.flush()).toBe(0);
     expect(before.status()).toMatchObject({ pending: 2, failed: 0 });
-    expect(before.status().lastError).toMatch(/not reachable/);
+    expect(before.status().lastError).toMatch(/Atomic could not reach Nexus|Nexus answered with a server error|did not answer in time/);
     before.stop();
 
     nexus.setDown(false);
@@ -628,7 +629,8 @@ describe("recordWatchSession", () => {
 });
 
 describe("unavailable back-off", () => {
-  const MIN = 60_000;
+  const SEC = 1_000;
+  const FAST = { retry: { random: () => 0, sleep: async () => undefined } };
 
   function brokenMemory() {
     let now = 1_700_000_000_000;
@@ -640,29 +642,43 @@ describe("unavailable back-off", () => {
       },
       close: async () => undefined,
     };
-    const memory = new NexusMemory({ dataDir: dir, config: () => cfg, mdm: () => mdm, env: {}, platform: "darwin", log: () => undefined, clientFor: () => client, now: () => now });
+    const memory = new NexusMemory({ dataDir: dir, config: () => cfg, mdm: () => mdm, env: {}, platform: "darwin", log: () => undefined, clientFor: () => client, now: () => now, ...FAST });
     memories.push(memory);
     const call = () => memory.getClient()!.call("memory_search", { query: "x" });
     return { call, advance: (ms: number) => { now += ms; }, fix: (ok: boolean) => { broken = !ok; } };
   }
 
-  it("says how long the wait is, and climbs 1, 5, 15, 30 minutes only while the outage lasts", async () => {
+  it("says how long the wait is, and climbs 15 s, 30 s, 1 min, 2 min (the cap) only while the outage lasts", async () => {
     const m = brokenMemory();
     await expect(m.call()).rejects.toThrow("fetch failed");
-    await expect(m.call()).rejects.toThrow("waiting before trying Nexus again (next try in 1 min)");
-    m.advance(MIN);
+    await expect(m.call()).rejects.toThrow("waiting before trying Nexus again (next try in 15 s)");
+    m.advance(15 * SEC);
     await expect(m.call()).rejects.toThrow("fetch failed");
-    await expect(m.call()).rejects.toThrow("(next try in 5 min)");
-    m.advance(5 * MIN);
+    await expect(m.call()).rejects.toThrow("(next try in 30 s)");
+    m.advance(30 * SEC);
     await expect(m.call()).rejects.toThrow("fetch failed");
-    m.advance(15 * MIN);
+    await expect(m.call()).rejects.toThrow("(next try in 1 min)");
+    m.advance(60 * SEC);
     await expect(m.call()).rejects.toThrow("fetch failed");
-    m.advance(10 * MIN);
-    await expect(m.call()).rejects.toThrow("(next try in 20 min)");
-    // Still down at the end of the longest wait: stays at 30, does not reset.
-    m.advance(20 * MIN);
+    await expect(m.call()).rejects.toThrow("(next try in 2 min)");
+    // Still down at the end of the longest wait: stays at 2 minutes, does not climb.
+    m.advance(120 * SEC);
     await expect(m.call()).rejects.toThrow("fetch failed");
-    await expect(m.call()).rejects.toThrow("(next try in 30 min)");
+    await expect(m.call()).rejects.toThrow("(next try in 2 min)");
+    m.advance(120 * SEC);
+    await expect(m.call()).rejects.toThrow("fetch failed");
+    await expect(m.call()).rejects.toThrow("(next try in 2 min)");
+  });
+
+  it("the wait never passes two minutes however long Nexus stays down, and names the cause", async () => {
+    const m = brokenMemory();
+    for (let i = 0; i < 12; i += 1) {
+      await expect(m.call()).rejects.toThrow("fetch failed");
+      m.advance(120 * SEC);
+    }
+    const error = await m.call().catch((e: unknown) => e as Error);
+    expect(error.message).toMatch(/could not reach Nexus \(unreachable\)/);
+    await expect(m.call()).rejects.toThrow(/next try in 2 min/);
   });
 
   it("does not trip on one failed initialize, and trips after the retry fails too", async () => {
@@ -676,7 +692,7 @@ describe("unavailable back-off", () => {
       },
       close: async () => undefined,
     };
-    const memory = new NexusMemory({ dataDir: dir, config: () => cfg, mdm: () => mdm, env: {}, platform: "darwin", log: () => undefined, clientFor: () => flaky, now: () => now });
+    const memory = new NexusMemory({ dataDir: dir, config: () => cfg, mdm: () => mdm, env: {}, platform: "darwin", log: () => undefined, clientFor: () => flaky, now: () => now, ...FAST });
     memories.push(memory);
     const call = () => memory.getClient()!.call("memory_search", { query: "x" });
     await expect(call()).resolves.toEqual({ ok: true });
@@ -691,7 +707,7 @@ describe("unavailable back-off", () => {
       },
       close: async () => undefined,
     };
-    const blocked = new NexusMemory({ dataDir: dir, config: () => cfg, mdm: () => mdm, env: {}, platform: "darwin", log: () => undefined, clientFor: () => dead, now: () => now });
+    const blocked = new NexusMemory({ dataDir: dir, config: () => cfg, mdm: () => mdm, env: {}, platform: "darwin", log: () => undefined, clientFor: () => dead, now: () => now, ...FAST });
     memories.push(blocked);
     const deadCall = () => blocked.getClient()!.call("memory_search", { query: "x" });
     await expect(deadCall()).rejects.toThrow("initialize failed");
@@ -700,16 +716,16 @@ describe("unavailable back-off", () => {
     expect(m).toBe(2);
   });
 
-  it("treats a lone blip after a quiet hour as a new outage: one minute, not thirty", async () => {
+  it("treats a lone blip after a quiet spell as a new outage: 15 seconds, not two minutes", async () => {
     const m = brokenMemory();
-    for (const wait of [1, 5, 15, 30]) {
+    for (const wait of [15, 30, 60, 120]) {
       await expect(m.call()).rejects.toThrow("fetch failed");
-      m.advance(wait * MIN);
+      m.advance(wait * SEC);
     }
-    m.advance(2 * 60 * MIN);
+    m.advance(60 * 60 * SEC);
     await expect(m.call()).rejects.toThrow("fetch failed");
-    await expect(m.call()).rejects.toThrow("(next try in 1 min)");
-    m.advance(MIN);
+    await expect(m.call()).rejects.toThrow("(next try in 15 s)");
+    m.advance(15 * SEC);
     m.fix(true);
     await expect(m.call()).resolves.toEqual({ ok: true });
   });

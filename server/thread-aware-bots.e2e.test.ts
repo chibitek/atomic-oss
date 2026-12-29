@@ -210,6 +210,7 @@ beforeAll(async () => {
     `await import(${JSON.stringify(pathToFileURL(FAKE_CLAUDE).href)});`,
   ].join("\n"), { mode: 0o700 });
   writeFileSync(join(data, "config.json"), JSON.stringify({
+    features: { allBotCollaboration: true },
     threads: { maxConcurrentPerBot: 2 },
     instances: {
       gated: {

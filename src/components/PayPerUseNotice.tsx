@@ -24,7 +24,8 @@ interface CardProps {
 
 export function PayPerUseNoticeCard({ episode, busy, error, onKeepGoing, onChoose }: CardProps) {
   const keepGoing = useRef<HTMLButtonElement>(null);
-  // Take focus once, so Enter keeps going and Escape closes; hand it back
+  // Take focus once, so Enter keeps going and Escape closes (on the Private
+  // Bot's notice, it pauses instead of agreeing to spend); hand it back
   // to wherever the person was when the card goes.
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -42,7 +43,9 @@ export function PayPerUseNoticeCard({ episode, busy, error, onKeepGoing, onChoos
       onKeyDown={(event) => {
         if (event.key === "Escape" && !busy) {
           event.stopPropagation();
-          onKeepGoing();
+          // The Private Bot's notice asks before spending: closing it is not a yes.
+          if (episode.scope === "personal") onChoose("pause");
+          else onKeepGoing();
         }
       }}
       className="animate-panel-in fixed bottom-4 right-4 z-50 w-[340px] max-w-[calc(100vw-32px)] rounded-2xl border border-hairline/40 bg-panel/85 p-4 shadow-2xl shadow-black/40 backdrop-blur-xl backdrop-saturate-150"

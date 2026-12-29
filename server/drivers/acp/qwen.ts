@@ -209,6 +209,7 @@ export function qwenApprovalArgs(fullAuto: boolean, approvalMode: string | undef
   if (fullAuto) return ["--yolo"];
   if (approvalMode === "auto") return ["--approval-mode", "auto"];
   if (approvalMode === "edits") return ["--approval-mode", "auto-edit"];
+  if (approvalMode === "full") return ["--approval-mode", "default"]; // Atomic answers, whatever Qwen's own settings say
   return [];
 }
 

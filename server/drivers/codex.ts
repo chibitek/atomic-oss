@@ -1,12 +1,8 @@
+import { recoverCodexMcpCatalog } from "./codex-mcp-recovery.ts";
 import { namedApprovalParams } from "./codex-approval-presets.ts";
 import { codexToolSurfaceArgs } from "./codex-tool-surface.ts";
 import { codexImage } from "./codex-image.ts";
-// Official Codex app-server over newline-delimited JSON-RPC on stdio.
-// Completion comes from turn/completed; native approval requests become
-// canonical request.opened events answered through respondToRequest.
-//
-// resumeCursor is the codex thread id; a later turn tries thread/resume
-// and preserves that history or reports a failed resume.
+// Codex JSON-RPC driver: canonical events/approvals, with native thread resume.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { codexPersonalSetupOffArgs } from "./codex-personal.ts";
@@ -42,10 +38,12 @@ import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
 import { codexDeveloperInstructions, syncCodexInstructions } from "./codex-instructions.ts";
 import { volatileNote, volatileSectionsOf, withNote, type DeliveredVolatile } from "./volatile-notes.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
+import { codexStop } from "./god-mode-stops.ts";
 import { CodexDeviceAuthController } from "./codex-device-auth.ts";
 import { codexAccountEmail } from "./codex-identity.ts";
 import { classifyResumeFailure, mayReplay, recoveryPromptFor } from "../resume-recovery.ts";
 import { extractMcpImages } from "../mcp-tool-images.ts";
+import { codexRetryHttpStatus, codexReviewNotices } from "./codex-notices.ts";
 
 export { decodeCodexSelection, readCodexModelCatalog, STATIC_CODEX_MODELS } from "./codex-catalog.ts";
 
@@ -65,17 +63,6 @@ class CodexRpcError extends Error {
 /** A Codex error message, bounded to 400 characters. When its words carry
  * no reset but `codexErrorInfo` does (a `resets_at` on usageLimitExceeded),
  * that reset is kept on the end, so the harness rests Codex until then. */
-/** The HTTP status Codex reports inside a retry notice's codexErrorInfo
- * ({"responseStreamDisconnected": {"httpStatusCode": 401}}), if any. */
-export function codexRetryHttpStatus(info: unknown): number | undefined {
-  if (!info || typeof info !== "object" || Array.isArray(info)) return undefined;
-  for (const value of Object.values(info as Record<string, unknown>)) {
-    const status = value && typeof value === "object" ? (value as Record<string, unknown>).httpStatusCode : undefined;
-    if (typeof status === "number") return status;
-  }
-  return undefined;
-}
-
 export function withCodexReset(message: string, info: unknown): string {
   const hint = parseResetAt(message) === undefined ? resetHintFromData(info) : undefined;
   if (!hint) return message.slice(0, 400);
@@ -961,12 +948,10 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           send({ jsonrpc: "2.0", id: msg.id, result: permissionResult(false) });
           return;
         }
-        if (autoAcceptPermissions && isPermission && !serverConfirm) {
-          return send({
-            jsonrpc: "2.0",
-            id: msg.id,
-            result: permissionResult(true),
-          });
+        const answersItself = autoAcceptPermissions && isPermission && !serverConfirm;
+        const stop = answersItself ? codexStop(tool, isMcpPermission ? params?._meta?.tool_params : params.command, turn.cwd) : null;
+        if (answersItself && !stop) {
+          return send({ jsonrpc: "2.0", id: msg.id, result: permissionResult(true) });
         }
         const requestId = newId();
         const summary =
@@ -1020,13 +1005,14 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           choices,
           approvalScope: controlsHost ? "local-computer" : undefined,
           requiresExplicitApproval: isAdditionalPermission || serverConfirm !== null || undefined,
-          ...(mcpToolRef ? { mcpTool: mcpToolRef } : {}),
+          ...(mcpToolRef ? { mcpTool: mcpToolRef } : {}), ...(stop ? { stop } : {}),
         });
       };
 
+      const reviews = codexReviewNotices((message) => emit({ ...base(threadId, turnId), type: "runtime.error", message }));
       const handleNotification = (msg: any) => {
         const p = msg.params ?? {};
-        if (msg.method === "mcpServer/startupStatus/updated") return noteCodexMcpStartup(p, customByMountName);
+        if (msg.method === "mcpServer/startupStatus/updated") return noteCodexMcpStartup(p, customByMountName, undefined, threadId, true);
         // An app-server also emits notifications for native helper threads. Only this
         // request's parent may write its transcript/usage or settle its run. Requests still use
         // the approval broker above, including helper requests; ignoring child *notifications* must not grant tools.
@@ -1059,8 +1045,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           }
           const eventTurnId = msg.method === "turn/started" || msg.method === "turn/completed"
             ? p.turn?.id : p.turnId;
-          if (eventTurnId !== codexTurnId) return;
+          // guardianWarning is thread-scoped in Codex 0.147; this child
+          // process belongs to one app turn. Never admit a mismatched turnId.
+          if (eventTurnId !== codexTurnId && !(msg.method === "guardianWarning" && eventTurnId === undefined)) return;
         }
+        reviews.handle(msg.method, p);
         switch (msg.method) {
           // token-level chat text; the item/completed frame follows with the
           // whole message, so its delta is only a fallback when none streamed
@@ -1505,6 +1494,10 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           startedModel = started?.model ?? null;
         }
         if (!codexThreadId) throw new Error("Codex did not return a native thread id");
+        await recoverCodexMcpCatalog({ mounts: customByMountName, threadId, nativeThreadId: codexThreadId, request,
+          cancelled: () => stopRequested || state.settled || abandoned,
+          waiting: () => emit({ ...base(threadId, turnId), type: "item.completed", itemType: "assistant_text", text: "A configured connector is missing from the tool catalog. Atomic is retrying its connection before starting this request." }), notice: (text) => emit({ ...base(threadId, turnId), type: "item.completed", itemType: "assistant_text", text }) });
+        if (stopRequested || state.settled || abandoned) return;
         await syncCodexInstructions(threadId, codexThreadId, developerInstructions, resumedNativeThread, request);
         emit({ ...base(threadId, turnId), type: "session.started", sessionId: codexThreadId, model: startedModel ?? turn.model ?? null, modelEvidenceLevel: startedModel ? "session-reported" : "requested-only", ...(rebuiltFromReplay ? { rebuilt: true } : {}) });
         const note = turn.systemStable !== undefined
@@ -1529,8 +1522,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             // back. The app-server offers no way to clear a level either:
             // "" is rejected outright and thread/start takes no effort at
             // all. So a thread keeps the last level it was sent until it is
-            // sent another, and choosing Default lands on the bot's next new
-            // thread rather than the current one.
+            // sent another; back on Default, the harness gives a thread that
+            // holds a level a new thread instead of resuming it (server/index.ts).
             ...(turn.effort ? { effort: turn.effort } : {}),
           });
         };

@@ -47,6 +47,8 @@ interface Entry {
   heldSinceMs: number | null;
   helpReason: string | null;
   helpRequestId: string | null;
+  /** What a refused action is told when this hold is not a person driving. */
+  holdReason?: string;
   /** Opaque workspace lease. It is deliberately absent from every snapshot. */
   controlLeaseId: string | null;
 }
@@ -90,8 +92,9 @@ export class ComputerControl {
   }
 
   /** Atomically take or re-check a workspace-owned hold. The opaque lease is
-   * never returned in a snapshot, broadcast, or API response. */
-  acquireLease(botId: string, controlLeaseId: string): ControlLeaseResult {
+   * never returned in a snapshot, broadcast, or API response. `holdReason` is
+   * set by a holder that is not a person driving (Atomic Live). */
+  acquireLease(botId: string, controlLeaseId: string, holdReason?: string): ControlLeaseResult {
     const entry = this.entries.get(botId);
     if (entry?.heldSinceMs != null) {
       return {
@@ -105,8 +108,15 @@ export class ComputerControl {
       helpReason: entry?.helpReason ?? null,
       helpRequestId: entry?.helpRequestId ?? null,
       controlLeaseId,
+      ...(holdReason ? { holdReason } : {}),
     });
     return { snapshot: this.changed(botId), owned: true, acquired: true };
+  }
+
+  /** Why the bot is held, when the holder is not a person driving. */
+  holdReason(botId: string): string | undefined {
+    const entry = this.entries.get(botId);
+    return entry?.heldSinceMs != null ? entry.holdReason : undefined;
   }
 
   /** The person hands the wheel back. Also settles any open help request —

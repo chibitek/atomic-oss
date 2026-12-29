@@ -1,6 +1,7 @@
-// The Teams view: the sidebar's section tree (Pinned, Group chats, Bot
-// threads, Bots, and each named team), with collapse and drag-to-reorder.
-// Moved out of Sidebar.tsx unchanged when the Chats view became the default.
+// The Teams view: the sidebar's section tree (the orchestrator's General
+// team, Pinned, Group chats, Bot threads, and each named team), with
+// collapse and drag-to-reorder. Moved out of Sidebar.tsx when the Chats
+// view became the default.
 import { useRef, useState, type MutableRefObject } from "react";
 import { Plus } from "lucide-react";
 import { useStore, type Bot, type Group } from "@/state/store";
@@ -16,8 +17,8 @@ import {
 } from "@/lib/sidebar-preferences";
 import {
   BOT_CHATS_SECTION_ID,
-  BOTS_SECTION_ID,
   CHANNELS_SECTION_ID,
+  GENERAL_SECTION_ID,
   PINNED_SECTION_ID,
   mergeSectionOrder,
   moveSection,
@@ -34,6 +35,8 @@ import {
   type SectionDropPlace,
 } from "@/lib/sidebar-layout";
 import { sidebarSectionAttention } from "@/lib/sidebar-attention";
+import { sortSidebarBots, sortSidebarGroups } from "@/lib/sidebar-bot-sort";
+import { useSidebarBotSort } from "./SidebarBotSortMenu";
 import { MIN_QUERY } from "./SearchResults";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { sidebarBotActivityTasks } from "./SidebarBotActivity";
@@ -46,7 +49,7 @@ const SECTION_LABEL_KEYS: Record<string, LocaleKey> = {
   [PINNED_SECTION_ID]: "sidebar.section.pinned",
   [CHANNELS_SECTION_ID]: "sidebar.section.channels",
   [BOT_CHATS_SECTION_ID]: "sidebar.section.botChats",
-  [BOTS_SECTION_ID]: "sidebar.section.bots",
+  [GENERAL_SECTION_ID]: "settings.section.general",
 };
 
 /** The four built-in section names come from the catalog; a section someone
@@ -93,6 +96,8 @@ export function SidebarTreeView({
   const { state } = useStore();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const q = query.trim().toLowerCase();
+  // Manual keeps the tree's stored and pin order.
+  const sort = useSidebarBotSort();
   const [draggingSectionId, setDraggingSectionId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; place: SectionDropPlace } | null>(null);
   const [reorderAnnouncement, setReorderAnnouncement] = useState("");
@@ -122,10 +127,11 @@ export function SidebarTreeView({
     if (!sectionNames.includes(group.section!)) sectionNames.push(group.section!);
   }
   const naturalSectionIds = [
+    // General — the orchestrator's own team — leads, like in the Team map.
+    ...(unsectionedChief || unsectionedBots.length > 0 ? [GENERAL_SECTION_ID] : []),
     ...(pinnedBots.length > 0 ? [PINNED_SECTION_ID] : []),
     ...(unsectionedRooms.length > 0 ? [CHANNELS_SECTION_ID] : []),
     ...(botChats.length > 0 ? [BOT_CHATS_SECTION_ID] : []),
-    ...(unsectionedBots.length > 0 ? [BOTS_SECTION_ID] : []),
     ...sectionNames.map(userSectionId),
   ];
   const sectionIds = orderedSidebarSections(naturalSectionIds, sectionOrder);
@@ -208,21 +214,14 @@ export function SidebarTreeView({
           {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
             <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("sidebar.noMatch", { query })}</div>
           )}
-          {unsectionedChief && (
-            <div className="mb-1.5">
-              <BotListItem
-                bot={unsectionedChief}
-                density={density}
-                query={q}
-                onMenu={setMenu}
-              />
-            </div>
-          )}
           {sectionIds.map((id, index) => {
             const sectionName = userSectionName(id);
-            const sectionChiefItems = sectionName
-              ? sectionChiefs.filter((bot) => bot.section === sectionName)
-              : [];
+            const general = id === GENERAL_SECTION_ID;
+            const sectionChiefItems = general
+              ? unsectionedChief ? [unsectionedChief] : []
+              : sectionName
+                ? sectionChiefs.filter((bot) => bot.section === sectionName)
+                : [];
             const sectionGroupItems =
               id === CHANNELS_SECTION_ID
                 ? unsectionedRooms
@@ -234,18 +233,21 @@ export function SidebarTreeView({
             const sectionBotItems =
               id === PINNED_SECTION_ID
                 ? pinnedBots
-                : id === BOTS_SECTION_ID
+                : general
                   ? unsectionedBots
                   : sectionName
                     ? sectionedBots.filter((bot) => bot.section === sectionName)
                     : [];
+            // Chiefs of Staff still lead their team; the sort orders the rest.
+            const sortedBotItems = sortSidebarBots(sectionBotItems, sort);
+            const sortedGroupItems = sortSidebarGroups(sectionGroupItems, sort);
             const collapsed = sectionCollapsed(id);
-            const queued = collapsed ? [...sectionChiefItems, ...sectionBotItems].flatMap((bot) =>
+            const queued = collapsed ? [...sectionChiefItems, ...sortedBotItems].flatMap((bot) =>
               sidebarBotActivityTasks(bot, state.pendingQueued).filter((task) => task.queued).map((task) => `${bot.name}: ${task.title}`)) : [];
             const attention = collapsed
               ? sidebarSectionAttention(
-                  [...sectionChiefItems, ...sectionBotItems],
-                  sectionGroupItems,
+                  [...sectionChiefItems, ...sortedBotItems],
+                  sortedGroupItems,
                 )
               : undefined;
             return (
@@ -301,7 +303,7 @@ export function SidebarTreeView({
                         onMenu={setMenu}
                       />
                     ))}
-                    {sectionGroupItems.map((group) => (
+                    {sortedGroupItems.map((group) => (
                       <GroupListItem
                         key={group.id}
                         group={group}
@@ -310,7 +312,7 @@ export function SidebarTreeView({
                         onMenu={setRoomMenu}
                       />
                     ))}
-                    {sectionBotItems.map((bot) => (
+                    {sortedBotItems.map((bot) => (
                       <BotListItem
                         key={bot.id}
                         bot={bot}
@@ -319,12 +321,15 @@ export function SidebarTreeView({
                         onMenu={setMenu}
                       />
                     ))}
-                    {!remoteClient && sectionName && layoutInteractive && (
-                      <button onClick={() => setMoveToTeam(sectionName)} aria-label={t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBotsIn" : "team.addBotsTo", { name: sectionName })}
+                    {!remoteClient && (sectionName || general) && layoutInteractive && (() => {
+                      // General's dialog is the move flow, so it only ever
+                      // adds; named teams add and remove their members.
+                      const manage = Boolean(sectionName) && state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName);
+                      return <button onClick={() => setMoveToTeam(sectionName ?? "")} aria-label={t(manage ? "team.manageBotsIn" : "team.addBotsTo", { name: sectionLabel(id) })}
                         className="mx-3 my-1 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink">
-                        <Plus size={13} /> {t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBots" : "team.addBots")}
-                      </button>
-                    )}
+                        <Plus size={13} /> {t(manage ? "team.manageBots" : "team.addBots")}
+                      </button>;
+                    })()}
                   </>
                 )}
                 {dropTarget?.id === id && dropTarget.place === "after" && draggingSectionId !== id && (

@@ -53,7 +53,7 @@ export function computeCredentialRefreshBackoff(attempt: number, random: () => n
  * list for the retry classifier and for the ACP session/set_model fallback
  * (drivers/acp/core.ts), so a new phrasing is added in one place. */
 const MODEL_REJECTION =
-  /\bmodel not found\b|\b(?:unknown|unsupported|invalid|unrecognized|no such) model\b|\bdoes not exist for model\b|\brejected model\b|\bmodel(?: id)? (?:is )?(?:not (?:found|available|supported|allowed)|unknown|invalid)\b/i;
+  /\bmodel not found\b|\b(?:unknown|unsupported|invalid|unrecognized|no such) model\b|\bdoes not exist for model\b|\brejected model\b|\bmodel(?: id)? (?:is )?(?:not (?:found|available|supported|allowed)|unknown|invalid)\b|\bmodel\s+["'`]?[\w./:@-]+["'`]?\s+(?:is|was|are)\s+(?:not|no longer)\s+(?:available|supported|found|allowed|offered|enabled)\b/i;
 
 /** True when `error` is the engine refusing the model `requested` itself,
  * not a transport, auth or usage failure dressed up around it. */
@@ -102,6 +102,7 @@ const TERMINAL_PATTERNS: Array<{ pattern: RegExp; reason: TerminalReason }> = [
   // interrupt/cancel vocabulary from the drivers' own stop paths — a turn the
   // user stopped must never come back as an auto-retry
   { pattern: /\b(?:interrupted|cancelled by user)\b/i, reason: "interrupted" },
+  { pattern: /\bcertificate[ _]verify[ _]failed\b/i, reason: "unknown" },
 ];
 
 /** A CLI exit report, as drivers assemble it from a child process's close
@@ -197,13 +198,17 @@ export function interruptibleDelay(ms: number, signal?: AbortSignal): BackoffWai
   let timer: ReturnType<typeof setTimeout> | null = null;
   let onCancel: (() => void) | null = null;
   const promise = new Promise<"elapsed" | "cancelled">((resolve) => {
-    timer = setTimeout(() => resolve("elapsed"), Math.max(1, ms));
-    timer.unref?.();
-    if (signal?.aborted) return resolve("cancelled");
-    onCancel = () => {
-      clearTimeout(timer!);
-      resolve("cancelled");
+    const settle = (result: "elapsed" | "cancelled") => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      if (onCancel) signal?.removeEventListener("abort", onCancel);
+      onCancel = null;
+      resolve(result);
     };
+    onCancel = () => settle("cancelled");
+    if (signal?.aborted) return settle("cancelled");
+    timer = setTimeout(() => settle("elapsed"), Math.max(1, ms));
+    timer.unref?.();
     signal?.addEventListener("abort", onCancel, { once: true });
   });
   return {

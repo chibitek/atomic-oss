@@ -44,12 +44,12 @@
       {
         "bytes": 53370,
         "file": "assets/page-01-4f5668c5-fc4a-44e0-bc5e-a664189d3c31-800w.jpg",
-        "original_url": "https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/4f5668c5-fc4a-44e0-bc5e-a664189d3c31_800w.jpg"
+        "original_url": "https://storage.example.invalid/storage/v1/object/public/assets/assets/4f5668c5-fc4a-44e0-bc5e-a664189d3c31_800w.jpg"
       },
       {
         "bytes": 55628,
         "file": "assets/page-02-0d868fef-f560-45ca-ab35-5dad4fc29059-800w.webp",
-        "original_url": "https://hoirqrkdgbmvpwutwuwj.supabase.co/storage/v1/object/public/assets/assets/0d868fef-f560-45ca-ab35-5dad4fc29059_800w.webp"
+        "original_url": "https://storage.example.invalid/storage/v1/object/public/assets/assets/0d868fef-f560-45ca-ab35-5dad4fc29059_800w.webp"
       },
       {
         "bytes": 407279,

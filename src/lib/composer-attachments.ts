@@ -1,12 +1,16 @@
 // What is attached to the next message: text too long for the input or a
 // file dropped onto the window. Chips fold back into a normal prompt on
 // send, so every driver receives the same message shape.
+import { transcriptBlockStarting, transcriptFenceMarker, type TranscriptBlock, type TranscriptFence } from "./transcript-blocks.ts";
+
 export type PasteAttachment = {
   kind: "paste";
   id: string;
   text: string;
   size: number;
   lines: number;
+  /** Show and tell: `text` is the block about what was pointed at, and this is its chip. */
+  pointed?: string;
 };
 
 export type FileAttachment = {
@@ -117,7 +121,7 @@ export function fileAttachment(name: string, path: string, size: number): FileAt
 /** Matches the server's IMAGE_MAX_BYTES — checked client-side so an
  * oversized paste is refused before the upload starts, not mid-stream. */
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
-export const FILE_MAX_BYTES = 25 * 1024 * 1024;
+export const FILE_MAX_BYTES = 1024 * 1024 * 1024;
 
 const DOCUMENT_MIMES: Readonly<Record<string, string>> = {
   txt: "text/plain",
@@ -352,7 +356,7 @@ export async function fileAttachmentFromFile(file: File): Promise<FileAttachment
     (ACCEPTED_AUDIO_MIMES.has(declared) ? declared : AUDIO_MIMES_BY_EXTENSION[extension]) ??
     (/^[\w.+-]+\/[\w.+-]+$/.test(declared) ? declared : "application/octet-stream");
   if (file.size > FILE_MAX_BYTES) {
-    throw Object.assign(new Error(`${file.name} exceeds 25 MB`), { status: 413 });
+    throw Object.assign(new Error(`${file.name} exceeds 1 GB`), { status: 413 });
   }
   const uploadId = newUploadId();
   const saved = await uploadWithRetry<{ path: string; name: string; bytes: number }>(
@@ -371,6 +375,11 @@ export function pasteAttachment(text: string): PasteAttachment {
   // measured once, here: a chip re-renders on every keystroke in the
   // composer, and encoding half a megabyte each time would be felt
   return { kind: "paste", id, text, size: byteLength(text), lines: countLines(text) };
+}
+
+/** What the person pointed at on their screen, already written as its block (electron/point-protocol.mjs). */
+export function pointedAttachment(label: string, block: string): PasteAttachment {
+  return { ...pasteAttachment(block), pointed: label };
 }
 
 /** Move a pasted attachment into the editable composer draft without
@@ -451,7 +460,9 @@ export function formatSize(bytes: number): string {
 export function composeMessage(text: string, attachments: Attachment[]): string {
   const parts = [text.trim()];
   attachments.forEach((a, i) => {
-    if (a.kind === "paste") {
+    if (a.kind === "paste" && a.pointed) {
+      parts.push(a.text);
+    } else if (a.kind === "paste") {
       parts.push(`<pasted-text index="${i + 1}">\n${a.text}\n</pasted-text>`);
     } else if (a.kind === "image") {
       parts.push(`<attached-image path="${escapeAttribute(a.path)}" name="${escapeAttribute(a.name)}" />`);
@@ -491,6 +502,8 @@ export type TranscriptAttachments = {
   display: string;
   images: TranscriptImageAttachment[];
   files: TranscriptFileAttachment[];
+  /** What was pointed at with Show and tell, by its chip's words. */
+  pointed?: string[];
 };
 
 /** Decode only entities emitted by escapeAttribute. A second encoded pass
@@ -529,114 +542,17 @@ export function isPrivateAttachmentPath(path: string): boolean {
     .test(attachmentBasename(path));
 }
 
-type TranscriptFence = {
-  marker: "`" | "~";
-  length: number;
-};
-
-type TranscriptBlock =
-  | { kind: "untilBlank" }
-  | { kind: "untilToken"; closingToken: string };
-
-/** Recognise CommonMark-style fenced code without pulling a Markdown parser
- * into the composer bundle. An unterminated fence deliberately protects the
- * rest of the message: examples must never turn into actionable attachments. */
-function transcriptFenceMarker(line: string): (TranscriptFence & { remainder: string }) | null {
-  let index = 0;
-  while (index < line.length && index < 4 && line[index] === " ") index += 1;
-  if (index > 3) return null;
-  const marker = line[index];
-  if (marker !== "`" && marker !== "~") return null;
-  const start = index;
-  while (index < line.length && line[index] === marker) index += 1;
-  const length = index - start;
-  if (length < 3) return null;
-  return { marker, length, remainder: line.slice(index) };
-}
-
-const COMMONMARK_BLOCK_TAGS = [
-  "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col",
-  "colgroup", "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure",
-  "footer", "form", "frame", "frameset", "h[1-6]", "head", "header", "hr", "html", "iframe", "legend",
-  "li", "link", "main", "menu", "menuitem", "nav", "noframes", "ol", "optgroup", "option", "p",
-  "param", "search", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title",
-  "tr", "track", "ul",
-].join("|");
-
-const COMMONMARK_TYPE_1 = /^ {0,3}<(script|pre|style|textarea)(?:[\t ]|>|$)/i;
-const COMMONMARK_TYPE_6 = new RegExp(
-  `^ {0,3}</?(?:${COMMONMARK_BLOCK_TAGS})(?:[\\t ]|/?>|$)`,
-  "i",
-);
-const HTML_ATTRIBUTE_NAME = "[A-Za-z_:][A-Za-z0-9_.:-]*";
-const HTML_ATTRIBUTE_VALUE = `(?:[^\\s"'=<>\\x60]+|'[^']*'|"[^"]*")`;
-const HTML_ATTRIBUTE = `(?:[\\t ]+${HTML_ATTRIBUTE_NAME}(?:[\\t ]*=[\\t ]*${HTML_ATTRIBUTE_VALUE})?)`;
-const COMMONMARK_TYPE_7 = new RegExp(
-  `^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*${HTML_ATTRIBUTE}*[\\t ]*/?>|</[A-Za-z][A-Za-z0-9-]*[\\t ]*>)[\\t ]*$`,
-);
-
-/** Attachment-looking examples inside CommonMark HTML blocks stay literal.
- * Types 1-5 use their specified terminator; types 6-7 last through the next
- * blank line. The app's pasted-text wrapper is deliberately stronger than a
- * generic custom tag and lasts through its closing tag, including blanks. */
-function transcriptBlockStarting(line: string): TranscriptBlock | null {
-  const lower = line.toLowerCase();
-  const commentStart = lower.indexOf("<!--");
-  if (commentStart >= 0 && lower.indexOf("-->", commentStart + 4) < 0) {
-    return { kind: "untilToken", closingToken: "-->" };
-  }
-
-  const content = line.match(/^ {0,3}(.*)$/)?.[1];
-  if (content === undefined) return null;
-  const lowerContent = content.toLowerCase();
-
-  const pastedText = /^<pasted-text(?:[\t >]|$)/i.exec(content);
-  if (pastedText) {
-    return lowerContent.includes("</pasted-text>")
-      ? null
-      : { kind: "untilToken", closingToken: "</pasted-text>" };
-  }
-
-  const typeOne = COMMONMARK_TYPE_1.exec(line);
-  if (typeOne) {
-    const closingToken = `</${typeOne[1]!.toLowerCase()}>`;
-    return lower.includes(closingToken)
-      ? null
-      : { kind: "untilToken", closingToken };
-  }
-
-  const processing = lowerContent.indexOf("<?");
-  if (processing === 0) {
-    return lowerContent.indexOf("?>", 2) >= 0
-      ? null
-      : { kind: "untilToken", closingToken: "?>" };
-  }
-  const cdata = lowerContent.indexOf("<![cdata[");
-  if (cdata === 0) {
-    return lowerContent.indexOf("]]>", 9) >= 0
-      ? null
-      : { kind: "untilToken", closingToken: "]]>" };
-  }
-  if (/^<![A-Za-z]/.test(content)) {
-    return content.indexOf(">", 2) >= 0
-      ? null
-      : { kind: "untilToken", closingToken: ">" };
-  }
-
-  if (COMMONMARK_TYPE_6.test(line) || COMMONMARK_TYPE_7.test(line)) {
-    return { kind: "untilBlank" };
-  }
-  return null;
-}
-
 const TRANSCRIPT_ATTACHMENT_TAG =
   /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?[\t ]*\/>[\t ]*$/;
+
+const POINTED_SCREEN_TAG = /^<pointed-screen label="([^"<>\r\n]{1,200})">$/;
 
 /** Split a stored user message into its display text and attachments for
  * transcript rendering. Markdown exports preserve whitespace; bubbles trim it. */
 export function splitTranscriptAttachments(text: string, trimDisplay = true): TranscriptAttachments {
   const images: TranscriptImageAttachment[] = [];
   const files: TranscriptFileAttachment[] = [];
+  const pointed: string[] = [];
   let display = "";
   let fence: TranscriptFence | null = null;
   let block: TranscriptBlock | null = null;
@@ -684,6 +600,13 @@ export function splitTranscriptAttachments(text: string, trimDisplay = true): Tr
           consumed = true;
         }
       }
+      const label = consumed ? null : POINTED_SCREEN_TAG.exec(line)?.[1];
+      const end = label === undefined || label === null ? -1 : text.indexOf("\n</pointed-screen>", lineEnd);
+      if (end >= 0) {
+        pointed.push(label!);
+        cursor = end + "\n</pointed-screen>".length;
+        continue;
+      }
       if (!consumed) block = transcriptBlockStarting(line);
     }
 
@@ -691,7 +614,7 @@ export function splitTranscriptAttachments(text: string, trimDisplay = true): Tr
     cursor = wholeLineEnd;
   }
 
-  return { display: trimDisplay ? display.trim() : display, images, files };
+  return { display: trimDisplay ? display.trim() : display, images, files, ...(pointed.length ? { pointed } : {}) };
 }
 
 /** Kept for callers outside the desktop bundle that used the old helper. */

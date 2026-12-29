@@ -202,6 +202,26 @@ final class TurnErrorCategoryTests: XCTestCase {
         try JSONDecoder().decode(Message.self, from: Data(json.utf8))
     }
 
+    func testTheRetiredToolOperationsLineIsLeftOutOfAChat() throws {
+        let old = "One or more tool operations failed or were denied. See the tool results"
+        func line(_ name: String) throws -> Message {
+            try decodeMessage(#"{"id":"m1","role":"bot","kind":"activity","at":1,"tool":{"name":"\#(name)","ok":false}}"#)
+        }
+        XCTAssertTrue(try line("error: \(old)").isRetiredFailure)
+        XCTAssertTrue(try line("error: One or more tool operations were denied. See").isRetiredFailure)
+        XCTAssertTrue(try line(#"Incident: Scout's run failed: \""# + old).isRetiredFailure)
+        XCTAssertFalse(try line("error: Internal error").isRetiredFailure)
+        XCTAssertFalse(try line("grep '\(old)'").isRetiredFailure)
+
+        var state = CompanionState()
+        state.merge(ThreadPage(messages: [
+            try decodeMessage(#"{"id":"a","role":"bot","kind":"text","text":"Done","at":1}"#),
+            try decodeMessage(#"{"id":"b","parentId":"a","role":"bot","kind":"activity","at":2,"tool":{"name":"error: \#(old)","ok":false}}"#),
+            try decodeMessage(#"{"id":"c","parentId":"b","role":"user","kind":"text","text":"Thanks","at":3}"#),
+        ], activeLeafId: "c"), intoThread: "thread")
+        XCTAssertEqual(state.visibleTranscript(forThread: "thread").map(\.id), ["a", "c"])
+    }
+
     func testTurnErrorLineWithoutCategoryShowsTheComputersTextUnchanged() throws {
         let message = try decodeMessage(#"""
         {"id":"m1","role":"bot","kind":"activity","at":1,

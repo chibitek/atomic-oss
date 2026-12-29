@@ -1,3 +1,6 @@
+import { createModelAccessRecovery, modelAccessRefusal, recoverModelAccess } from "./model-access-recovery.ts";
+import type { EngineCandidate } from "./harness-import/engine-policy.ts";
+import type { ModelSelection } from "../shared/wire.ts";
 import { describe, expect, it, vi } from "vitest";
 import { TeamSetupError, TeamSetupRequestService } from "./team-setup-requests.ts";
 import { BUILTIN_CHIBI_REFUSALS } from "./builtin-chibi.ts";
@@ -5,7 +8,7 @@ import { canAccessTeam, canManagePeer, canReachTeam, reachesEveryTeam } from "./
 import type { BotRecord, OptionCardData } from "./store.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 
-function harness(wiring: { canAccessTeam?: (from: BotRecord, target?: string) => boolean; canManageBot?: (from: BotRecord, target: BotRecord) => boolean } = {}) {
+function harness(wiring: { validateRecoveredModel?: (selection: ModelSelection, current: BotRecord) => string | null; recoverModel?: (selection: ModelSelection, current: BotRecord) => ReturnType<typeof recoverModelAccess>; canAccessTeam?: (from: BotRecord, target?: string) => boolean; canManageBot?: (from: BotRecord, target: BotRecord) => boolean } = {}) {
   const bots: BotRecord[] = [];
   const messages: Array<{ id: string; card?: OptionCardData }> = [];
   const teams = ["", "Work", "Engineering", "Private"];
@@ -457,4 +460,45 @@ describe("team setup by Chibi", () => {
     const outsider = h.bot("Ops", { section: "Private" });
     expect(() => h.propose([{ action: "update", botId: outsider.id, fields: { title: "Operations lead" } }])).toThrow(/authorized/);
   });
+});
+
+it("recovers a provider access mismatch before dispatch and in team setup without transferring grants", async () => {
+  const candidates: EngineCandidate[] = ["claude", "codex"].map(id => ({
+    instanceId: id, driverKind: id === "claude" ? "claudeAgent" : "codex", displayName: id,
+    snapshot: { state: "available", authenticated: true }, capabilities: { agentsMcp: true },
+    models: { default: id === "claude" ? "sonnet" : "gpt-fixture", options: [] },
+  }));
+  const notify = vi.fn();
+  const recovery = createModelAccessRecovery({ enabled: () => true, fallback: bot => bot.modelSelection, notify,
+    request: bot => ({
+      ladder: [{ engine: "claude" }, { engine: "codex" }], modelClass: "Añejo", mayDrop: true,
+      classOf: () => "Añejo", context: { candidates, needsDelegation: true,
+        refuse: modelAccessRefusal(bot, { driver: "claudeAgent", workspaceGrant: false, available: () => true,
+          policy: () => undefined, owner: () => true, provider: () => true }) },
+    }),
+  });
+  const recover = (selection: ModelSelection, bot: BotRecord) => recovery.recover(bot, selection);
+  const h = harness({ recoverModel: recover, validateRecoveredModel: (selection, bot) => recovery.validate(bot, selection) });
+  h.peer.approvalMode = "full";
+  const requested = { instanceId: "codex", model: "gpt-fixture" };
+  // Dispatch uses the identical decision, without touching the stored grant.
+  expect(recovery.forTurn(h.peer, requested)).toEqual(h.peer.modelSelection);
+  expect(notify).toHaveBeenCalledTimes(1);
+  const proposal = h.propose([{ action: "update", botId: h.peer.id, fields: { modelSelection: requested } }]);
+  expect(proposal.detail).toContain("requested codex/gpt-fixture; effective claude/sonnet");
+  const result = await h.resolve(proposal.requestId);
+  expect(result?.result.state).toBe("applied");
+  expect(h.peer).toMatchObject({ approvalMode: "full", modelSelection: { instanceId: "claude", model: "sonnet" } });
+  // A stale current pin is checked too, rather than exempted as its own engine.
+  h.peer.approvalMode = "edits";
+  h.peer.modelSelection = requested;
+  expect(recovery.forTurn(h.peer, requested)).toEqual({ instanceId: "claude", model: "sonnet" });
+  expect(h.peer.approvalMode).toBe("edits");
+  h.peer.approvalMode = "full";
+  h.peer.modelSelection = { instanceId: "claude", model: "sonnet" };
+  // An unavailable authorized model must not make the forbidden one eligible.
+  const stale = h.propose([{ action: "update", botId: h.peer.id, fields: { modelSelection: requested } }]);
+  candidates[0].snapshot.authenticated = false;
+  expect((await h.resolve(stale.requestId))?.result.state).toBe("cancelled");
+  expect(() => recover(requested, h.peer)).toThrow("No authorized available replacement model");
 });

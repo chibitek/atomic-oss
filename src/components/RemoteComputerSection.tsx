@@ -3,6 +3,7 @@ import { t } from "@/lib/i18n";
 import { Laptop, Loader2, Unplug } from "lucide-react";
 import { Card } from "./SettingsPrimitives";
 import { isDesktopPairingLink } from "../lib/companion-pairing";
+import { LinkedDesktopSection } from "./LinkedDesktopSection";
 
 const inputClass =
   "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] text-ink placeholder:text-ink-secondary focus:border-hairline focus:outline-none";
@@ -99,7 +100,7 @@ export function RemoteComputerSection() {
     }
   };
 
-  return (
+  return (<>
     <Card
       title={state.active ? t("remote.client.active") : t("remote.client.idle")}
       subtitle={t("remote.client.subtitle")}
@@ -224,5 +225,7 @@ export function RemoteComputerSection() {
       )}
       {state.active && error ? <p role="alert" className="mt-3 text-[12.5px] text-danger">{error}</p> : null}
     </Card>
-  );
+    {/* Taking tasks from another desktop's Chibi; not while this one is a remote control. */}
+    {!state.active && <LinkedDesktopSection />}
+  </>);
 }

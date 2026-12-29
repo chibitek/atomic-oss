@@ -42,6 +42,12 @@ export class RoomsApiError extends Error {
   }
 }
 
+/** `bytes`: answer with the raw body. A Buffer body is sent as it is. */
+interface RoomsRequest { method: string; body?: unknown; headers?: Record<string, string>; bytes?: true }
+
+/** 25 MB on a slow connection. */
+const FILE_TIMEOUT_MS = 5 * 60_000;
+
 export class RoomsBackend {
   readonly url: string;
   readonly key: string;
@@ -82,7 +88,7 @@ export class RoomsBackend {
 
   private async exchange(): Promise<RoomsSession> {
     const stikiToken = await this.options.stikiToken();
-    if (!stikiToken) throw new RoomsApiError(401, "not_signed_in", "Sign in to Chibitek to use Team Rooms.");
+    if (!stikiToken) throw new RoomsApiError(401, "not_signed_in", "Sign in to chieOS to use Team Rooms.");
     const body = await this.request<{ access_token: string; expires_at: number; user: { id: string; name: string; realm: string | null; realm_name: string | null } }>(
       "/functions/v1/rooms-api/session", { method: "POST", body: { stiki_token: stikiToken } });
     this.current = {
@@ -125,7 +131,21 @@ export class RoomsBackend {
     if (!updated.length) await this.insert(table, { ...key, ...patch });
   }
 
-  private async authed<T>(path: string, init: { method: string; body?: unknown; headers?: Record<string, string> }): Promise<T> {
+  // Files (server/team-rooms/files.ts), under the storage policies.
+
+  async upload(path: string, bytes: Buffer, mime: string): Promise<void> {
+    await this.authed(`/storage/v1/object/room-files/${path}`, { method: "POST", body: bytes, headers: { "content-type": mime } });
+  }
+
+  async download(path: string): Promise<Buffer> {
+    return this.authed<Buffer>(`/storage/v1/object/authenticated/room-files/${path}`, { method: "GET", bytes: true });
+  }
+
+  async removeFile(path: string): Promise<void> {
+    await this.authed(`/storage/v1/object/room-files/${path}`, { method: "DELETE" });
+  }
+
+  private async authed<T>(path: string, init: RoomsRequest): Promise<T> {
     const session = await this.session();
     try {
       return await this.request<T>(path, { ...init, token: session.token });
@@ -141,7 +161,7 @@ export class RoomsBackend {
     }
   }
 
-  private async request<T>(path: string, init: { method: string; body?: unknown; headers?: Record<string, string>; token?: string }): Promise<T> {
+  private async request<T>(path: string, init: RoomsRequest & { token?: string }): Promise<T> {
     let response: Response;
     try {
       response = await this.fetchImpl(`${this.url}${path}`, {
@@ -152,11 +172,15 @@ export class RoomsBackend {
           ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
           ...init.headers,
         },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-        signal: AbortSignal.timeout(20_000),
+        body: init.body === undefined ? undefined : Buffer.isBuffer(init.body) ? new Uint8Array(init.body) : JSON.stringify(init.body),
+        signal: AbortSignal.timeout(init.bytes || Buffer.isBuffer(init.body) ? FILE_TIMEOUT_MS : 20_000),
       });
     } catch {
       throw new RoomsApiError(0, "offline", "Team Rooms are not reachable right now.");
+    }
+    if (init.bytes && response.ok) {
+      try { return Buffer.from(await response.arrayBuffer()) as T; }
+      catch { throw new RoomsApiError(0, "offline", "Team Rooms are not reachable right now."); }
     }
     const text = await response.text();
     let data: unknown = null;

@@ -167,7 +167,7 @@ posixOnly("Grok free usage exhausted mid-turn (e2e)", () => {
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: { ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: home, USERPROFILE: home, OMB_PORT: String(PORT),
-        OMB_MODEL_LEVELS_REFRESH: "0", OMB_ENGINE_PROBE_BASE_MS: String(PROBE_BASE_MS), OMB_ENGINE_PROBE_TICK_MS: "300",
+        OMB_MODEL_LEVELS_REFRESH: "0", OMB_TEST_LOCAL_HOSTS: "{}", OMB_ENGINE_PROBE_BASE_MS: String(PROBE_BASE_MS), OMB_ENGINE_PROBE_TICK_MS: "300",
         KEY_FIXTURE_KEY: "synthetic-fixture-key" },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -289,8 +289,10 @@ posixOnly("Grok free usage exhausted mid-turn (e2e)", () => {
   }, 120_000);
 
   it("uses a lower-class subscription before any pay-per-use key", async () => {
-    // Claude is a class below Grok now; the key is in Grok's class.
-    classes({ [grokModel]: "Plata", [claudeModel]: "Reposado", [KEY_MODEL]: "Plata" });
+    // Every Claude model is a class below Grok now; the key is in Grok's class.
+    const claude = (await api("GET", "/api/instances")).body.instances.find((instance: { instanceId: string }) => instance.instanceId === "fakeClaude");
+    classes({ ...Object.fromEntries(claude.models.options.map(({ id }: { id: string }) => [id, "Reposado"])),
+      [grokModel]: "Plata", [claudeModel]: "Reposado", [KEY_MODEL]: "Plata" });
     const bot = await pinnedResearchBot("Market research");
     const frameMark = stream.frames.length;
     writeFileSync(grokModeFile, "grok-free-usage");

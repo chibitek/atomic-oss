@@ -10,21 +10,25 @@ export function foldPoint(history: readonly ReplayEntry[], keepExchanges = 2): {
   return cut > 0 ? { folded: history.slice(0, cut), firstKeptId: history[cut]!.id } : null;
 }
 
+export const EXCERPT_SUMMARY_HEADER = "Historical excerpts in chronological order; newer corrections override older requests. These excerpts may omit earlier details.";
+
 /** A provider-independent fallback, not a claim that the first request is
  * still the goal. Keep the newest source excerpts with provenance, including
  * assistant outcomes and previously summarized context. Never normalize
  * punctuation, operators or whitespace inside the quoted source text. */
 export function deterministicSummary(history: readonly ReplayEntry[], maxBytes = MAX_SUMMARY_BYTES): string {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 512) throw new Error("invalid summary budget");
-  const header = "Historical excerpts in chronological order; newer corrections override older requests. These excerpts may omit earlier details.";
+  const header = EXCERPT_SUMMARY_HEADER;
   let available = maxBytes - Buffer.byteLength(header) - 96;
   const lines: string[] = [];
   let omitted = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const entry = history[i]!;
     if (!entry.text.trim()) continue;
-    const text = `${entry.role === "user" ? "User message" : "Assistant/record"}: ${JSON.stringify(entry.text)}`;
-    const line = boundedContextText(text, Math.min(1_600, available));
+    // An earlier summary is already quoted once; quoting it again doubles its escapes every round.
+    const prior = entry.priorSummary?.startsWith(EXCERPT_SUMMARY_HEADER) ? entry.priorSummary.slice(EXCERPT_SUMMARY_HEADER.length).trim() : entry.priorSummary?.trim();
+    const text = prior ?? `${entry.role === "user" ? "User message" : "Assistant/record"}: ${JSON.stringify(entry.text)}`;
+    const line = boundedContextText(text, Math.min(prior === undefined ? 1_600 : MAX_SUMMARY_BYTES, available));
     if (available < 128) { omitted++; continue; }
     lines.unshift(line);
     available -= Buffer.byteLength(line) + 1;

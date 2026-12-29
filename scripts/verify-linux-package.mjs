@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import {
   accessSync,
   constants,
-  existsSync,
   lstatSync,
   mkdtempSync,
   readdirSync,
@@ -16,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { verifyPackagedFeed } from "./release-feed.mjs";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
 import {
   CLOUDFLARED_ASSETS,
@@ -72,10 +72,12 @@ function requirePackageType(resources, label, expected) {
   }
 }
 
-// Atomic ships with auto-update disabled: no publish feed may be baked in.
+// Match Atomic’s canonical feed; never allow upstream or another bucket.
 function requireUpdaterTarget(resources, label) {
   const updateFile = path.join(resources, "app-update.yml");
-  if (existsSync(updateFile)) fail(`${label} carries an app-update.yml; Atomic must not ship an update feed`);
+  requireFile(updateFile);
+  try { verifyPackagedFeed(readFileSync(updateFile, "utf8"), readFileSync(path.join(root, "electron-builder.yml"), "utf8")); }
+  catch (error) { fail(`${label}: ${error.message}`); }
 }
 
 function sha256(file) {
@@ -421,9 +423,9 @@ const fields = execFileSync(
   { encoding: "utf8" },
 );
 for (const expected of [
-  "Package: openmausbot",
+  "Package: atomic",
   "Architecture: amd64",
-  "Maintainer: Milind Soni",
+  "Maintainer: Chibitek, Inc.",
   "Section: utils",
   "Priority: optional",
 ]) {

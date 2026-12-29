@@ -63,7 +63,7 @@ describe("update channel", () => {
     expect(writeUpdateChannel(file, "beta")).toBe("beta");
     expect(readUpdateChannel(file)).toBe("beta");
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ channel: "beta" });
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     writeUpdateChannel(file, "latest");
     expect(readUpdateChannel(file)).toBe("latest");
     expect(() => writeUpdateChannel(file, "alpha")).toThrow(/unknown update channel/);

@@ -11,12 +11,15 @@ import { join } from "node:path";
 
 import {
   PRESENCE_HEARTBEAT_MS, ROOM_MESSAGE_MAX, ROOM_TITLE_MAX, botAvailable, canAddBot, companyNames, inviteTokenFrom,
-  isChannel, isCrossCompany, mentionedBots, roomSharePolicy, SHARE_CATEGORIES,
+  isChannel, isCrossCompany, roomSharePolicy,
   type InviteExpiryDays, type InviteMaxUses, type SharePolicy,
 } from "../../shared/team-rooms.ts";
 import { RoomsApiError, type RoomsSession } from "./backend.ts";
 import { RoomsRealtime, type RealtimeChange } from "./realtime.ts";
-import { roomTurnText, type RoomTurnRestriction } from "./turn.ts";
+import { PHONE_FEATURES, addressees, changedShare, companyMix, localBinding, messageNotification, roomTurn, turnAnswer, type TurnClaim } from "./channel.ts";
+import { messageWithFileNames, openRoomFile, postWithFiles, roomFiles, takeRoomFiles, withRoomFiles } from "./files.ts";
+import { prepareRoomGoal, type RoomGoalStart } from "./goals.ts";
+import type { RoomTurnRestriction } from "./turn.ts";
 
 import type { RoomRow, MemberRow, BotRow, MessageRow, TurnRow, ApprovalRow, InviteRow, PresenceRow, RoomTurnOutcome, TeamRoomsDeps, TeamRoomSummary, TeamRoomDetail, TeamRoomsStatus } from "./types.ts";
 export type { RoomRow, MemberRow, BotRow, MessageRow, TurnRow, ApprovalRow, InviteRow, PresenceRow, LocalBot, RoomTurnRun, RoomTurnOutcome, TeamRoomsNotification, TeamRoomsDeps, TeamRoomSummary, TeamRoomDetail, TeamRoomsStatus } from "./types.ts";
@@ -50,9 +53,11 @@ export class TeamRoomsService {
   /** threadId -> the room turn running there. */
   private readonly running = new Map<string, RunningTurn>();
   private readonly inFlight = new Set<string>();
+  private readonly goalStarts = new Map<string, RoomGoalStart>(); // by the message that asked
   private realtime: RoomsRealtime | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
   private syncing: Promise<void> | null = null;
+  private startGen = 0;
   private started = false;
   private readonly now: () => number;
 
@@ -67,10 +72,15 @@ export class TeamRoomsService {
 
   /** Connect as the signed-in person; a no-op when signed out. */
   async start(): Promise<TeamRoomsStatus> {
+    const gen = ++this.startGen;
     this.started = true;
+    const stale = () => !this.started || gen !== this.startGen;
     try {
-      this.session = await this.deps.backend.session();
+      const session = await this.deps.backend.session();
+      if (stale()) return this.status;
+      this.session = session;
     } catch (error) {
+      if (stale()) return this.status;
       this.session = null;
       this.status = error instanceof RoomsApiError && error.code === "not_signed_in"
         ? { state: "signed_out" }
@@ -81,39 +91,33 @@ export class TeamRoomsService {
     this.status = { state: "ready", userId: this.session.userId, name: this.session.name, company: this.session.realmName };
     this.loadCache();
     await this.sync();
+    if (stale()) return this.status;
     if (this.deps.realtime !== false && !this.realtime) {
       this.realtime = new RoomsRealtime({
-        url: this.deps.backend.url,
-        key: this.deps.backend.key,
+        url: this.deps.backend.url, key: this.deps.backend.key,
         token: async () => (await this.deps.backend.session()).token,
-        onChange: (change) => this.onRealtime(change),
-        onStatus: (connected) => { if (connected) void this.sync(); },
+        onChange: (change) => this.onRealtime(change), onStatus: (connected) => { if (connected) void this.sync(); },
       });
       this.realtime.start();
     }
     if (!this.timers.length) {
-      const poll = setInterval(() => void this.sync(), this.deps.pollMs ?? POLL_MS);
-      const beat = setInterval(() => void this.heartbeat(), PRESENCE_HEARTBEAT_MS);
-      for (const timer of [poll, beat]) (timer as { unref?: () => void }).unref?.();
-      this.timers.push(poll, beat);
+      const timers = [setInterval(() => void this.sync(), this.deps.pollMs ?? POLL_MS), setInterval(() => void this.heartbeat(), PRESENCE_HEARTBEAT_MS)];
+      for (const timer of timers) (timer as { unref?: () => void }).unref?.();
+      this.timers.push(...timers);
     }
-    void this.heartbeat();
-    this.deps.changed(null);
+    void this.heartbeat(); this.deps.changed(null);
     return this.status;
   }
 
   /** Sign-out or account switch: forget everything this person had here. */
   stop(): void {
+    this.startGen += 1;
     this.started = false;
-    this.realtime?.stop();
-    this.realtime = null;
+    this.realtime?.stop(); this.realtime = null;
     for (const timer of this.timers) clearInterval(timer);
-    this.timers = [];
-    this.session = null;
-    this.rooms.clear();
+    this.timers = []; this.session = null; this.rooms.clear();
     this.status = { state: "signed_out" };
-    this.deps.backend.reset();
-    this.deps.changed(null);
+    this.deps.backend.reset(); this.deps.changed(null);
   }
 
   /** Sign-in changed: start over as whoever is signed in now. */
@@ -127,7 +131,7 @@ export class TeamRoomsService {
   }
 
   private me(): string {
-    if (!this.session) throw new RoomsApiError(401, "not_signed_in", "Sign in to Chibitek to use Team Rooms.");
+    if (!this.session) throw new RoomsApiError(401, "not_signed_in", "Sign in to chieOS to use Team Rooms.");
     return this.session.userId;
   }
 
@@ -202,7 +206,8 @@ export class TeamRoomsService {
     state.messages.push(message);
     state.messages.sort((a, b) => a.seq - b.seq);
     if (state.messages.length > MAX_MESSAGES) state.messages.splice(0, state.messages.length - MAX_MESSAGES);
-    if (live) this.maybeNotify(state, message);
+    const notification = live ? messageNotification(state, message, this.session?.userId) : null;
+    if (notification) this.deps.notify(notification);
   }
 
   private onRealtime(change: RealtimeChange): void {
@@ -252,27 +257,6 @@ export class TeamRoomsService {
     this.deps.changed(roomId);
   }
 
-  private maybeNotify(state: RoomState, message: MessageRow): void {
-    const me = this.session?.userId;
-    if (!me || message.author_user_id === me && message.author_kind === "human") return;
-    const mine = state.members.find((m) => m.user_id === me);
-    if (!mine || mine.notify === "none") return;
-    const title = state.room.title;
-    if (message.author_kind === "bot" && message.turn_id) {
-      const trigger = state.messages.find((m) => m.id === message.reply_to);
-      if (trigger?.author_user_id === me) this.deps.notify({ roomId: state.room.id, title, body: `${message.author_name}: ${message.body}` });
-      return;
-    }
-    if (message.author_kind === "system") {
-      if (mine.role === "owner" && / joined/.test(message.body)) this.deps.notify({ roomId: state.room.id, title, body: message.body });
-      else if (/other companies\. Every bot's sharing/.test(message.body) && state.bots.some((b) => b.owner_user_id === me)) this.deps.notify({ roomId: state.room.id, title, body: message.body });
-      return;
-    }
-    const name = mine.display_name.split(/\s+/)[0] ?? "";
-    const mentionsMe = name && new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(message.body);
-    if (mine.notify === "all" || mentionsMe) this.deps.notify({ roomId: state.room.id, title, body: `${message.author_name}: ${message.body}` });
-  }
-
   // ── Views ─────────────────────────────────────────────────────────────
 
   list(): TeamRoomSummary[] {
@@ -301,26 +285,27 @@ export class TeamRoomsService {
     const state = this.rooms.get(roomId);
     if (!state || !this.session) return null;
     const me = this.session.userId;
-    const crossCompany = isCrossCompany(state.members.map((m) => ({ realm: m.realm, realmName: m.realm_name })));
+    const company = companyMix(state);
     const names = new Map(state.members.map((m) => [m.user_id, m.display_name]));
-    const local = new Map(this.deps.localBots().map((bot) => [bot.id, bot]));
     const turnByMessage = new Map([...state.turns.values()].map((t) => [t.trigger_message_id, t.status]));
     const now = this.now();
     return {
       ...this.summary(state),
-      me,
+      staffChannel: isChannel(state.room.source) && company.staffOnly,
+      ...PHONE_FEATURES, me,
       members: state.members.map((m) => ({ userId: m.user_id, name: m.display_name, company: m.realm_name ?? "No company", role: m.role, isMe: m.user_id === me })),
       bots: state.bots.map((b) => ({
         id: b.id, displayName: b.display_name, botName: b.bot_name, ownerUserId: b.owner_user_id, ownerName: names.get(b.owner_user_id) ?? "",
         isMine: b.owner_user_id === me,
-        localBotId: b.owner_user_id === me && b.host_install_id === this.deps.installId && local.has(b.local_bot_id) ? b.local_bot_id : null,
+        ...localBinding(this.deps, state.room, b, me),
         available: botAvailable(this.presence.get(b.id) ?? null, now),
-        share: roomSharePolicy(state.room.source, b.share_policy, crossCompany),
+        share: roomSharePolicy(state.room.source, b.share_policy, company),
         dailyTurnCap: b.daily_turn_cap,
       })),
       messages: state.messages.filter((m) => !m.deleted_at).map((m) => ({
         id: m.id, seq: m.seq, kind: m.author_kind, author: m.author_name, authorUserId: m.author_user_id, botId: m.author_bot_id,
         body: m.body, at: m.created_at, mentions: m.mentions, imported: m.imported, mine: m.author_kind === "human" && m.author_user_id === me,
+        ...(m.attachments?.length ? { files: roomFiles(m) } : {}),
         ...(turnByMessage.has(m.id) ? { turnStatus: turnByMessage.get(m.id) } : {}),
       })),
       approvals: [...state.approvals.values()].map((a) => ({
@@ -449,32 +434,33 @@ export class TeamRoomsService {
     const state = [...this.rooms.values()].find((s) => s.bots.some((b) => b.id === botId));
     const bot = state?.bots.find((b) => b.id === botId);
     if (!state || !bot || bot.owner_user_id !== this.me()) throw new RoomsApiError(403, "not_bot_owner", "Only the bot's owner changes what it may share.");
-    const crossCompany = isCrossCompany(state.members.map((m) => ({ realm: m.realm, realmName: m.realm_name })));
-    if (isChannel(state.room.source) && SHARE_CATEGORIES.some(key => patch.share?.[key] === true)) {
-      throw new RoomsApiError(403, "bad_request", "Private capabilities stay with their owner in Channels.");
-    }
-    const next: SharePolicy = roomSharePolicy(state.room.source, bot.share_policy, crossCompany);
-    for (const key of SHARE_CATEGORIES) if (typeof patch.share?.[key] === "boolean") next[key] = patch.share[key]!;
-    const update: Record<string, unknown> = { share_policy: next };
+    const update: Record<string, unknown> = changedShare(state, bot, patch.share);
     if (patch.dailyTurnCap !== undefined) update.daily_turn_cap = Math.max(0, Math.min(500, Math.round(patch.dailyTurnCap)));
     await this.deps.backend.update("room_bots", `id=eq.${botId}`, update);
     await this.sync();
   }
 
-  /** A human message. Mentions are the room bots named with @. */
+  /** A human message. Mentions are the Chibis it is for. */
   async post(roomId: string, body: string, clientMsgId?: string): Promise<void> {
     const state = this.rooms.get(roomId);
     if (!state) throw new RoomsApiError(404, "not_found", "Room not found.");
-    const text = body.trim();
-    if (!text) return;
+    const { text: typed, files } = takeRoomFiles(this.deps.dataDir, body);
+    const goal = await prepareRoomGoal(this.deps, state, this.me(), typed);
+    const text = goal === "done" ? "" : goal?.body ?? (typed || files.map((file) => file.name).join(", "));
+    if (goal === "done" || !text) return;
     if (text.length > ROOM_MESSAGE_MAX) throw new RoomsApiError(400, "bad_request", "That message is too long.");
-    const mentions = mentionedBots(text, state.bots.map((b) => ({ id: b.id, displayName: b.display_name })));
-    const row = await this.deps.backend.insert<MessageRow>("room_messages", {
-      room_id: roomId, author_kind: "human", author_user_id: this.me(), body: text, mentions, client_msg_id: clientMsgId ?? randomUUID(),
-    });
+    const mentions = goal?.mentions ?? addressees(state, text, this.me(), this.now());
+    const messageId = clientMsgId ?? randomUUID(); if (goal) this.goalStarts.set(messageId, goal.start);
+    const row = await postWithFiles(this.deps.backend, roomId, this.me(), files, (attachments) => this.deps.backend.insert<MessageRow>("room_messages", {
+      room_id: roomId, author_kind: "human", author_user_id: this.me(), body: text, mentions, client_msg_id: messageId, ...attachments,
+    }));
     this.addMessage(state, row, false);
     await this.markRead(roomId);
     this.deps.changed(roomId);
+  }
+
+  openFile(roomId: string, fileId: string): ReturnType<typeof openRoomFile> {
+    return openRoomFile(this.deps.backend, this.rooms.get(roomId)?.messages ?? [], fileId);
   }
 
   async markRead(roomId: string): Promise<void> {
@@ -500,7 +486,7 @@ export class TeamRoomsService {
     if (!this.deps.saveToNexus) throw new RoomsApiError(400, "bad_request", "Nexus is not connected on this computer.");
     const picked = messageId ? state.messages.filter((m) => m.id === messageId) : state.messages.filter((m) => !m.deleted_at);
     if (!picked.length) throw new RoomsApiError(404, "not_found", "Message not found.");
-    const text = picked.map((m) => m.author_kind === "system" ? `(${m.body})` : `${m.author_name}: ${m.body}`).join("\n");
+    const text = picked.map((m) => m.author_kind === "system" ? `(${m.body})` : `${m.author_name}: ${messageWithFileNames(m)}`).join("\n");
     await this.deps.saveToNexus({ roomTitle: state.room.title, text, link: `chibi://team-room/${roomId}${messageId ? `#${messageId}` : ""}` });
     await this.deps.backend.api("audit/saved-to-nexus", { room_id: roomId, ...(messageId ? { message_id: messageId } : {}) });
   }
@@ -546,7 +532,7 @@ export class TeamRoomsService {
 
   private async runTurn(state: RoomState, turn: TurnRow, bot: BotRow): Promise<void> {
     const local = this.deps.localBots().find((b) => b.id === bot.local_bot_id);
-    let claim: { claimed: boolean; requested_by_name?: string | null; cross_company?: boolean };
+    let claim: TurnClaim;
     try {
       claim = await this.deps.backend.api("turns/claim", { ...await this.channelProof(state.room.id, bot.local_bot_id), turn_id: turn.id, install_id: this.deps.installId });
     } catch (error) {
@@ -559,30 +545,15 @@ export class TeamRoomsService {
       await this.finish(turn.id, `${bot.display_name} is no longer available on its owner's computer.`, false).catch(() => {});
       return;
     }
-    const crossCompany = claim.cross_company ?? isCrossCompany(state.members.map((m) => ({ realm: m.realm, realmName: m.realm_name })));
     const trigger = state.messages.find((m) => m.id === turn.trigger_message_id)
       ?? (await this.deps.backend.select<MessageRow>("room_messages", `id=eq.${turn.trigger_message_id}&select=*`))[0];
     if (!trigger) {
       await this.finish(turn.id, "", false).catch(() => {});
       return;
     }
-    const requestedByName = claim.requested_by_name ?? trigger.author_name;
     const workDir = join(this.deps.dataDir, "team-rooms", "work", state.room.id);
     mkdirSync(workDir, { recursive: true });
-    const restriction: RoomTurnRestriction = {
-      roomId: state.room.id,
-      roomTitle: state.room.title,
-      turnId: turn.id,
-      botDisplayName: bot.display_name,
-      share: roomSharePolicy(state.room.source, bot.share_policy, crossCompany),
-      crossCompany,
-      requestedByOwner: turn.requested_by === bot.owner_user_id,
-      requestedByName,
-      workDir,
-    };
-    const lines = state.messages.filter((m) => m.seq < trigger.seq && !m.deleted_at)
-      .map((m) => ({ author: m.author_name || "Someone", body: m.body, kind: m.author_kind }));
-    const text = roomTurnText(lines, { from: requestedByName, body: trigger.body });
+    const { restriction, text, visible } = roomTurn(state, turn, bot, trigger, claim, workDir);
     try {
       await this.deps.backend.api("turns/status", { ...await this.channelProof(state.room.id, bot.local_bot_id), turn_id: turn.id, install_id: this.deps.installId, status: "running" });
     } catch {
@@ -590,14 +561,11 @@ export class TeamRoomsService {
     }
     let outcome: RoomTurnOutcome;
     try {
-      outcome = await this.deps.runTurn({ localBotId: local.id, restriction, text });
+      outcome = await withRoomFiles(this.deps.backend, visible, { localBotId: local.id, restriction, text, goal: this.goalStarts.get(trigger.client_msg_id ?? "") }, this.deps.runTurn);
     } catch (error) {
       outcome = { ok: false, reply: "", error: errorText(error) };
     }
-    const body = outcome.ok
-      ? (outcome.reply.trim() || `${bot.display_name} had nothing to add.`)
-      : `${bot.display_name} could not answer: ${outcome.error ?? "the turn did not finish"}`;
-    await this.finish(turn.id, body, outcome.ok, { ...outcome.usage, requested_by: turn.requested_by }).catch((error) => {
+    await this.finish(turn.id, turnAnswer(bot, outcome), outcome.ok, { ...outcome.usage, requested_by: turn.requested_by }).catch((error) => {
       console.warn(`[team-rooms] finish ${turn.id}: ${errorText(error)}`);
     });
   }

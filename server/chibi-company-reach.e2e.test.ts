@@ -4,7 +4,8 @@
 // A bot made in a team Chibi neither belongs to nor manages shows up in
 // Chibi's list_bots and takes Chibi's handoff, with no team grant or peer
 // list, and Chibi manages that team's room. That bot reaches Chibi one to
-// one, and still cannot reach a bot in another team.
+// one, still cannot reach a bot in another team, and what it hands a teammate
+// shows up for Chibi.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -125,5 +126,28 @@ posixOnly("Chibi reaches every company bot", () => {
     expect(listed).toContain(chibi.id);
     expect(nodes().find((entry) => entry.botId === chibi.id && entry.parentId)).toMatchObject({ status: "completed" });
     expect(JSON.stringify(turns[2].prompt)).toContain("Go ahead with the review");
+  }, 60_000);
+
+  it("knows what other bots hand each other, and no other bot does", async () => {
+    // Nobody saved a choice here, so collaboration is on.
+    plan[ops.id] = {
+      steps: [{ arguments: { bot_ids: [opsTwo.id], request_key: "vendor", message: "Check the vendor invoice." } }],
+      reply: "Asked Ops Two",
+      resumeReply: "Invoice checked",
+    };
+    plan[opsTwo.id] = { reply: "The invoice is right" };
+    expect((await turn(ops, "Get the vendor invoice checked.")).map((entry) => entry.botId)).toEqual([ops.id, opsTwo.id, ops.id]);
+
+    const ask = { steps: [{ tool: "list_threads", arguments: {} }], reply: "Here it is" };
+    plan[chibi.id] = ask;
+    plan[designer.id] = ask;
+    const [seen] = await turn(chibi, "What is the team working on?");
+    // This is not the desktop app, so the request's own words stay out.
+    const row = "@Ops asked @Ops Two (finished";
+    const told = JSON.stringify(seen.prompt);
+    expect(told).toContain(row);
+    expect(toolResult(seen, "list_threads").result.content[0].text).toContain(row);
+    const [other] = await turn(designer, "What is the team working on?");
+    expect(JSON.stringify([other.system, other.prompt, toolResult(other, "list_threads")])).not.toContain("asked @Ops Two");
   }, 60_000);
 });

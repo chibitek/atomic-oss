@@ -3,19 +3,23 @@
 // the copy every computer syncs to.
 //
 // Shared layers (paw.yaml, org/, departments/): pulled, read-only here.
-// The person's layer (me/, never me/personal/): two-way. What decides each
+// The person's own files (me/, never me/personal/, plus their bot folders
+// such as developer/, handoffs/ and chief-of-staff/): two-way. What decides each
 // file is what changed since the last sync: only here (push), only in Nexus
 // (take it), or both (keep this computer's text, and save Nexus's beside it
 // as "<name>.nexus-copy.md"). A file this computer has never synced takes
 // Nexus's text, with what was written here kept as "<name>.local-copy.md".
 // Either way nothing is lost.
-import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { looksLikeSecret } from "./change-requests.ts";
+import { batchPushes, pushWithSplit, type Push } from "./push-batches.ts";
+import type { PersonalFiles } from "./personal-scan.ts";
+import { isRepoOrBuildPath } from "./sync-held.ts";
 import type { PulledLayer } from "./sync.ts";
 import { PAW_MANIFEST_FILE } from "./manifest.ts";
+import { isPersonalNexusLayer, isPersonalSyncPath } from "./personal-paths.ts";
 import { writeText } from "./workspace.ts";
 
 export interface PawNexusClient {
@@ -35,9 +39,7 @@ interface RemoteFile {
   content?: string;
 }
 
-const PUSH_BATCH = 200;
 const MAX_PULL_ROUNDS = 50;
-const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
 function remoteFiles(value: unknown): RemoteFile[] {
   if (!Array.isArray(value)) return [];
@@ -82,7 +84,7 @@ export async function pullSharedLayers(client: PawNexusClient, departments: read
   const remote = await pullAll(client, {}, departments);
   const files: Record<string, string> = {};
   for (const file of remote.values()) {
-    if (file.layer !== "me" && !file.deleted && file.content !== undefined) files[file.path] = file.content;
+    if (!isPersonalNexusLayer(file.layer) && !isPersonalSyncPath(file.path) && !file.deleted && file.content !== undefined) files[file.path] = file.content;
   }
   return PAW_MANIFEST_FILE in files ? { files } : null;
 }
@@ -96,6 +98,10 @@ export interface PersonalSyncResult {
   conflicts: string[];
   /** Files Nexus would not take, with its reason. */
   refused: string[];
+  /** Files over 256 KB, left on this computer and not sent. */
+  skippedOversize: string[];
+  /** Files in repo checkouts or build output, left alone and not synced. */
+  skippedExcluded: string[];
 }
 
 function copyPath(path: string, tag: "nexus-copy" | "local-copy"): string {
@@ -103,23 +109,29 @@ function copyPath(path: string, tag: "nexus-copy" | "local-copy"): string {
   return dot > path.lastIndexOf("/") ? `${path.slice(0, dot)}.${tag}${path.slice(dot)}` : `${path}.${tag}`;
 }
 
-/** Two-way sync of the person's layer. `local` is me/ without me/personal/
- * and without anything that looks like a secret (sync.ts personalBackupFiles). */
+/** Two-way sync of the person's own files. `local` is me/ without
+ * me/personal/, plus the person's bot folders, and
+ * without anything that looks like a secret (personal-scan.ts). */
 export async function syncPersonalLayer(input: {
   root: string;
   client: PawNexusClient;
-  local: Record<string, string>;
+  local: PersonalFiles;
   known: NexusMeState;
   /** Template text nobody wrote: dropped without a copy when Nexus has the real file. */
   isPlaceholder?: (body: string) => boolean;
+  /** Called after every paw_push batch Nexus saved, so partial progress is kept if a later batch fails. */
+  onCheckpoint?: (known: NexusMeState) => void;
 }): Promise<PersonalSyncResult> {
-  const { root, client, local } = input;
-  const have = Object.fromEntries(Object.entries(local).map(([path, body]) => [path, sha256(body)]));
+  const { root, client } = input;
+  const { have, bodies, held } = input.local;
   const remote = new Map([...(await pullAll(client, have)).entries()]
-    .filter(([path, file]) => file.layer === "me" && path.startsWith("me/") && !path.startsWith("me/personal/")));
+    .filter(([path, file]) => isPersonalNexusLayer(file.layer) && isPersonalSyncPath(path)));
   const known: NexusMeState = { ...input.known };
-  const result: PersonalSyncResult = { known, pushed: 0, pulled: 0, removed: 0, conflicts: [], refused: [] };
-  const pushes: Array<Record<string, unknown>> = [];
+  const result: PersonalSyncResult = { known, pushed: 0, pulled: 0, removed: 0, conflicts: [], refused: [], skippedOversize: [], skippedExcluded: [] };
+  const pushes: Push[] = [];
+  result.skippedOversize.push(...held.oversize);
+  result.skippedExcluded.push(...held.excluded);
+  const heldPaths = new Set([...held.oversize, ...held.excluded]);
   const take = (path: string, file: RemoteFile) => {
     if (file.deleted) {
       rmSync(join(root, ...path.split("/")), { force: true });
@@ -131,8 +143,13 @@ export async function syncPersonalLayer(input: {
     known[path] = { version: file.version, sha256: file.deleted ? "" : file.sha256 };
   };
 
-  for (const path of new Set([...Object.keys(local), ...remote.keys(), ...Object.keys(known)])) {
-    const body = local[path];
+  for (const path of new Set([...Object.keys(have), ...remote.keys(), ...Object.keys(known)])) {
+    // Held-back files are neither sent, taken nor deleted on either side.
+    if (heldPaths.has(path) || (have[path] === undefined && isRepoOrBuildPath(root, path))) {
+      if (!heldPaths.has(path)) result.skippedExcluded.push(path);
+      continue;
+    }
+    const body = bodies[path];
     const mine = body === undefined ? "" : have[path]!;
     const theirs = remote.get(path);
     const last = known[path];
@@ -166,9 +183,7 @@ export async function syncPersonalLayer(input: {
     }
   }
 
-  for (let start = 0; start < pushes.length; start += PUSH_BATCH) {
-    const answer = await client.call("paw_push", { files: pushes.slice(start, start + PUSH_BATCH) });
-    if (answer.success !== true) throw new Error(String(answer.error ?? "Nexus refused the PAW push"));
+  const record = (answer: Record<string, unknown>) => {
     for (const entry of Array.isArray(answer.results) ? answer.results : []) {
       const outcome = entry as { path?: unknown; status?: unknown; reason?: unknown; file?: unknown };
       if (typeof outcome.path !== "string") continue;
@@ -180,6 +195,11 @@ export async function syncPersonalLayer(input: {
       else if (outcome.status === "refused") result.refused.push(`${outcome.path}: ${String(outcome.reason ?? "refused")}`);
       // conflict: another computer got there first; the next sync settles it
     }
-  }
+    input.onCheckpoint?.({ ...known });
+  };
+  const tooLarge = (path: string) => {
+    if (!result.skippedOversize.includes(path)) result.skippedOversize.push(path);
+  };
+  for (const batch of batchPushes(pushes)) await pushWithSplit(client, batch, record, tooLarge);
   return result;
 }

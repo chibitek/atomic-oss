@@ -29,6 +29,14 @@ relay). Kept: local network, Tailscale, manual address entry, six-digit code.
 | Address | Where it goes | Why it stays |
 |---|---|---|
 | `api.elevenlabs.io` (`Sources/CompanionCore/ElevenLabs.swift`) | ElevenLabs' text-to-speech API, called straight from the phone | Not the original author's infrastructure — a third-party service the user configures with their own ElevenLabs API key (Walkie voice replies). No key, no calls. Kept because it's the user's account and their credential, not a vendor relay. |
+| `wss://api.elevenlabs.io/v1/speech-to-text/realtime` (`Sources/CompanionCore/PocketChibi/PocketChibiSpeech.swift`) | ElevenLabs Scribe, called straight from the phone | Only while someone speaks to a paired Pocket Chibi, after a tap on its screen or during a live conversation started with its button. Same key as above. Sends that question's audio and receives its text. |
+
+## Pocket Chibi (only after pairing one)
+
+| Address | Where it goes | Why it stays |
+|---|---|---|
+| Bluetooth LE service `7C1B0001-5A3E-4E0B-9C52-C41B17EC0DE5` (`App/PocketChibiCentral.swift`) | The person's own Pocket Chibi | Bonded with a six-digit code. Not an internet address. |
+| `_pocketchibi._tcp` listener on the local network (`Sources/CompanionCore/PocketChibi/PocketChibiLink.swift`) | Accepts only the paired Pocket Chibi, by TLS 1.2 with a key made at pairing | The secondary link. It exists only while Atomic is open, Bluetooth is not connected and a network was saved on the device. |
 
 ## Chibitek feedback (only when the person sends a report)
 

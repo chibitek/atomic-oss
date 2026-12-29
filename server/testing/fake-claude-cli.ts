@@ -1,9 +1,11 @@
 #!/usr/bin/env node
+import { recordOneShot } from "./prompt-log.ts";
+import { fakeClaudeMcpControl } from "./fake-claude-mcp-control.ts";
 import { out } from "./fake-model-evidence.ts";
+import { playGatedUsageLimit, playClaudeFailureTurn } from "./fake-reply-turns.ts";
 // Fake of the claude CLI's stream-json surface, for driver tests.
 // Reads the prompt from stdin (one stream-json line), then plays a
-// scripted session. Failure modes are toggled by env var, mirroring how
-// the real thing misbehaves:
+// Scripted failure modes mirror the real CLI:
 //
 //   FAKE_CLAUDE_MODE   happy (default) | exit-early | hang | malformed |
 //                      dead-session (fails only when --resume is passed)
@@ -99,7 +101,6 @@ import { out } from "./fake-model-evidence.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { runRoomHandoffAgent } from "./room-handoff-agent.ts";
-
 const envMode = process.env.FAKE_CLAUDE_MODE ?? "happy";
 const modeFromFile = () => {
   const file = process.env.FAKE_CLAUDE_MODE_FILE;
@@ -158,7 +159,6 @@ const nextScriptedReply = (): string[] => {
   const reply = scriptedReplies[index] ?? "hello from fake claude";
   return Array.isArray(reply) ? reply : [reply];
 };
-
 const argv = process.argv.slice(2);
 const settingsHooks: Record<string, Array<{ hooks?: Array<{ type?: string; command?: string; timeout?: number }> }>> = (() => {
   if (process.env.FAKE_CLAUDE_HOOKS !== "1") return {};
@@ -336,12 +336,7 @@ if (argAfter("--output-format") === "text") {
     process.stdin.on("end", () => resolve(input));
   });
   const oneShotDump = process.env.FAKE_CLAUDE_TEXT_DUMP ?? process.env.FAKE_CLAUDE_DUMP;
-  if (oneShotDump) {
-    writeFileSync(
-      oneShotDump,
-      JSON.stringify({ pid: process.pid, argv, env: process.env, prompt, mcpConfig: null }, null, 2),
-    );
-  }
+  recordOneShot(oneShotDump, argv, prompt);
   if (process.env.FAKE_CLAUDE_TEXT_HANG) {
     // a repeating timer keeps the loop alive without settling the
     // top-level await, which Node would otherwise treat as fatal
@@ -575,21 +570,8 @@ const playTurn = (prompt: JsonValue) => {
     return;
   }
 
-  if (mode === "usage-limit" || mode === "usage-limit-after-text" || mode === "usage-limit-stated" || mode === "unauthorized") {
-    if (mode === "usage-limit-after-text") {
-      out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Here is the first half of the answer" } } });
-    }
-    const resetAt = Math.floor(Date.now() / 1000) + 90 * 60;
-    const text = mode === "unauthorized" ? "Invalid API key \u00b7 Please run /login"
-      : mode === "usage-limit-stated" ? readFileSync(process.env.FAKE_CLAUDE_LIMIT_TEXT_FILE ?? "", "utf8").trim()
-      : `Claude AI usage limit reached|${resetAt}`;
-    out({
-      type: "assistant",
-      message: { model: "<synthetic>", content: [{ type: "text", text }] },
-      error: mode === "unauthorized" ? "authentication_failed" : "rate_limit",
-      is_api_error_message: true,
-    });
-    out({ type: "result", is_error: true, stop_reason: "stop_sequence", terminal_reason: "api_error", result: text });
+  if (playGatedUsageLimit(mode, out, () => { turnRunning = false; finishIfDone(); })) return;
+  if (playClaudeFailureTurn(mode, out)) {
     turnRunning = false;
     finishIfDone();
     return;
@@ -845,6 +827,7 @@ process.stdin.on("data", (c) => {
     } catch {
       continue;
     }
+    if (fakeClaudeMcpControl(prompt)) continue;
     if (turnRunning) {
       if (steerAfterResult) queuedSteers.push(prompt);
       else steered.push(promptText(prompt));

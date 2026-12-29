@@ -11,7 +11,6 @@ import { addonEnabled } from "@/lib/feature-flags";
 import { t, tFromServer } from "@/lib/i18n";
 import { tierLabel } from "./EngineTiersSection";
 import { Switch } from "./SettingsPrimitives";
-import { ThreatScanVerdict } from "./ThreatScanVerdict";
 
 export const addonDescription = (addon: AddonDefinition) => tFromServer(`addons.${addon.id}.desc`, addon.description)!;
 export const addonTiers = (addon: AddonDefinition) => addon.defaultTiers.map((tier) => tierLabel(tier)).join(", ");
@@ -30,14 +29,6 @@ function localNote(addon: AddonDefinition, enabled: boolean, status: AddonStatus
     if (status?.available === false) return { text: t(status.unavailableReason === "platform" ? "addons.rtk.notOnWindows" : "addons.rtk.unavailable") };
     return { text: t("addons.rtk.approvals") };
   }
-  if (addon.kind === "mcp-server") {
-    const install = status?.install;
-    if (install?.state === "installing") return { text: t("addons.reticle.installing", { version: addon.version }) };
-    if (install?.state === "installed") return { text: t("addons.reticle.installed", { version: install.version ?? addon.version }) };
-    if (install?.state === "failed" && install.threatScan?.verdict === "block") return { text: t("addons.reticle.blocked"), alert: true };
-    if (install?.state === "failed") return { text: t("addons.reticle.failed", { error: install.error ?? "" }), alert: true };
-    return { text: t("addons.reticle.install", { version: addon.version }) };
-  }
   if (addon.kind === "skill-scanner") return { text: enabled ? t("addons.skillspector.pending") : t("addons.skillspector.off") };
   return null;
 }
@@ -47,29 +38,11 @@ function AddonCard({ addon }: { addon: AddonDefinition }) {
   const enabled = addonEnabled(state.config, addon);
   const status = state.config?.addons?.[addon.id];
   const update = status?.update;
+  const updatedAt = status?.upstreamUpdatedAt;
+  const updatedDate = updatedAt && Number.isFinite(Date.parse(updatedAt)) ? new Date(updatedAt) : null;
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const note = localNote(addon, enabled, status);
-  const threatScan = status?.install?.threatScan;
-  const blocked = status?.install?.state === "failed" && threatScan?.verdict === "block";
-
-  // Install again despite the scan's block verdict, after reading it here.
-  const installAnyway = async () => {
-    if (saving) return;
-    setSaving(true);
-    setFailed(false);
-    try {
-      const config: ConfigStatus = await api(`/api/addons/${addon.id}/install`, {
-        method: "POST",
-        body: JSON.stringify({ overrideThreatScan: true }),
-      });
-      dispatch({ type: "configStatus", config });
-    } catch {
-      setFailed(true);
-    } finally {
-      setSaving(false);
-    }
-  };
   const everyTier = BOT_TIERS.every((tier) => addon.defaultTiers.includes(tier));
 
   const toggle = async () => {
@@ -113,21 +86,15 @@ function AddonCard({ addon }: { addon: AddonDefinition }) {
               <span>{t("addons.byChibitek", { version: addon.version })}</span>
             )}
           </p>
+          {addon.upstream && <p className={noteClass}>
+            {t("addons.lastUpdated")} {updatedDate
+              ? <time dateTime={updatedDate.toISOString()}>{updatedDate.toLocaleString()}</time>
+              : t("addons.lastUpdatedUnknown")}
+          </p>}
           {note && (
             <p className={note.alert ? "mt-2 text-[12px] leading-relaxed text-danger" : noteClass} role={note.alert ? "alert" : "status"}>
               {note.text}
             </p>
-          )}
-          {threatScan && <ThreatScanVerdict result={threatScan} compact={!blocked} />}
-          {blocked && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void installAnyway()}
-              className="mt-2 rounded-lg bg-danger px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40"
-            >
-              {t("threatScan.installAnyway")}
-            </button>
           )}
           {update && (
             <p className={noteClass} role="status">

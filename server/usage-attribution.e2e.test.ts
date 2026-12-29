@@ -184,7 +184,7 @@ posixOnly("usage attribution e2e", () => {
     const asPaired = await asPerson();
     let steered: Reply;
     try {
-      steered = await asPaired("POST", `/api/bots/${bot.id}/messages`, { text: "and also this" });
+      steered = await asPaired("POST", `/api/bots/${bot.id}/messages`, { text: "and also this", followUp: "steer" });
     } finally {
       writeFileSync(finishGate, "finish");
     }

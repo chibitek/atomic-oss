@@ -17,8 +17,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { waitForExit } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
+import { isPrimaryBot } from "../shared/primary-bot.ts";
 import { servedBy } from "../shared/model-evidence.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -95,7 +97,8 @@ posixOnly("engine failover e2e", () => {
   const events = async (threadId: string) =>
     (await api("GET", `/api/threads/${threadId}/events?limit=500`)).body.entries.filter((entry: any) => entry.kind === "runtime").map((entry: any) => entry.data);
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    stderr = "";
     for (const fake of [FAKE_CLAUDE, FAKE_ACP]) chmodSync(fake, 0o755);
     home = mkdtempSync(join(tmpdir(), "omb-engine-failover-"));
     dataDir = join(home, ".atomic-app");
@@ -123,6 +126,7 @@ posixOnly("engine failover e2e", () => {
       env: { ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: home, USERPROFILE: home, OMB_PORT: String(PORT),
         OMB_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY, OMB_MODEL_LEVELS_REFRESH: "0",
         FAKE_CLAUDE_AUTH_FILE: join(home, "claude-auth"), FAKE_CLAUDE_MODE_FILE: claudeModeFile, FAKE_ACP_MODE_FILE: grokModeFile,
+        FAKE_ACP_PROMPT_LOG: join(home, "grok-prompts.jsonl"),
         FAKE_ACP_DUMP: join(home, "grok-dump"), FAKE_ACP_DUMP_PROMPT: "1", FAKE_ACP_RPC_FAILURE_FILE: join(home, "grok-rpc-failure"),
         OPENMAUS_ACP_PROMPT_IDLE_TIMEOUT_MS: String(PROMPT_IDLE_MS) },
       stdio: ["ignore", "pipe", "pipe"],
@@ -144,23 +148,8 @@ posixOnly("engine failover e2e", () => {
     grokModel = instances.find((instance: any) => instance.instanceId === "fakeGrok").models.default;
   }, 30_000);
 
-  beforeEach(async () => {
-    rmSync(claudeModeFile, { force: true });
-    rmSync(join(home, "claude-auth"), { force: true });
-    rmSync(grokModeFile, { force: true });
-    rmSync(join(home, "grok-rpc-failure"), { force: true });
-    rmSync(join(dataDir, "model-levels-overrides.json"), { force: true });
-    await api("DELETE", "/api/engine-tiers/engines/fakeClaude/rest");
-    await api("DELETE", "/api/engine-tiers/engines/fakeGrok/rest");
-  });
-
-  afterAll(async () => {
-    child?.kill("SIGTERM");
-    await new Promise<void>((resolve) => {
-      if (!child || child.exitCode !== null) return resolve();
-      child.on("close", () => resolve());
-      setTimeout(() => (child.kill("SIGKILL"), resolve()), 5_000).unref?.();
-    });
+  afterEach(async () => {
+    if (child) await waitForExit(child, { signal: "SIGTERM" });
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -221,11 +210,34 @@ posixOnly("engine failover e2e", () => {
     const messages = await turn(bot.id, "Recap the week.");
     expect(errorChips(messages)).toEqual([]);
     expect(texts(messages)).toEqual(["Here is the first half of the answer", "hello from fake acp"]);
-    // Grok got the request once, and was told what the person already saw.
-    const prompt = JSON.parse(readFileSync(join(home, "grok-dump.prompt.json"), "utf8"))[0].text as string;
-    expect(prompt.split("Recap the week.").length - 1).toBe(1);
+    // Grok gets one request plus the separately labelled task-scope record,
+    // and is told what the person already saw.
+    const prompts = readFileSync(join(home, "grok-prompts.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as string);
+    const prompt = prompts.find(text => text.includes("Continue from where it stopped"))!;
+    expect(prompt).toBeDefined();
+    expect(prompt).toContain('"text":"Recap the week."');
+    const withoutScopeRecord = prompt.replace('"text":"Recap the week."', '"text":""');
+    expect(withoutScopeRecord.split("Recap the week.").length - 1).toBe(1);
     expect(prompt).toContain("Here is the first half of the answer");
     expect(prompt).toContain("Continue from where it stopped");
+  }, 60_000);
+
+  it("moves a turn on when a short rate limit outlasts the retries, instead of stopping it", async () => {
+    const bot = await researchBot("Busy hour");
+    writeFileSync(join(home, "grok-rpc-failure"), JSON.stringify({ code: -32603, message: "HTTP 429: You're sending requests too quickly. Please slow down." }));
+    const messages = await turn(bot.id, "Summarize the notes.");
+    expect(errorChips(messages)).toEqual([]);
+    expect(texts(messages)).toEqual(["hello from fake claude"]);
+    expect((await events(bot.threadId)).find((event: { type: string }) => event.type === "turn.engine_failover")).toMatchObject({ reason: "rate_limited", to: { instanceId: "fakeClaude" } });
+  }, 60_000);
+
+  it("stops on a short rate limit when the person chose to be asked before switching", async () => {
+    const bot = await researchBot("Careful");
+    expect((await api("PUT", "/api/engine-tiers/connection-run-out", { connectionRunOut: "ask" })).status).toBe(200);
+    writeFileSync(join(home, "grok-rpc-failure"), JSON.stringify({ code: -32603, message: "HTTP 429: You're sending requests too quickly. Please slow down." }));
+    const messages = await turn(bot.id, "Summarize the notes.");
+    expect(texts(messages)).toEqual([]);
+    expect(personVisible(messages)).toContain("stopped instead of switching connections");
   }, 60_000);
 
   it("rests a signed-out engine as needing sign-in and fails over", async () => {
@@ -239,8 +251,7 @@ posixOnly("engine failover e2e", () => {
   }, 60_000);
 
   it("continues a result-only expired Claude login and reports the engine and thread to the Chief", async () => {
-    const chief = await writingBot("Sample Chief");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, section: "Auth recovery" });
+    const chief = (await api("GET", "/api/bots")).body.bots.find(isPrimaryBot);
     const bot = await writingBot("Sample worker");
     await api("PATCH", `/api/bots/${bot.id}`, { section: "Auth recovery" });
     writeFileSync(claudeModeFile, "login-expired-result");
@@ -257,8 +268,7 @@ posixOnly("engine failover e2e", () => {
   }, 60_000);
 
   it("shows an actionable exhausted login, then retry_thread works after successful sign-in", async () => {
-    const chief = await writingBot("Recovery Chief");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, section: "Recovery" });
+    const chief = (await api("GET", "/api/bots")).body.bots.find(isPrimaryBot);
     const bot = await writingBot("Recovery worker");
     await api("PATCH", `/api/bots/${bot.id}`, { section: "Recovery" });
     await api("POST", "/api/engine-tiers/engines/fakeGrok/rest");
@@ -322,8 +332,7 @@ posixOnly("engine failover e2e", () => {
     writeFileSync(join(dataDir, "model-levels-overrides.json"), JSON.stringify({ classes: {
       [claudeModel.model]: "Plata", [grokModel]: "Plata",
     } }));
-    const chief = await writingBot("Replay Chief");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, section: "Hermes replay" });
+    const chief = (await api("GET", "/api/bots")).body.bots.find(isPrimaryBot);
     const bot = await researchBot("Replay worker");
     await api("PATCH", `/api/bots/${bot.id}`, { section: "Hermes replay", modelClass: "Plata" });
     const other = await researchBot("Replay second worker");
@@ -443,8 +452,7 @@ posixOnly("engine failover e2e", () => {
   it("moves a turn whose provider says \"Insufficient account funds\", and tells the Chief", async () => {
     // Mochii Engineering's thread 758c71e5, 2026-11-02: this ACP error stopped
     // the turn instead of moving it, because "account" sat between the words.
-    const chief = await writingBot("Funds Chief");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, section: "Funds desk" });
+    const chief = (await api("GET", "/api/bots")).body.bots.find(isPrimaryBot);
     const bot = await researchBot("Funds worker");
     await api("PATCH", `/api/bots/${bot.id}`, { section: "Funds desk" });
     writeFileSync(join(home, "grok-rpc-failure"), JSON.stringify({ code: -32603, message: "Internal error: Upstream request failed: Insufficient account funds", data: { service: "session", errorName: "APIError" } }));
@@ -477,6 +485,22 @@ posixOnly("engine failover e2e", () => {
     const grok = await engine("fakeGrok");
     expect(grok.rest).toMatchObject({ reason: "request_rejected" });
     expect(grok.rest.until).toBeLessThanOrEqual(Date.now() + 10 * 60_000);
+  }, 60_000);
+
+  it("moves a turn whose request overflowed the context window, and rests nothing", async () => {
+    // A request too big for one model's window is that request's fault: the
+    // turn moves (the next engine may have a larger window), but the engine
+    // stays free for every other thread (CLIProxyAPI's request-scoped errors).
+    const bot = await researchBot("Long reads");
+    writeFileSync(join(home, "grok-rpc-failure"), JSON.stringify({ code: -32603, message: "Internal error: prompt is too long: 210000 tokens > 200000 maximum" }));
+    const messages = await turn(bot.id, "Summarise the archive.");
+
+    expect(errorChips(messages)).toEqual([]);
+    expect(texts(messages)).toContain("hello from fake claude");
+    const switched = (await events(bot.threadId) as Array<{ type: string; restingUntil?: number }>).find((event) => event.type === "turn.engine_failover");
+    expect(switched).toMatchObject({ reason: "provider_error", from: { instanceId: "fakeGrok" }, to: { instanceId: "fakeClaude" } });
+    expect(switched?.restingUntil).toBeLessThanOrEqual(Date.now());
+    expect((await engine("fakeGrok")).rest).toBeFalsy();
   }, 60_000);
 
   it("moves at once, as a failed sign-in, when the agent logs its provider's 401 and hangs", async () => {

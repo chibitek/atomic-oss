@@ -7,7 +7,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, ExternalLink, Lightbulb, Loader2 } from "lucide-react";
 import { api, useStore } from "@/state/store";
-import { cn } from "@/lib/cn";
+import { cn, FULL_NAME_CLASS } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { openExternalLink } from "@/lib/app-links";
 import { openFeedback } from "@/lib/feedback";
@@ -96,7 +96,7 @@ function ClaudeConnectorTile({ connector, data, highlight = false }: { connector
       <div className="flex items-start gap-3">
         <MarketplaceIcon name={connector.name} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] font-semibold text-ink">{connector.name}</div>
+          <div className={cn(FULL_NAME_CLASS, "text-[14px] font-semibold text-ink")} data-mcp-name>{connector.name}</div>
           <div className="mt-1 flex flex-wrap gap-1.5">
             <span className="inline-block rounded-full bg-raised px-2 py-0.5 text-[10.5px] font-medium text-ink-secondary">{t("mcpMarket.path.claude")}</span>
             <ClaudeBadge connector={connector} data={data} />
@@ -117,7 +117,7 @@ function BuiltInAccountTile({ account }: { account: BuiltInAccount }) {
     <div className="flex flex-col rounded-2xl border border-accent/40 bg-card/80 p-4" data-testid="marketplace-account-tile">
       <div className="flex items-center gap-3">
         <MarketplaceIcon name={account.name} className="size-9" />
-        <div className="min-w-0 flex-1 text-[14px] font-medium text-ink">{account.name}</div>
+        <div className={cn(FULL_NAME_CLASS, "flex-1 text-[14px] font-medium text-ink")} data-mcp-name>{account.name}</div>
       </div>
       <p className="mt-2 text-[12.5px] text-ink-secondary">{account.description}</p>
       <p className="mt-1 text-[12px] text-ink-secondary">{t("mcpMarket.best.account")}</p>
@@ -182,7 +182,7 @@ export function RecommendedServices({
             <li key={service.name} className="flex items-center gap-3 rounded-xl border border-hairline/40 bg-card/70 px-3 py-2.5" data-path={path.kind}>
               <MarketplaceIcon src={path.kind === "direct" ? featuredMcpIcon(path.server.id) : undefined} name={service.name} className="size-8" />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[13.5px] font-medium text-ink">{service.name}</div>
+                <div className={cn(FULL_NAME_CLASS, "text-[13.5px] font-medium text-ink")} data-mcp-name>{service.name}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
                   {t(path.kind === "direct" ? "mcpMarket.path.direct" : "mcpMarket.path.claude")}
                   {path.kind === "claude" && <ClaudeBadge connector={path.connector} data={data} />}

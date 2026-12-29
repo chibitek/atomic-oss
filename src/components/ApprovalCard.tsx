@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
+import { AdobeEditPreview } from "@/components/AdobeEditPreview";
 
 interface ToolLabels {
   [tool: string]: LocaleKey;
@@ -116,7 +117,7 @@ export function ApprovalCard({
     >
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-[15px] font-semibold text-ink">
-          {isTeamSetup ? card.title : profileHeader ?? (
+          {isTeamSetup || card.adobeEdit ? card.title : profileHeader ?? (
             <>
               {bot
                 ? t("approval.card.namedWantsTo", { name: bot.name, action: toolLabel(displayTool) })
@@ -145,6 +146,7 @@ export function ApprovalCard({
       </pre>
 
       {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
+      {card.adobeEdit && <AdobeEditPreview edit={card.adobeEdit} />}
 
       {heldNote && (
         <div className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12.5px] text-warning">
@@ -155,7 +157,12 @@ export function ApprovalCard({
       {/* The decision lives in the composer (one place to answer, and it
           can't be scrolled past); here we only record what happened. */}
       <div className="mt-3 flex items-center gap-1.5 text-[13px] text-ink-secondary">
-        {settled === "allow" ? (
+        {settled && card.adobeEdit?.stage === "result" ? (
+          <>
+            {settled === "allow" ? <Check size={14} className="text-success" /> : <X size={14} />}
+            {settled === "allow" ? t("approval.adobe.kept") : t("approval.adobe.reverted")}
+          </>
+        ) : settled === "allow" ? (
           <>
             <Check size={14} className="text-success" />
             {isTeamSetup ? (card.teamSetupRequest?.deletion ? "Bot deleted" : "Team setup applied") : skillSettledLabel ??

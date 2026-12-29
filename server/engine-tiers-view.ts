@@ -1,6 +1,6 @@
 // The Settings view of engine tiers (docs/chibitek/engine-tiers.md): every
 // tier's ladder with health and rest, the installed engines, rest history,
-// pay-per-use episodes and the "Include free models in Auto" setting.
+// pay-per-use episodes and the "Allow free models" setting.
 import { BOT_TIERS, DEFAULT_LADDERS, DEFAULT_TIER_CLASSES, type EngineRestRecord, type EngineRestState, type EngineTierEngine,
   type EngineTierRung, type EngineTiersView, type LadderEntry, type PayPerUseEpisode } from "../shared/engine-tiers.ts";
 import { connectionRunOutPolicy } from "./connection-cap-failover.ts";

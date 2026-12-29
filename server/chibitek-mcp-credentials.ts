@@ -1,10 +1,11 @@
-// Atomic's Chibitek (Stiki) sign-in as the credential of Chibitek's own MCP
-// servers, Nexus and Mochii (server/company-mcp-tenancy.ts).
+// Atomic's chieOS (Stiki) sign-in as the credential of chieOS's own MCP
+// servers: Nexus, Mochii and every other listed platform
+// (server/company-mcp-tenancy.ts isChieosServer).
 //
-// Both servers accept the person's Stiki access token as their bearer. So
+// They all accept the person's Stiki access token as their bearer. So
 // once someone signs in to Atomic with Chibitek (first-run setup or Settings,
 // the same Electron-held session, electron/stiki-signin.mjs), every start of
-// those two servers carries that token: no second browser OAuth, and no way
+// those servers carries that token: no second browser OAuth, and no way
 // for the MCP sign-in to drift onto a different or expired Stiki account.
 //
 //   - A bridged entry (mcp-remote, the default) gets
@@ -19,7 +20,7 @@
 // reads it synchronously (`current()`). A token a server refuses asks Electron
 // main for a refresh right away (`refreshAfterRejection()`); only when that
 // yields nothing new does the usual sign-in back-off apply.
-import { isChibitekMochii, isChibitekNexus, CHIBITEK_DEFAULT_MCP_SERVERS } from "./company-mcp-tenancy.ts";
+import { isChibitekMochii, isChibitekNexus, isChieosServer, CHIBITEK_DEFAULT_MCP_SERVERS } from "./company-mcp-tenancy.ts";
 import type { McpServerSpec } from "./contracts.ts";
 import { MCP_NO_BROWSER_ENV, mcpRemoteTarget } from "./mcp-remote-bridge.ts";
 import { onStikiSessionChange, type StikiIdentity, type StikiSessionSource } from "./stiki-session.ts";
@@ -60,11 +61,12 @@ function bridgeHasOwnAuthorization(extraArgs: string[]): boolean {
 /** Is this one of Chibitek's MCP servers with no credential of its own, so
  * the Chibitek sign-in should sign it in? */
 export function takesStikiCredential(spec: McpServerSpec | undefined): boolean {
-  if (!spec || !(isChibitekNexus(spec) || isChibitekMochii(spec))) return false;
-  if ("url" in spec) return !Object.keys(spec.headers ?? {}).some((name) => name.toLowerCase() === "authorization");
+  if (!spec) return false;
+  if ("url" in spec) return isChieosServer(spec) && !Object.keys(spec.headers ?? {}).some((name) => name.toLowerCase() === "authorization");
   const target = mcpRemoteTarget(spec);
-  // Some other program that happens to reach the URL: not ours to sign in.
-  if (!target) return false;
+  // The address the bridge connects to, not another one on its command line;
+  // and never some other program that happens to name a chieOS address.
+  if (!target || !isChieosServer({ url: target.url })) return false;
   return !bridgeHasOwnAuthorization(target.extraArgs);
 }
 

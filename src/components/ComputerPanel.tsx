@@ -62,7 +62,7 @@ import {
 import {
   readComputerPanelView,
   writeComputerPanelView,
-  type ComputerPanelView,
+  type ComputerPanelView, takeRequestedComputerPanelView, useComputerPanelViewRequest,
 } from "@/lib/computer-panel-view";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { t } from "@/lib/i18n";
@@ -400,16 +400,16 @@ export function ComputerPanel({
     setPanelView(view);
     writeComputerPanelView(bot.id, view);
   };
-
+  useComputerPanelViewRequest(bot.id, selectPanelView);
   const previousPanelTarget = useRef<string | null>(null);
   useEffect(() => {
-    // Restore a manually chosen tab on reopen. After a real thread/place
-    // change, follow that target once; busy/tool events never steal the tab.
+    // Restore a manually chosen tab on reopen; a tab picked in the composer menu wins.
     const previous = previousPanelTarget.current;
     if (previous === viewerConnectionKey && !(bot.computer === "browser" && browserEnabled)) return;
     previousPanelTarget.current = viewerConnectionKey;
-    setPanelView(bot.computer === "browser" && browserEnabled ? "browser"
-      : previous === null ? readComputerPanelView(bot.id) : "computer");
+    const requested = takeRequestedComputerPanelView(bot.id);
+    setPanelView(requested ?? (bot.computer === "browser" && browserEnabled ? "browser"
+      : previous === null ? readComputerPanelView(bot.id) : "computer"));
   }, [viewerConnectionKey, bot.id, bot.computer, browserEnabled]);
 
   // Pause the screenshot poll while this bot's viewer is open; seed from the
@@ -1232,7 +1232,7 @@ export function ComputerPanel({
   return (
     <>
     <aside
-      className="animate-panel-in relative flex h-full shrink-0 flex-col border-l border-hairline/40 bg-panel"
+      className="animate-panel-in relative flex h-full shrink-0 flex-col border-l border-hairline/40 bg-panel max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!"
       style={{ width: panelWidth }}
     >
       <div
@@ -1249,7 +1249,7 @@ export function ComputerPanel({
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
         onPointerCancel={onResizeEnd}
-        className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60"
+        className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
       {/* Header */}
       <div className={cn("flex items-center justify-between px-4 py-3", padClass)}>
@@ -1600,7 +1600,7 @@ export function ComputerPanel({
           )}
 
         {/* Who is driving — take the wheel / hand it back */}
-        {(cloudPreviewReady || phase === "vm" || currentTeamComputer) && control.helpReason && !control.held && (
+        {(cloudPreviewReady || phase === "vm" || phase === "local" || currentTeamComputer) && control.helpReason && !control.held && (
           <div className="mt-3 rounded-xl border border-warning/25 bg-warning/10 p-4">
             <div className="text-[13px] leading-relaxed text-warning">
               <b>{bot.name}</b> {t("computer.askedHands")} {control.helpReason}
@@ -1626,7 +1626,7 @@ export function ComputerPanel({
             </div>
           </div>
         )}
-        {(cloudPreviewReady || phase === "vm" || currentTeamComputer) && control.held && (
+        {(cloudPreviewReady || phase === "vm" || phase === "local" || currentTeamComputer) && control.held && (
           <div className="mt-3 rounded-xl border border-accent/25 bg-accent/10 p-4">
             <div className="text-[13px] leading-relaxed text-ink">
               {t("computer.youHaveWheel")}
@@ -1657,12 +1657,12 @@ export function ComputerPanel({
             {t("computer.openLiveDesktop")}
           </button>
         )}
-        {phase === "vm" && !control.held && !control.helpReason && (
+        {(phase === "vm" || phase === "local") && !control.held && !control.helpReason && (
           <button
-            onClick={() => void openDesktop()}
-            disabled={controlPending || pending === "join" || !vmViewerUrl}
+            onClick={() => phase === "local" ? void controlAction("take") : void openDesktop()}
+            disabled={controlPending || pending === "join" || (phase === "vm" && !vmViewerUrl)}
             className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-control py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
-            title={t("computer.takeControlVmTitle")}
+            title={t(phase === "local" ? "computer.takeControlTitle" : "computer.takeControlVmTitle")}
           >
             {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
             {t("computer.takeControl")}

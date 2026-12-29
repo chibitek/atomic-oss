@@ -18,6 +18,11 @@ describe("isModelRejection", () => {
     expect(isModelRejection(new Error("Invalid params: unknown model id"), "grok-4.6")).toBe(true);
     expect(isModelRejection(new Error("model not found: grok-99"), "grok-99")).toBe(true);
     expect(isModelRejection(new Error("Unsupported model"), "x")).toBe(true);
+    // Antigravity on a Google sign-in that cannot use the pinned model
+    // (Lou Gonzalez's Mac, Atomic 0.1.222, session/set_config_option)
+    expect(isModelRejection(new Error("Model 'gemini-3.8-flash-high' is not available for the current authentication method. (session/set_config_option)"), "gemini-3.8-flash-high")).toBe(true);
+    expect(isModelRejection(new Error("Model 'gemini-3.8-flash-high' is not available for the current authentication method."), "some-other-id")).toBe(true);
+    expect(isModelRejection(new Error('model "x-1" is not supported'), "y")).toBe(true);
     // the id itself named next to "model" is enough, whatever the verb
     expect(isModelRejection(new Error("Droid rejected model \"glm-5.2\" via session/set_model: Bad request"), "glm-5.2")).toBe(true);
     // not a model problem: the turn must fail (or fail over) as before
@@ -25,6 +30,10 @@ describe("isModelRejection", () => {
     expect(isModelRejection(new Error("Invalid params"), "grok-4.6")).toBe(false);
     expect(isModelRejection(new Error("not logged in"), "grok-4.6")).toBe(false);
     expect(isModelRejection(new Error("Method not found"), "")).toBe(false);
+    // "not available" about something other than a model is not a model refusal
+    expect(isModelRejection(new Error("The tool is not available for the current authentication method"), "gemini-3.8-flash-high")).toBe(false);
+    expect(isModelRejection(new Error("Port 3000 is not available"), "gemini-3.8-flash-high")).toBe(false);
+    expect(isModelRejection(new Error("The remodel is not available"), "")).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@
 //   GET    /api/local-models              Ollama's installed models, other local servers' models, this machine's memory
 //   POST   /api/local-models/pull         { name } → NDJSON progress lines, then { done: true } or { error }
 //   DELETE /api/local-models?name=<tag>   remove one model from Ollama
+//   PUT    /api/local-models/settings     { runsOtherServices } → { runsOtherServices }
 // Admin scope (not in CLIENT_ALLOW), refused to a bot's capability token and
 // on a hosted-models server. The server talks to Ollama so the page never
 // reaches 127.0.0.1:11434 itself. Closing the pull request cancels the pull.
@@ -12,6 +13,7 @@ import { delimiter, join } from "node:path";
 
 import { isOllamaCloudModel, validLocalModelTag } from "../../shared/local-models.ts";
 import { ollamaBinaryHere } from "../app-installers.ts";
+import { localModelSettings, type LocalModelSettings } from "../local-model-settings.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const OLLAMA_LOCAL_URL = "http://127.0.0.1:11434";
@@ -46,6 +48,8 @@ export interface LocalModelRouteDeps {
   bots: () => readonly LocalModelBot[];
   engines: () => readonly LocalModelEngine[];
   disabled: () => boolean;
+  /** "This computer also runs other services": local models may use 50% of memory, not 60%. */
+  settings?: Pick<LocalModelSettings, "runsOtherServices" | "setRunsOtherServices">;
   fromBot?: (req: IncomingMessage) => boolean;
 }
 
@@ -153,6 +157,7 @@ async function readError(response: Response): Promise<string> {
 export function createLocalModelRoutes(deps: LocalModelRouteDeps): RouteHandler {
   const base = (deps.ollamaUrl ?? OLLAMA_LOCAL_URL).replace(/\/$/, "");
   const fetchImpl = deps.fetchImpl ?? fetch;
+  const settings = deps.settings ?? localModelSettings;
 
   const status = async (): Promise<{ state: OllamaStatus; version?: string }> => {
     try {
@@ -170,7 +175,7 @@ export function createLocalModelRoutes(deps: LocalModelRouteDeps): RouteHandler 
     : { error: "Ollama is not running. Open the Ollama app, then try again.", ollama: state };
 
   return async ({ req, res, url, path, method, json, readBody }) => {
-    if (path !== "/api/local-models" && path !== "/api/local-models/pull") return PASS;
+    if (path !== "/api/local-models" && path !== "/api/local-models/pull" && path !== "/api/local-models/settings") return PASS;
     res.setHeader("cache-control", "no-store");
     if (deps.fromBot?.(req)) return json(res, 403, { error: "Bots cannot manage local models." });
     if (deps.disabled()) return json(res, 403, { error: "Local models are managed by this server's administrator." });
@@ -192,7 +197,17 @@ export function createLocalModelRoutes(deps: LocalModelRouteDeps): RouteHandler 
         ollama: { ...ollama, models, ...(error ? { error } : {}), downloadUrl: OLLAMA_DOWNLOAD_URL },
         others: others.filter((server) => server.models.length > 0),
         memoryBytes: deps.totalMemory(),
+        runsOtherServices: settings.runsOtherServices,
       });
+    }
+
+    if (path === "/api/local-models/settings") {
+      if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
+      const body = await readBody(req, 1_024);
+      const value = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).runsOtherServices : undefined;
+      if (typeof value !== "boolean") return json(res, 400, { error: "runsOtherServices must be true or false" });
+      settings.setRunsOtherServices(value);
+      return json(res, 200, { runsOtherServices: value });
     }
 
     if (path === "/api/local-models" && method === "DELETE") {

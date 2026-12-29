@@ -9,6 +9,7 @@ import {
   rmSync,
   statSync,
   statfsSync,
+  symlinkSync,
   truncateSync,
   unlinkSync,
   utimesSync,
@@ -54,6 +55,7 @@ const {
   FILE_MAX_BYTES,
   IMAGE_MAX_BYTES,
   __resetAttachmentAccountingForTests,
+  attachmentExists,
   cleanupStaleAttachmentPartials,
   deleteAttachment,
   extensionForFileMime,
@@ -528,5 +530,34 @@ describe("shared files", () => {
     await expect(document).resolves.toMatchObject({ bytes: 11 });
     await expect(image).rejects.toMatchObject({ status: 409 });
     expect(readdirSync(ATTACHMENTS_DIR)).toEqual([`${UPLOAD_A}.pdf`]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("symlinks in the store", () => {
+  beforeEach(resetDir);
+  const ID = "3f2b1c9e-8d47-4a5b-9c1e-2f6a7b8c9d0e";
+
+  it("neither reports nor serves a symlink, inside or outside the store", () => {
+    const real = saveImage(Buffer.from("png"), "image/png");
+    const outside = join(DATA_ROOT, "secret.png");
+    writeFileSync(outside, "top-secret");
+    symlinkSync(outside, join(ATTACHMENTS_DIR, "outside.png"));
+    symlinkSync(real.path, join(ATTACHMENTS_DIR, "inside.png"));
+    for (const name of ["outside.png", "inside.png"]) {
+      expect(attachmentExists(name)).toBe(false);
+      expect(readAttachment(name)).toBeNull();
+    }
+    expect(readFileSync(outside, "utf8")).toBe("top-secret");
+  });
+
+  it("refuses an upload whose name is already a symlink", async () => {
+    mkdirSync(ATTACHMENTS_DIR, { recursive: true });
+    const outside = join(DATA_ROOT, "same.png");
+    writeFileSync(outside, "same");
+    symlinkSync(outside, join(ATTACHMENTS_DIR, `${ID}.png`));
+    symlinkSync(outside, join(ATTACHMENTS_DIR, `${ID}.txt`));
+    expect(() => saveImage(Buffer.from("same"), "image/png", ID)).toThrow(/not a regular file/);
+    await expect(saveFile((async function* () { yield Buffer.from("same"); })(), "same.txt", "text/plain", { uploadId: ID }))
+      .rejects.toMatchObject({ status: 409 });
   });
 });

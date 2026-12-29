@@ -134,7 +134,7 @@ class ShareItemLoaderTest {
 
     @Test
     fun aShareLargerThanTheCopyCeilingIsRefusedAndLeavesNoPartialFile() {
-        // Image branch: iOS still uses the 25 MB copy ceiling. Without the
+        // Image branch: iOS still uses the 1 GB copy ceiling. Without the
         // in-loop check this would finish the copy and fail later as "10 MB".
         val photo = Uri.parse("content://$AUTHORITY/photo.png")
         provider.types[photo.toString()] = "image/png"

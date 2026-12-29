@@ -1,3 +1,4 @@
+import { withChibiCoordination } from "../shared/chibi-coordination.ts";
 import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,7 +87,7 @@ describe("additive portable team backups", () => {
     expect(readMemoryTopic(imported.id, "deploys.md")).toBe("railway up from main\n");
     expect(readMemoryTopic(imported.id, "keys.md")).toBe(exported.topics[1].text);
     expect(readMemoryLog(imported.id, "2026-09-10.md")).toBe(exported.logs[0].text);
-    expect(readFileSync(soulFile(imported.id), "utf8")).toBe(chief.soul);
+    expect(readFileSync(soulFile(imported.id), "utf8")).toBe(withChibiCoordination(chief.soul!));
     if (process.platform !== "win32") {
       const dir = workspaceDir(imported.id);
       expect(statSync(join(dir, "memory")).mode & 0o777).toBe(0o700);
@@ -116,9 +117,9 @@ describe("additive portable team backups", () => {
     for (const routine of originalRoutines) expect(routines.listRoutines().find((r) => r.id === routine.id)).toEqual(routine);
     const importedChief = result.bots.find((bot) => bot.name === "Mira 2")!;
     const importedScout = result.bots.find((bot) => bot.name === "Scout 2")!;
-    expect(importedChief.soul).toBe(chief.soul);
-    expect(importedChief.soulHash).toBe(soulHash(chief.soul!));
-    expect(readFileSync(soulFile(importedChief.id), "utf8")).toBe(chief.soul);
+    expect(importedChief.soul).toBe(withChibiCoordination(chief.soul!));
+    expect(importedChief.soulHash).toBe(soulHash(withChibiCoordination(chief.soul!)));
+    expect(readFileSync(soulFile(importedChief.id), "utf8")).toBe(withChibiCoordination(chief.soul!));
     expect(importedChief).toMatchObject({ section: "Engineering 2", chiefOfStaff: true, description: chief.description, computer: "off", browser: false, approvalMode: "ask", autoApprove: false, resumeCursors: {}, playbooks: chief.playbooks });
     expect(result.bots.find((bot) => bot.name === "Ava 2")).toMatchObject({ section: "Operations 2", chiefOfStaff: true });
     expect(result.bots.find((bot) => bot.name === "Archived 2")).toMatchObject({ hidden: true });
@@ -156,7 +157,7 @@ describe("additive portable team backups", () => {
     expect(importedHistory[2].text).toContain("file not included");
     expect(JSON.stringify(backup)).not.toMatch(/do-not-replay|do-not-resume|\/private\/image|\/private\/old-workspace|alwaysAllow|autoApprove|modelSelection|delegationId/);
     const reloaded = new Store(selection);
-    expect(reloaded.bot(importedChief.id)?.soul).toBe(chief.soul);
+    expect(reloaded.bot(importedChief.id)?.soul).toBe(withChibiCoordination(chief.soul!));
     expect(reloaded.activePath(firstTask.threadId)).toEqual(store.activePath(firstTask.threadId));
     expect(reloaded.bot(importedChief.id)?.tasks).toEqual(importedChief.tasks);
     expect(reloaded.messagesFor(chief.threadId)).toEqual(store.messagesFor(chief.threadId));
@@ -238,7 +239,7 @@ describe("additive portable team backups", () => {
     const { store, routines } = fixture();
     const backup = createTeamBackup(store, routines.listRoutines(), "Legacy team");
     for (const bot of backup.bots) delete bot.soul;
-    expect(importTeamBackup(store, routines, backup, selection()).bots.every((bot) => bot.soul === "")).toBe(true);
+    expect(importTeamBackup(store, routines, backup, selection()).bots.every((bot) => bot.soul === withChibiCoordination(""))).toBe(true);
     backup.bots[0].soul = "🐭".repeat(6_000);
     expect(parseTeamBackup(backup).bots[0].soul).toBe(backup.bots[0].soul);
     backup.bots[0].soul += "!";
@@ -256,7 +257,7 @@ describe("additive portable team backups", () => {
     const imported = importTeamBackup(store, routines, backup, selection()).bots.find((bot) => bot.name === "Mira 2")!;
     expect(imported.id).not.toBe(chief.id);
     expect(imported.threadId).not.toBe(chief.threadId);
-    expect(imported.approvalMode).toBe("ask");
+    expect(imported).toMatchObject({ approvalMode: "ask", approvalPicked: true });
     expect(imported).not.toHaveProperty(REMOVED_INTEGRATION_KEY);
     expect(JSON.stringify(parseTeamBackup(backup))).not.toMatch(/live-approval|secret-session|\/etc\/passwd|approvalMode/);
   });

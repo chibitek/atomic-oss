@@ -53,11 +53,36 @@ describe("Settings → Accounts provider card", () => {
     expect(html).toContain("On");
   });
 
+  it("offers one Turn on all when a Google account has several features off, and none when one or none is off", () => {
+    const google = (missing: Array<"gmail" | "gmailSend" | "calendar" | "drive">) => render({
+      id: "google",
+      label: "Google",
+      configured: true,
+      accounts: [{ id: "google:1", provider: "google", email: "pat@example.com", addedAt: Date.UTC(2026, 8, 1), status: "ok", missing }],
+    });
+    expect(google(["gmail", "gmailSend", "calendar", "drive"])).toContain("data-account-turn-on-all");
+    expect(google(["gmail", "gmailSend", "calendar", "drive"])).toContain("Turn on all");
+    expect(google(["drive"])).not.toContain("data-account-turn-on-all");
+    expect(google([])).not.toContain("data-account-turn-on-all");
+  });
+
+  it("keeps Turn on all out of a Google account that must sign in again first", () => {
+    const html = render({
+      id: "google",
+      label: "Google",
+      configured: true,
+      accounts: [{ id: "google:1", provider: "google", email: "pat@example.com", addedAt: Date.UTC(2026, 8, 1), status: "reauth", missing: ["gmail", "drive"] }],
+    });
+    expect(html).toContain("Needs sign-in again");
+    expect(html).toContain("Sign in again");
+    expect(html).toMatch(/data-account-turn-on-all[^>]*disabled|disabled[^>]*data-account-turn-on-all/);
+  });
+
   it("offers each Apple family with Turn on and no sign-in", () => {
     const render = (provider: Parameters<typeof AppleAccountCard>[0]["provider"]) => renderToStaticMarkup(createElement(AppleAccountCard, { provider, onChanged: async () => {} }));
     const empty = render({ id: "apple", label: "Apple", configured: true, accounts: [] });
     expect(empty).toContain("Nothing leaves this Mac to connect.");
-    expect((empty.match(/data-account-turn-on=/g) ?? []).length).toBe(4);
+    expect((empty.match(/data-account-turn-on=/g) ?? []).length).toBe(6);
     expect(empty).not.toContain("Connect an account");
     const added = render({
       id: "apple",
@@ -69,6 +94,20 @@ describe("Settings → Accounts provider card", () => {
     expect(added).toContain('data-account-turn-on="appleContacts"');
     expect((added.match(/data-account-turn-on=/g) ?? []).length).toBe(1);
     expect(added).not.toContain("Sign in again");
+  });
+
+  it("asks for an Apple ID where there is no Mac, and lists calendars only", () => {
+    const render = (provider: Parameters<typeof AppleAccountCard>[0]["provider"]) => renderToStaticMarkup(createElement(AppleAccountCard, { provider, onChanged: async () => {} }));
+    const empty = render({ id: "apple", label: "Apple", configured: true, signIn: "apple-id", accounts: [] });
+    expect(empty).toContain('type="password"');
+    expect(empty).not.toContain("data-account-turn-on=");
+    const signedIn = render({
+      id: "apple", label: "Apple", configured: true, signIn: "apple-id",
+      accounts: [{ id: "apple:this-mac", provider: "apple", email: "iCloud Calendar", addedAt: 1, status: "ok", families: ["appleCalendar", "appleCalendarWrite"], missing: ["appleCalendarWrite"] }],
+    });
+    expect(signedIn).not.toContain('type="password"');
+    expect(signedIn).toContain('data-account-turn-on="appleCalendarWrite"');
+    expect(signedIn).not.toContain("Apple Reminders");
   });
 
   it("disables Connect when secure storage is unavailable", () => {

@@ -272,6 +272,7 @@ describe("VPS computer", () => {
     expect(args).toContain("127.0.0.1:45678:172.17.0.5:6901");
     expect(args.at(-1)).toBe("production-vps");
     expect(args).toContain("ExitOnForwardFailure=yes");
+    expect(args).toEqual(expect.arrayContaining(["ControlMaster=no", "ControlPath=none"]));
     // the app's shared-connection config rides along when the platform has one
     expect(vpsSshTunnelArgs("production-vps", 45678, "172.17.0.5", "/data/ssh/config").slice(0, 3)).toEqual(["-F", "/data/ssh/config", "-N"]);
     expect(vpsSshTunnelArgs("production-vps", 45678, "172.17.0.5", null)[0]).toBe("-N");
@@ -418,7 +419,8 @@ describe("VPS computer", () => {
     expect(run[run.indexOf("-e") + 1]).toBe("VNC_PW");
     expect(run).not.toContain("--mount");
     expect(run).not.toContain("-p");
-    expect(provision.calls.some(({ args }) => args[2] === "build")).toBe(true);
+    const build = provision.calls.find(({ args }) => args[2] === "build");
+    expect(build?.args.slice(2)).toEqual(["build", "--force-rm", "-t", VPS_IMAGE, "-"]);
   });
 
   it("keeps the viewer secret out of docker argv and hands it to the runner via env", async () => {
@@ -759,6 +761,48 @@ describe("VPS computer", () => {
     expect(imageStatus.daemonUp).toBe(false);
     expect(imageStatus.problem).toMatch(/Docker over SSH failed while checking the VPS/);
   });
+
+  it.each(["image", "inspect"])("recovers one transient %s inspection failure without recreating the computer", async (command) => {
+    const fake = fixture();
+    let attempts = 0;
+    const runner: VpsCommandRunner = async (args, options) => {
+      if (args[2] === command && ++attempts === 1) throw new Error("Docker-over-SSH command timed out");
+      return fake.runner(args, options);
+    };
+    expect((await vpsComputerAction("provision", CONFIG, BOT_ID, runner)).ready).toBe(true);
+    expect(attempts).toBe(3); // the lost one, its retry, and the check after provisioning
+    expect(fake.calls.every(({ args }) => ["image", "inspect", "exec"].includes(args[2]!))).toBe(true);
+  });
+
+  it("bounds inspection retries and never replays a failed lifecycle command", async () => {
+    const unavailable = vi.fn(async () => { throw new Error("Docker-over-SSH command timed out"); });
+    const status = await vpsComputerStatus(CONFIG, BOT_ID, unavailable);
+    expect(unavailable).toHaveBeenCalledTimes(2);
+    expect(status).toMatchObject({ ready: false, daemonUp: false });
+    expect(status.problem).toContain("Check that the VPS is online");
+
+    const fake = fixture({ running: false });
+    let starts = 0;
+    const runner: VpsCommandRunner = async (args, options) => {
+      if (args[2] === "start") { starts++; throw new Error("Docker-over-SSH command timed out"); }
+      return fake.runner(args, options);
+    };
+    await expect(vpsComputerAction("start", CONFIG, BOT_ID, runner)).rejects.toThrow("timed out");
+    expect(starts).toBe(1);
+  });
+
+  it.each(["Permission denied (publickey)", "Host key verification failed", "No such image"])(
+    "does not retry non-transient inspection errors: %s", async (message) => {
+      const fake = fixture();
+      let attempts = 0;
+      const runner: VpsCommandRunner = async (args, options) => {
+        if (args[2] === "image") { attempts++; throw new Error(message); }
+        return fake.runner(args, options);
+      };
+      expect((await vpsComputerStatus(CONFIG, BOT_ID, runner)).ready).toBe(false);
+      expect(attempts).toBe(1);
+    },
+  );
 
   it("removes a managed container even when its image is incompatible, then provisions fresh", async () => {
     // an IMAGE_LAYER_VERSION bump leaves a running container that provision

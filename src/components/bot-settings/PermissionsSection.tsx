@@ -11,13 +11,22 @@
 // already on Auto) stays with AccessSection, next to that picker. The
 // warnings remember which bot they were opened for, so a bot switch while
 // one is up never applies the choice to the newly selected bot.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Crown } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { godModeEnabled } from "@/lib/feature-flags";
 import { useStore, type Bot } from "@/state/store";
+import { api } from "@/state/store";
 import type { ApprovalMode } from "../../../shared/approval-mode";
+import {
+  DEFAULT_RELAY_MAX_HOPS,
+  DEFAULT_RELAY_WAKE_POLICY,
+  MAX_RELAY_MAX_HOPS,
+  MIN_RELAY_MAX_HOPS,
+  type NexusRelayStatus,
+  type RelayWakePolicy,
+} from "../../../shared/nexus-relay";
 import { ApprovalModeSelector } from "../ApprovalModeSelector";
 import { FullAccessWarning } from "../FullAccessWarning";
 import { LocalComputerAutoWarning } from "../LocalComputerAutoWarning";
@@ -25,7 +34,6 @@ import { Switch } from "../SettingsPrimitives";
 import { ManagedTeamsSettings } from "./ManagedTeamsSettings";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { useBotEditor } from "./BotEditorContext";
-import { t } from "@/lib/i18n";
 
 export function PermissionsSection({
   bot,
@@ -40,10 +48,29 @@ export function PermissionsSection({
   const [localAutoWarning, setLocalAutoWarning] = useState<string | null>(null);
   const [fullAccessTarget, setFullAccessTarget] = useState<string | null>(null);
   const [allThreads, setAllThreads] = useState(true);
+  const [relayInstallId, setRelayInstallId] = useState<string | null>(null);
+  const [homeInstallDraft, setHomeInstallDraft] = useState(bot.relayHomeInstallId ?? "");
+
+  useEffect(() => {
+    setHomeInstallDraft(bot.relayHomeInstallId ?? "");
+  }, [bot.id, bot.relayHomeInstallId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api("/api/nexus-relay/status")
+      .then((status: NexusRelayStatus) => {
+        if (!cancelled && status?.installId) setRelayInstallId(status.installId);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  // What the server says covers this bot, when it says; a bot still being
+  // drafted has no such answer yet, so the workspace switch stands in.
+  const workspaceGodMode = bot.workModeWorkspaceOverride ?? godModeEnabled(state.config);
   // Chibi, Atomic's built-in orchestrator, always holds General's Chief role.
-  const chiefFixed = bot.builtin === "chibi" || Boolean(currentChief?.builtin && currentChief.id !== bot.id);
+  const teamChiefEditable = bot.builtin !== "chibi" && Boolean(bot.section?.trim()) && !bot.personal;
   const setApprovalMode = (mode: ApprovalMode) => {
-    if (bot.busy || mode === approvalMode) return;
+    if (bot.busy || (mode === approvalMode && !workspaceGodMode)) return;
     if (mode === "full") {
       setAllThreads(true);
       setFullAccessTarget(bot.id);
@@ -58,7 +85,7 @@ export function PermissionsSection({
 
   return (
     <div className="flex flex-col gap-4">
-      <div
+      {teamChiefEditable && <div
         className={cn(
           "rounded-xl border p-4",
           bot.chiefOfStaff ? "border-accent/40 bg-accent/10" : "border-hairline/40 bg-card",
@@ -80,17 +107,14 @@ export function PermissionsSection({
           <Switch
             checked={Boolean(bot.chiefOfStaff)}
             aria-label="Chief of Staff"
-            disabled={chiefFixed || (!bot.chiefOfStaff && !canCoordinate)}
+            disabled={!bot.chiefOfStaff && !canCoordinate}
             onClick={() => patch({ chiefOfStaff: !bot.chiefOfStaff })}
-            title={bot.builtin ? t("sidebar.bot.builtinChibi") : chiefFixed ? t("sidebar.bot.chiefIsChibi")
-              : !bot.chiefOfStaff && !canCoordinate ? "This engine cannot contact other bots" : undefined}
+            title={!bot.chiefOfStaff && !canCoordinate ? "This engine cannot contact other bots" : undefined}
             className="disabled:cursor-not-allowed"
           />
         </div>
         <div className="mt-3 text-[13px] leading-relaxed text-ink-secondary">
-          {chiefFixed && !bot.builtin
-            ? t("sidebar.bot.chiefIsChibi")
-            : bot.chiefOfStaff && !canCoordinate
+          {bot.chiefOfStaff && !canCoordinate
             ? "This bot still holds the role, but its current provider cannot contact teammates. Choose a provider that supports bot coordination."
             : bot.chiefOfStaff
               ? `This is the primary contact for ${sectionName}. It can create and coordinate specialists in this team, then combine their work into one answer.`
@@ -100,42 +124,23 @@ export function PermissionsSection({
                   ? `Make this bot the ${sectionName} Chief and hand the role over from ${currentChief.name}.`
                   : `Make this bot the primary contact for the ${sectionName} team.`}
         </div>
-        {bot.chiefOfStaff && <ManagedTeamsSettings
+      </div>}
+      {bot.chiefOfStaff && <div className="rounded-xl border border-hairline/40 bg-card p-4">
+        <ManagedTeamsSettings
           key={bot.id + JSON.stringify(bot.managedSections ?? [])}
           name={bot.name} ownTeam={bot.section?.trim() || ""}
           teams={["", ...(state.sections ?? []), ...[...state.bots, ...state.groups].map(member => member.section?.trim() || "")]}
           allowed={bot.managedSections ?? []}
           onSave={managedSections => patch({ managedSections, acknowledgePeerScope: true })}
-        />}
-      </div>
-
-      <div className="flex items-center justify-between gap-4 rounded-xl bg-card p-4">
-        <div>
-          <div className="text-[15px] font-medium text-ink">Ask me before contacting other bots</div>
-          <div className="mt-0.5 text-[13px] text-ink-secondary">
-            {godModeEnabled(state.config)
-              ? "GOD MODE is on, so bots contact each other without asking. This setting applies again when GOD MODE is off."
-              : bot.approvePeerComms
-              ? "This bot will stop and ask before it reaches out to another bot."
-              : "Let this bot talk to teammates on its own, without a confirmation step."}
-          </div>
-        </div>
-        <Switch
-          checked={Boolean(bot.approvePeerComms)}
-          aria-label="Ask me before contacting other bots"
-          disabled={!bot.approvePeerComms && !canCoordinate}
-          onClick={() => patch({ approvePeerComms: !bot.approvePeerComms })}
-          title={!bot.approvePeerComms && !canCoordinate ? "This engine cannot contact other bots" : undefined}
-          className="disabled:cursor-not-allowed"
         />
-      </div>
+      </div>}
 
       <div className="flex items-center justify-between gap-4 rounded-xl bg-card p-4">
         <div>
           <div className="text-[15px] font-medium text-ink">Handles client data</div>
           <div className="mt-0.5 text-[13px] text-ink-secondary">
             {bot.clientData !== false
-              ? "This bot may see client data, PHI, Captures or SIEM content. Take care before letting it fall back to a free model, which may train on what it sees."
+              ? "This bot may see client data, PHI, Captures or SIEM content. Using free may cause data from that session to be trained on by a vendor."
               : "This bot is not marked as handling client data."}
           </div>
         </div>
@@ -143,10 +148,120 @@ export function PermissionsSection({
       </div>
 
       <div className="rounded-xl bg-card p-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="text-[15px] font-medium text-ink">Cross-Harness Relay (Nexus)</div>
+            <div className="mt-0.5 text-[13px] text-ink-secondary">
+              Let bots in other connected AI harnesses message or wake this bot through Nexus. Off by default.
+            </div>
+          </div>
+          <Switch
+            checked={Boolean(bot.relayEnabled)}
+            aria-label="Cross-Harness Relay"
+            onClick={() => patch({ relayEnabled: !bot.relayEnabled })}
+          />
+        </div>
+        {bot.relayEnabled && (
+          <div className="mt-4 flex flex-col gap-3 border-t border-hairline/40 pt-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[13.5px] font-medium text-ink">Wake policy</div>
+                <div className="text-[12px] text-ink-secondary">
+                  How inbound relay messages wake this bot.
+                </div>
+              </div>
+              <select
+                aria-label="Relay wake policy"
+                value={bot.relayWakePolicy ?? DEFAULT_RELAY_WAKE_POLICY}
+                onChange={(e) => patch({ relayWakePolicy: e.target.value as RelayWakePolicy })}
+                className="rounded-lg border border-hairline/60 bg-control px-2.5 py-1.5 text-[13px] text-ink"
+              >
+                <option value="ask-first">Ask first</option>
+                <option value="queue">Queue only</option>
+                <option value="auto-wake">Auto-wake</option>
+              </select>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[13.5px] font-medium text-ink">Max bot-to-bot hops</div>
+                <div className="text-[12px] text-ink-secondary">
+                  Auto-pause a relay thread after this many consecutive bot hops without human action.
+                </div>
+              </div>
+              <input
+                type="number"
+                aria-label="Max relay hops"
+                min={MIN_RELAY_MAX_HOPS}
+                max={MAX_RELAY_MAX_HOPS}
+                value={bot.relayMaxHops ?? DEFAULT_RELAY_MAX_HOPS}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  if (Number.isInteger(parsed) && parsed >= MIN_RELAY_MAX_HOPS && parsed <= MAX_RELAY_MAX_HOPS) {
+                    patch({ relayMaxHops: parsed });
+                  }
+                }}
+                className="w-20 rounded-lg border border-hairline/60 bg-control px-2.5 py-1.5 text-right text-[13px] text-ink"
+              />
+            </div>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[13.5px] font-medium text-ink">Home install ID (optional)</div>
+                {relayInstallId && (
+                  <button
+                    type="button"
+                    className="text-[12px] text-accent hover:underline"
+                    onClick={() => {
+                      setHomeInstallDraft(relayInstallId);
+                      patch({ relayHomeInstallId: relayInstallId });
+                    }}
+                  >
+                    Use this Mac
+                  </button>
+                )}
+              </div>
+              <div className="mt-0.5 text-[12px] text-ink-secondary">
+                Pin relay polling for this bot to one Mac. This install ID:{" "}
+                <code className="font-mono text-[11.5px] text-ink">{relayInstallId ?? "loading…"}</code>
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="text"
+                  aria-label="Relay home install ID"
+                  value={homeInstallDraft}
+                  placeholder="Any install (leave blank)"
+                  onChange={(e) => setHomeInstallDraft(e.target.value)}
+                  onBlur={() => {
+                    const trimmed = homeInstallDraft.trim();
+                    const next = trimmed.length > 0 ? trimmed : undefined;
+                    if (next !== bot.relayHomeInstallId) {
+                      patch({ relayHomeInstallId: next });
+                    }
+                  }}
+                  className="min-w-0 flex-1 rounded-lg border border-hairline/60 bg-control px-2.5 py-1.5 font-mono text-[12px] text-ink"
+                />
+                {bot.relayHomeInstallId && (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-hairline/60 px-2.5 py-1.5 text-[12px] text-ink-secondary hover:text-ink"
+                    onClick={() => {
+                      setHomeInstallDraft("");
+                      patch({ relayHomeInstallId: undefined });
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl bg-card p-4">
         <div className="text-[15px] font-medium text-ink">Approval level</div>
         <div className="mt-0.5 text-[13px] text-ink-secondary">
           {draft ? "Default for the new bot's threads, routines and delegated work." : "Default for new threads, routines and delegated work. When enabling GOD MODE, you can also apply it to every existing thread."}
-          {godModeEnabled(state.config) && " Workspace GOD MODE is on in Settings, so this bot runs in GOD MODE until it is turned off."}
+          {workspaceGodMode && " GOD MODE is on for the whole workspace. Pick another level here and this bot uses that instead."}
         </div>
         <div className="mt-3">
           <ApprovalModeSelector
@@ -159,7 +274,9 @@ export function PermissionsSection({
             wide
             disabled={Boolean(bot.busy)}
             trustedModesAvailable={trustedModesAvailable}
-            godMode={godModeEnabled(state.config)}
+            godMode={workspaceGodMode}
+            godModeAvailable={state.config?.godMode?.available !== false}
+            workspaceOn={godModeEnabled(state.config)}
           />
         </div>
         {!draft && approvalMode === "full" && trustedModesAvailable && <button

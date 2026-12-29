@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ModelSelection } from "../shared/wire.ts";
-import { refusedModelLine, repairRefusedModel } from "./model-fallback-repair.ts";
+import { repairRefusedModel } from "./model-fallback-repair.ts";
 
 type Bot = { id: string; modelSelection: ModelSelection; tasks: Array<{ threadId: string; modelSelection?: ModelSelection }> };
 
@@ -47,7 +47,16 @@ describe("a model the engine refused", () => {
     expect(bot.tasks[0]!.modelSelection).toEqual({ instanceId: "claude", model: "claude-sonnet-5" });
   });
 
-  it("says once what changed instead of claiming the model was retired", () => {
-    expect(refusedModelLine(refused)).toBe("this engine cannot run ollama::qwen3:8b: this thread now uses atomic/auto");
+  it("moves to the next model in the class when a replacement is given, dropping the refused model's effort", () => {
+    const bot: Bot = {
+      id: "ea",
+      modelSelection: { instanceId: "hermes", model: "nous:openai/gpt-6-astra" },
+      tasks: [{ threadId: "t1", modelSelection: { instanceId: "hermes", model: "nous:openai/gpt-6-astra", effort: "high" } }],
+    };
+    const refusedHermes = { instanceId: "hermes", requested: "nous:openai/gpt-6-astra", model: "hermes-default" };
+    expect(repairRefusedModel(fakeStore(bot), "ea", "t1", refusedHermes, { instanceId: "codex", model: "gpt-6-astra" }))
+      .toEqual({ thread: true, bot: true });
+    expect(bot.tasks[0]!.modelSelection).toEqual({ instanceId: "codex", model: "gpt-6-astra" });
+    expect(bot.modelSelection).toEqual({ instanceId: "codex", model: "gpt-6-astra" });
   });
 });
