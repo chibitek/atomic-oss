@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fakeClaudeMcpControl } from "./fake-claude-mcp-control.ts";
 // TEST ONLY. The claude CLI's stream-json surface when an MCP server asks
 // the person to confirm something (elicitation/create), as Claude Code
 // 2.1.270 forwards it: a control_request on stdout,
@@ -67,6 +68,7 @@ if (!argv.includes("--input-format")) {
       } catch {
         continue;
       }
+      if (fakeClaudeMcpControl(frame)) continue;
       if (frame.type === "control_response") answered(frame as never);
       else if (frame.type === "user" && !waiting) playTurn();
     }

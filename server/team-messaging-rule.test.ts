@@ -1,10 +1,10 @@
 // Erick's rule (2026-10-27): same-team bots talk directly; across teams a
 // bot goes through its orchestrator unless the owner granted it that team;
 // an external room admits people and each person's own orchestrator only.
-import { describe, expect, it } from "vitest";
+import { beforeEach, afterEach, describe, expect, it } from "vitest";
 
 import { EXTERNAL_ROOM_MAX_HUMANS, externalRoomBotProblem, externalRoomHumanProblem } from "./external-room.ts";
-import { orchestratorFor, routeTeammates, type RosterMember } from "./peer-roster.ts";
+import { setCollaborationReader, orchestratorFor, routeTeammates, type RosterMember } from "./peer-roster.ts";
 
 const builder: RosterMember = { id: "builder", name: "Builder", section: "Build" };
 const tester: RosterMember = { id: "tester", name: "Tester", section: "Build" };
@@ -14,21 +14,23 @@ const chibi: RosterMember = { id: "chibi", name: "Chibi", builtin: "chibi", chie
 const fleet = [builder, tester, designer, buildChief, chibi];
 
 describe("team messaging rule", () => {
+  beforeEach(() => setCollaborationReader(() => true));
+  afterEach(() => setCollaborationReader(() => false));
   it("lets a bot message its own team directly", () => {
     expect(routeTeammates(fleet, builder, ["tester"], "Review this", true)).toEqual({ botIds: ["tester"], message: "Review this" });
   });
 
   it("hands a message to another team's bot to the sender's orchestrator", () => {
-    expect(orchestratorFor(fleet, builder)?.id).toBe("build-chief");
+    expect(orchestratorFor(fleet, builder)?.id).toBe("chibi");
     const byId = routeTeammates(fleet, builder, ["designer"], "Need a mockup", true);
     if ("error" in byId) throw new Error(byId.error);
-    expect(byId.botIds).toEqual(["build-chief"]);
+    expect(byId.botIds).toEqual(["chibi"]);
     expect(byId.message).toContain("Designer (id: designer)");
     expect(byId.message.endsWith("Need a mockup")).toBe(true);
-    expect(byId.relayed).toContain("Build Chief");
+    expect(byId.relayed).toContain("Chibi");
     // A name the sender cannot see in its roster takes the same route.
     const byName = routeTeammates(fleet, builder, ["Designer"], "Need a mockup", true);
-    expect("error" in byName ? byName.error : byName.botIds).toEqual(["build-chief"]);
+    expect("error" in byName ? byName.error : byName.botIds).toEqual(["chibi"]);
   });
 
   it("does not relay around explicit peer or audience restrictions", () => {

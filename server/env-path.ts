@@ -10,7 +10,7 @@
 // on this machine, plus (async, best-effort) whatever PATH the user's
 // real login shell reports.
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { planSpawn, systemSpawnHost, whichWindows, type SpawnPlan } from "./spawn-command.ts";
 import { homedir } from "node:os";
 import { delimiter, join, posix, win32 } from "node:path";
@@ -27,6 +27,62 @@ function nvmBinDirs(): string[] {
   } catch {
     return [];
   }
+}
+
+/** The `prefix=` a person set in ~/.npmrc (`npm config set prefix ...`):
+ * `npm install -g` then puts CLIs in `<prefix>/bin`, a directory only their
+ * shell's PATH knows about. */
+function npmrcPrefixBin(): string[] {
+  try {
+    const text = readFileSync(join(homedir(), ".npmrc"), "utf8");
+    const m = /^\s*prefix\s*=\s*(.+?)\s*$/m.exec(text);
+    if (!m?.[1]) return [];
+    const prefix = m[1].replace(/^["']|["']$/g, "").replace(/^~(?=$|\/)/, homedir()).replace(/\$\{?HOME\}?/g, homedir());
+    return prefix.startsWith("/") ? [join(prefix, "bin")] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Claude Code as the Claude desktop app ships it (macOS). The app keeps a
+ * copy of the CLI per version under Application Support and runs it for its
+ * Code tab, so a person who installed only the Claude app may still have a
+ * working `claude` here. Newest version first. Newer builds wrap it in a
+ * small `claude.app` bundle; older ones put the binary straight in the
+ * version folder. Last on PATH: a standalone install always wins. */
+export function claudeDesktopCliDirs(home = homedir()): string[] {
+  if (process.platform !== "darwin") return [];
+  const base = join(home, "Library", "Application Support", "Claude", "claude-code");
+  try {
+    return readdirSync(base)
+      .filter((v) => /^\d+\.\d+/.test(v))
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+      .flatMap((v) => [join(base, v, "claude.app", "Contents", "MacOS"), join(base, v)])
+      .filter((dir) => existsSync(join(dir, "claude")));
+  } catch {
+    return [];
+  }
+}
+
+/** The Claude desktop app (not the CLI) is installed on this Mac. */
+export function claudeDesktopAppInstalled(home = homedir()): boolean {
+  if (process.platform !== "darwin") return false;
+  return existsSync("/Applications/Claude.app") || existsSync(join(home, "Applications", "Claude.app"));
+}
+
+/** Node version managers that keep a "default" node outside nvm's layout. */
+function nodeManagerDirs(): string[] {
+  const home = homedir();
+  return [
+    join(home, "Library", "Application Support", "fnm", "aliases", "default", "bin"), // fnm on macOS
+    join(home, ".local", "share", "fnm", "aliases", "default", "bin"), // fnm (XDG)
+    join(home, ".fnm", "aliases", "default", "bin"), // fnm (older)
+    join(home, ".local", "share", "mise", "shims"), // mise
+    join(home, ".n", "bin"), // n with N_PREFIX=~/.n
+    join(home, "Library", "pnpm"), // pnpm add -g on macOS
+    join(home, ".local", "share", "pnpm"), // pnpm add -g (XDG)
+    join(home, ".yarn", "bin"), // yarn global
+  ];
 }
 
 function knownDirs(): string[] {
@@ -47,7 +103,17 @@ function knownDirs(): string[] {
     join(home, ".deno", "bin"),
     join(home, "bin"),
     ...nvmBinDirs(),
+    ...nodeManagerDirs(),
+    ...npmrcPrefixBin(),
+    "/opt/local/bin", // MacPorts
+    ...claudeDesktopCliDirs(home),
   ];
+}
+
+/** Where Atomic looks for a CLI besides the app's own PATH, for the reason
+ * it gives when it finds nothing. Only the folders that exist. */
+export function searchedInstallDirs(): string[] {
+  return scanHostDirs() ? hostInstallDirs() : [];
 }
 
 /** Windows equivalents of knownDirs. A GUI app inherits the user PATH at
@@ -77,12 +143,15 @@ export function windowsInstallDirs(): string[] {
     join(home, ".bun", "bin"),
     join(home, ".deno", "bin"),
     join(home, "go", "bin"),
+    join(process.env.ProgramFiles ?? "C:\\Program Files", "Docker", "Docker", "resources", "bin"), // Docker Desktop installer
   ];
 }
 
 let cached: string | null = null;
 let probed = false;
 let loginShellPath: string | null = null;
+let probing: Promise<void> | null = null;
+let probeFailed = false;
 
 /** Drop the memoized PATH so the next augmentedPath() rescans. Called when
  * the app re-probes engines, so "check again" can find something installed
@@ -151,36 +220,76 @@ export function augmentedPath(): string {
   // rc exports). Never blocks a spawn; the next one benefits.
   if (!probed && !process.env.VITEST && process.platform !== "win32" && scanHostDirs()) {
     probed = true;
-    probeLoginShellPath();
+    probing = probeLoginShellPath();
   }
   return cached;
+}
+
+/** Wait (at most `timeoutMs`) for the login shell's PATH the first time.
+ * The probe runs in the background, and an engine check that starts right
+ * after launch would otherwise run without it: a `claude` that only the
+ * person's .zshrc puts on PATH read as "not installed" on the setup
+ * wizard's first screen. Once one probe has answered, later checks use that
+ * answer at once while a fresh probe runs. */
+export async function loginShellPathReady(timeoutMs = 8_000): Promise<void> {
+  augmentedPath();
+  if (loginShellPath !== null || !probing) return;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    probing,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+      timer.unref?.();
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+}
+
+/** The login shell probe's outcome, for the setup log. */
+export function loginShellPathStatus(): "found" | "pending" | "failed" | "off" {
+  if (loginShellPath !== null) return "found";
+  if (process.platform === "win32" || !scanHostDirs()) return "off";
+  return probeFailed ? "failed" : "pending";
 }
 
 function mergePaths(parts: string[]): string {
   return [...new Set(parts.filter(Boolean))].join(delimiter);
 }
 
-function probeLoginShellPath(): void {
+function probeLoginShellPath(): Promise<void> {
   const shell = process.env.SHELL || "/bin/zsh";
   // -l -i: nvm and friends live in .zshrc/.bashrc, which only interactive
-  // shells read. A marker isolates $PATH from any rc-file noise.
-  execFile(
-    shell,
-    ["-l", "-i", "-c", 'printf "__OMB_PATH__%s" "$PATH"'],
-    { timeout: 5000 },
-    (err, stdout) => {
-      if (err || !stdout) return;
-      const m = /__OMB_PATH__([^\n]*)/.exec(stdout);
-      if (!m || !m[1]) return;
-      loginShellPath = m[1];
-      // Fallback dirs stay last even behind what the login shell adds.
-      cached = mergePaths([
-        ...(cached ?? "").split(delimiter).filter((d) => !fallbackDirs.includes(d)),
-        ...m[1].split(delimiter),
-        ...fallbackDirs.filter((d) => existsSync(d)),
-      ]);
-    },
-  );
+  // shells read. A marker isolates $PATH from any rc-file noise. stdin is
+  // closed at once: an rc file that asks something (zsh's "insecure
+  // directories" compinit prompt) gets end-of-input instead of holding the
+  // probe until it times out. If the interactive shell yields nothing, a
+  // plain login shell (.zprofile, .bash_profile) is the second try.
+  const run = (args: string[]) =>
+    new Promise<string | null>((resolve) => {
+      const child = execFile(shell, args, { timeout: 10_000 }, (_err, stdout) => {
+        // The marker counts even when the shell exits non-zero (an rc file
+        // whose last command failed): the PATH printed is still real.
+        const m = /__OMB_PATH__([^\n]*)/.exec(String(stdout ?? ""));
+        resolve(m?.[1] ? m[1] : null);
+      });
+      child.stdin?.end();
+    });
+  const command = 'printf "__OMB_PATH__%s" "$PATH"';
+  return (async () => {
+    const found = (await run(["-l", "-i", "-c", command])) ?? (await run(["-l", "-c", command]));
+    if (!found) {
+      probeFailed = true;
+      return;
+    }
+    probeFailed = false;
+    loginShellPath = found;
+    // Fallback dirs stay last even behind what the login shell adds.
+    cached = mergePaths([
+      ...(cached ?? "").split(delimiter).filter((d) => !fallbackDirs.includes(d)),
+      ...found.split(delimiter),
+      ...fallbackDirs.filter((d) => existsSync(d)),
+    ]);
+  })();
 }
 
 /** Test hook — the cache is process-wide otherwise. */
@@ -188,6 +297,8 @@ export function resetPathCacheForTests(): void {
   cached = null;
   probed = false;
   loginShellPath = null;
+  probing = null;
+  probeFailed = false;
   registeredDirs.length = 0;
   fallbackDirs.length = 0;
 }

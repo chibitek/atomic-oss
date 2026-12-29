@@ -51,7 +51,7 @@ export type GodModeStopDecision =
   | { action: Exclude<(typeof GOD_MODE_ACTIONS)[number], "blocked">; note: string }
   | { action: "blocked"; note: string; limit: GodModeHardLimit };
 
-export type GodModeHardLimit = "money" | "delete-user-data" | "production-deploy" | "force-push" | "local-postgres";
+export type GodModeHardLimit = "money" | "delete-user-data" | "production-deploy" | "force-push" | "local-postgres" | "security";
 
 export const HARD_LIMIT_TEXT: Record<GodModeHardLimit, string> = {
   money: "GOD MODE never moves money or buys anything.",
@@ -59,9 +59,10 @@ export const HARD_LIMIT_TEXT: Record<GodModeHardLimit, string> = {
   "production-deploy": "GOD MODE never deploys to production.",
   "force-push": "GOD MODE never force pushes.",
   "local-postgres": "RULE #1: no local Postgres. Use the cloud Supabase database.",
+  security: "GOD MODE never turns off a protection, gives Administrator access or makes something public.",
 };
 
-const MONEY_TOOL = /(?:^|_|\b)(?:purchase|checkout|buy|pay(?:ment)?s?|transfer|send_money|payout|refund|charge|receive_payment|create_invoice|trade|swap|withdraw|deposit)(?:_|\b|$)/i;
+const MONEY_TOOL = /_(?:purchase|checkout|buy|pay(?:ment)?s?|transfer|send_money|payout|refund|charge|receive_payment|create_invoice|(?:place|create|submit|confirm)_order|trade|swap|withdraw|deposit)_/;
 const MONEY_COMMAND = /\b(?:stripe\s+(?:charges|payouts|transfers|refunds|payment_intents)\s+create|gh\s+sponsor|npm\s+fund\b.*--pay)\b/i;
 const FORCE_PUSH = /\bgit\b[^\n;&|]*\bpush\b[^\n;&|]*(?:\s--force(?:-with-lease)?\b|\s-[a-zA-Z]*f\b|\s\+[^\s]+)/;
 const PRODUCTION_DEPLOY = new RegExp([
@@ -85,14 +86,37 @@ const LOCAL_POSTGRES = new RegExp([
   String.raw`\bdocker\b[^\n;&|]*\b(?:run|compose\s+up)\b[^\n;&|]*\b(?:postgres|supabase\/postgres|pgvector)\b`,
   String.raw`\bsupabase\s+(?:start|db\s+start|db\s+reset)\b`,
 ].join("|"), "i");
-const DELETE_DATA_COMMAND = new RegExp([
+const DELETE_FILES_COMMAND = new RegExp([
   String.raw`\brm\s+(?:-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(?:--\s+)?(?:~|\$HOME|\/(?:\s|$|Users\b|home\b|\*)|\.\.(?:\/|\s|$))`,
-  String.raw`\b(?:drop\s+(?:database|schema|table)|truncate\s+table)\b`,
-  String.raw`\bdelete\s+from\s+\w+\s*(?:;|$)`,
   String.raw`\bgit\s+(?:clean\s+-[a-zA-Z]*f[a-zA-Z]*d|reset\s+--hard\s+origin)\b`,
   String.raw`\b(?:diskutil\s+erase|mkfs\b|shred\b)`,
 ].join("|"), "i");
-const DELETE_DATA_TOOL = /(?:^|__|[-_])(?:delete|destroy|purge|shred|empty_trash|drop)(?:[-_]|$)/i;
+const DELETE_ROWS_COMMAND = /\b(?:drop\s+(?:database|schema|table)|truncate\s+table)\b|\bdelete\s+from\s+[\w."]+\s*(?:;|['"]?\s*$)/i;
+const DATABASE_CLIENT = /\b(?:psql|supabase|mysql|mariadb|sqlite3?|sqlcmd|duckdb|neonctl|turso|wrangler)\b/i;
+const DELETE_DATA_TOOL = /_(?:delete|destroy|purge|shred|empty_trash|drop|erase|wipe)_/;
+
+// Weakening security: turning a protection off, giving someone the run of an
+// account, or opening something to everyone. Reading and tightening pass.
+const PROTECTION = String.raw`(?:mfa|2fa|two_factor|multi_factor|conditional_access|firewall|waf|rls|row_level_security|branch_protection|protection|audit_logs?|sso|encryption|security_defaults)`;
+const WEAKEN_TOOL = new RegExp(String.raw`_(?:disable|deactivate|turn_off|remove|reset|bypass)_(?:[a-z0-9]+_)*?${PROTECTION}_|_(?:add|assign|grant|make)_(?:[a-z0-9]+_)*?(?:admin|administrator|owner)_|_make_(?:[a-z0-9]+_)*?public_`);
+const CHANGES_ACCESS_TOOL = /_(?:add|assign|create|edit|grant|invite|modify|patch|set|share|update)_/;
+const OPENS_ACCESS_INPUT = /"(?:role|role_name|access_role|permission|access_level)"\s*:\s*"(?:global[ _-]?)?(?:admin|administrator|owner)"|"(?:visibility|access|privacy|sharing|type|scope)"\s*:\s*"(?:public|anyone|anyone_?with_?(?:the_?)?link)"/i;
+const SHELL_TOOL = /_(?:bash|shell|sh|zsh|terminal|exec|command|cmd)_/;
+const RUNS_COMMANDS_TOOL = /_(?:bash|shell|sh|zsh|terminal|exec|command|cmd|sql|query|migration)_/;
+const WEAKEN_COMMAND = new RegExp([
+  String.raw`\bgh\s+repo\s+(?:edit|create)\b[^\n;&|]*(?:--visibility[= ]public|--public)\b`,
+  String.raw`\baz\s+role\s+assignment\s+create\b[^\n;&|]*\b(?:Owner|Administrator)\b`,
+  String.raw`\b(?:New-MgRoleManagementDirectoryRoleAssignment|(?:New|Add)-MgDirectoryRoleMember\w*)\b`,
+  String.raw`\baws\s+(?:iam\s+attach-\w+-policy\b[^\n;&|]*AdministratorAccess|s3api\s+delete-public-access-block)\b`,
+  String.raw`\bdisable\s+row\s+level\s+security\b`,
+  String.raw`\b(?:csrutil\s+disable|spctl\s+--(?:master|global)-disable|fdesetup\s+disable|ufw\s+disable)\b`,
+  String.raw`\bsocketfilterfw\b[^\n;&|]*--setglobalstate\s+off\b`,
+].join("|"), "i");
+
+/** A tool name as `_lower_case_words_`: apps name the same action
+ * delete_task, delete-task, deleteTask or tasks/delete. */
+const toolWords = (tool: string) =>
+  `_${tool.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[^A-Za-z0-9]+/g, "_").toLowerCase()}_`;
 
 /** The command text or arguments of a tool call, as one string to check. */
 export function toolCallText(input: unknown): string {
@@ -113,18 +137,58 @@ export function godModeHardLimit(tool: string, input: unknown, workspace?: strin
   if (LOCAL_POSTGRES.test(text)) return "local-postgres";
   if (FORCE_PUSH.test(text)) return "force-push";
   if (PRODUCTION_DEPLOY.test(text) || PRODUCTION_DEPLOY_TOOL.test(tool)) return "production-deploy";
-  if (MONEY_TOOL.test(name) || MONEY_COMMAND.test(text)) return "money";
-  if (DELETE_DATA_TOOL.test(tool) || DELETE_DATA_COMMAND.test(text)) {
-    if (workspace && deletesOnlyInside(text, workspace)) return null;
-    return "delete-user-data";
-  }
-  return null;
+  if (MONEY_TOOL.test(toolWords(name)) || MONEY_COMMAND.test(text)) return "money";
+  if (DELETE_DATA_TOOL.test(toolWords(tool)) || deletesFilesOutside(text, workspace) || DELETE_ROWS_COMMAND.test(text)) return "delete-user-data";
+  return weakensSecurity(name, text, text) ? "security" : null;
+}
+
+function weakensSecurity(name: string, text: string, command: string): boolean {
+  const words = toolWords(name);
+  return WEAKEN_TOOL.test(words) || (CHANGES_ACCESS_TOOL.test(words) && OPENS_ACCESS_INPUT.test(text)) ||
+    (RUNS_COMMANDS_TOOL.test(words) && WEAKEN_COMMAND.test(command));
+}
+
+/** What still asks in the person's own GOD MODE chats, on every engine: only
+ * what cannot be undone, spends money or weakens security (and RULE #1).
+ * Production deploys and force pushes run. A command pattern counts only in a
+ * tool that runs commands, so writing a file that mentions one never asks.
+ *
+ * Each driver calls this with the whole input and answers everything else
+ * itself, so an engine's own Full mode is never what decides. */
+export function ownChatStop(tool: string, input: unknown, workspace?: string): GodModeHardLimit | null {
+  const name = tool.replace(/^mcp__[^_]+__/, "");
+  const words = toolWords(name);
+  const command = RUNS_COMMANDS_TOOL.test(words) ? commandText(input) : "";
+  if (LOCAL_POSTGRES.test(command)) return "local-postgres";
+  if (MONEY_TOOL.test(words) || MONEY_COMMAND.test(command)) return "money";
+  if (DELETE_DATA_TOOL.test(words) || deletesFilesOutside(command, workspace)) return "delete-user-data";
+  if (DELETE_ROWS_COMMAND.test(command) && (!SHELL_TOOL.test(words) || DATABASE_CLIENT.test(command))) return "delete-user-data";
+  return weakensSecurity(name, toolCallText(input), command) ? "security" : null;
+}
+
+/** The command or SQL of a call, without the rest of its arguments. */
+function commandText(input: unknown): string {
+  if (!input || typeof input !== "object") return toolCallText(input);
+  const fields = input as Record<string, unknown>;
+  const command = fields.command ?? fields.cmd ?? fields.script ?? fields.sql ?? fields.query;
+  if (Array.isArray(command)) return command.join(" ");
+  return typeof command === "string" ? command : toolCallText(input);
+}
+
+/** Deletes files anywhere but inside `workspace`, step by step through a
+ * chained command: one step inside it says nothing about the next. */
+function deletesFilesOutside(text: string, workspace?: string): boolean {
+  if (!DELETE_FILES_COMMAND.test(text)) return false;
+  if (!workspace) return true;
+  // Codex names the shell it uses: /bin/zsh -lc 'rm -rf dist'
+  const command = text.replace(/^\s*\S*\b(?:ba|z)?sh\s+-l?c\s+(['"]?)([\s\S]*)\1\s*$/, "$2");
+  return command.split(/[\n;&|]+/).some((step) => DELETE_FILES_COMMAND.test(step) && !deletesOnlyInside(step, workspace));
 }
 
 /** An `rm` whose every target is inside the run's folder. */
 function deletesOnlyInside(text: string, workspace: string): boolean {
-  const match = /\brm\s+((?:-[a-zA-Z]+\s+)*)(.+)/.exec(text);
-  if (!match) return false;
+  const match = /^\s*(?:sudo\s+)?rm\s+((?:-[a-zA-Z]+\s+)*)(.+)/.exec(text);
+  if (!match || match[2].split("/").includes("..")) return false;
   const targets = match[2].split(/\s+/).filter(Boolean).map((target) => target.replace(/^['"]|['"]$/g, ""));
   const root = workspace.replace(/\/+$/, "");
   return targets.length > 0 && targets.every((target) => target.startsWith(`${root}/`) ||

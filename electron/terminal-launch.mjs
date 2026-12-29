@@ -121,12 +121,11 @@ function launch(executable, args, options, run = execFile) {
  * so renderer-controlled input can never become a process argument. */
 export async function openBlankTerminal(platform = process.platform, run = execFile) {
   if (platform === "darwin") {
-    return launch(
-      "osascript",
-      ["-e", 'tell application "Terminal" to activate'],
-      undefined,
-      run,
-    );
+    // LaunchServices, not AppleScript: `tell application "Terminal"` is an
+    // Apple Event, which a hardened-runtime app may send only with the
+    // Automation permission (and an entitlement Atomic does not carry). It
+    // failed silently and left the person with nothing to paste into.
+    return launch("/usr/bin/open", ["-a", "Terminal"], undefined, run);
   }
   if (platform === "win32") {
     // Launched directly, PowerShell's stdin and stdout are pipes to this app,

@@ -11,7 +11,6 @@ import { companionPairingLink } from "../../src/lib/companion-pairing.ts";
 import { DeviceRegistry } from "../src/devices.ts";
 import { createProxyHandler } from "../src/proxy.ts";
 import { DATA_DIR } from "../src/state.ts";
-// @ts-expect-error -- untyped Electron main-process module
 import { pairDesktopCompanion } from "../../electron/desktop-companion-client.mjs";
 
 const TAILNET_ADDRESS = "100.111.133.32";

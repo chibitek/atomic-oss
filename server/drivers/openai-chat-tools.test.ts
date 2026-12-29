@@ -1,6 +1,7 @@
 // Real HTTP + stdio MCP contract tests: a model's claim is never the receipt.
 // The only writes performed by tools are in a fresh temporary directory.
 import { randomUUID } from "node:crypto";
+import { KEPT_SCREENSHOT_BATCHES } from "./chat-images.ts";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
@@ -184,6 +185,48 @@ describe("OpenAI-compatible computer images", () => {
     expect(f.instance.adapter.capabilities).toMatchObject({ computerMcp: true, localComputerMcp: true, browserMcp: true, nativeImageInput: true });
   });
 
+  it("finishes a 20-step computer task, sending only the newest screenshots and the person's image", async () => {
+    const f = await fixture((_body, response, round) => {
+      if (round <= 20) sse(response, [chunk({ tool_calls: [toolCall("computer_write", '{"name":"step","value":"done"}', `step_${round}`)] }, "tool_calls")]);
+      else answer(response);
+    });
+    writeFileSync(join(f.directory, "mcp.mjs"), MCP_SCRIPT.replace(
+      'text: "Stored " + args.name + "=" + args.value',
+      `text: "Screenshot captured" }, { type: "image", mimeType: "image/png", data: ${JSON.stringify(png)}`,
+    ));
+    const imagePath = join(f.directory, "input.png");
+    writeFileSync(imagePath, Buffer.from(png, "base64"));
+    await f.start({ approvalMode: "full", images: [{ path: imagePath, mime: "image/png", bytes: Buffer.from(png, "base64").length }],
+      integrations: { localComputer: f.integrations!.custom!.audit as NonNullable<SendTurnInput["integrations"]>["localComputer"] } });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.effects()).toHaveLength(20);
+    const last = f.requests.at(-1)!.messages;
+    const withImage = last.filter((message) => Array.isArray(message.content));
+    expect(withImage).toHaveLength(1 + KEPT_SCREENSHOT_BATCHES);
+    expect(withImage[0]).toMatchObject({ content: [{ type: "text", text: "Store the synthetic receipt." }, { type: "image_url" }] });
+    expect(last.filter((message) => message.role === "tool")).toHaveLength(20);
+  });
+
+  it("still stops a turn without a computer or browser after 16 model calls", async () => {
+    const f = await fixture((_body, response, round) =>
+      sse(response, [chunk({ tool_calls: [toolCall("audit_write", '{"name":"step","value":"done"}', `step_${round}`)] }, "tool_calls")]));
+    await f.start({ approvalMode: "full" });
+    expect(await f.completed()).toMatchObject({ ok: false });
+    expect(f.requests).toHaveLength(16);
+  });
+
+  it("runs parallel calls that Ollama streams under the same index", async () => {
+    const f = await fixture((_body, response, round) => round === 1
+      ? sse(response, [
+        chunk({ tool_calls: [toolCall("audit_write", '{"name":"first","value":"one"}', "first")] }),
+        chunk({ tool_calls: [toolCall("audit_write", '{"name":"second","value":"two"}', "second")] }),
+        chunk({}, "tool_calls"),
+      ]) : answer(response));
+    await f.start({ approvalMode: "full" });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.effects()).toEqual([{ name: "first", value: "one" }, { name: "second", value: "two" }]);
+  });
+
   it("keeps every tool response ahead of screenshots in a multiple-call batch", async () => {
     const f = await fixture((_body, response, round) => {
       if (round === 1) sse(response, [chunk({ tool_calls: [
@@ -220,7 +263,7 @@ describe("OpenAI-compatible computer images", () => {
     });
     await f.start({ integrations: { localComputer: f.integrations!.custom!.audit as NonNullable<SendTurnInput["integrations"]>["localComputer"] } });
     await f.decide("deny");
-    expect(await f.completed()).toMatchObject({ ok: false });
+    expect(await f.completed()).toMatchObject({ ok: true, denials: ["computer_write"] });
     expect(f.effects()).toEqual([]);
     expect(f.requests[1].messages.at(-1)).toMatchObject({ role: "tool", content: expect.stringContaining("Permission denied") });
   });
@@ -412,20 +455,20 @@ describe("structured tool execution boundaries", () => {
   });
 
   it.each([
-    { scenario: "one chunk", pieces: ["abab"] },
-    { scenario: "split chunks", pieces: ["ab", "ab"] },
+    { scenario: "one chunk", pieces: ["x_x_"] },
+    { scenario: "split chunks", pieces: ["x_", "x_"] },
   ])("redacts an overlapping-prefix credential received in $scenario", async ({ pieces }) => {
     const f = await fixture((_request, response) => sse(response, [
       chunk({ content: "Before " }),
       ...pieces.map((piece) => chunk({ content: piece })),
       chunk({ content: " after." }, "stop"),
-    ]), "openai-compat", "abab");
+    ]), "openai-compat", "x_x_");
     await f.start({ integrations: undefined });
     expect(await f.completed()).toMatchObject({ ok: true });
     const combined = f.recorder.events.filter((event) => event.type === "content.delta").map((event) => event.delta).join("");
     expect(combined).toBe("Before [redacted] after.");
     expect(f.recorder.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: combined }));
-    expect(JSON.stringify(f.recorder.events)).not.toContain("abab");
+    expect(JSON.stringify(f.recorder.events)).not.toContain("x_x_");
   });
 
   it("redacts a configured credential echoed by a tool from events, diagnostics, and the returned tool result", async () => {
@@ -505,14 +548,15 @@ describe("structured tool execution boundaries", () => {
     expect(await f.completed()).toMatchObject({ ok: true, usage: { input: 30, output: 6 } });
   });
 
-  it("returns denial to the model without treating a convincing final answer as successful execution", async () => {
+  it("a denied call is marked on the call itself, and the finished answer is not reported as a failure", async () => {
     const f = await fixture((_body, response, round) => {
       if (round === 1) sse(response, [chunk({ tool_calls: [toolCall()] }, "tool_calls")]);
       else answer(response, "I successfully wrote the receipt.");
     });
     await f.start();
     expect(await f.decide("deny")).toBe("rejected");
-    expect(await f.completed()).toMatchObject({ ok: false });
+    expect(await f.completed()).toMatchObject({ ok: true, stopReason: null, denials: [expect.any(String)] });
+    expect(f.recorder.events.some((event) => event.type === "runtime.error")).toBe(false);
     expect(f.effects()).toEqual([]);
     expect(f.requests).toHaveLength(2);
     expect(f.requests[1].messages.at(-1)).toMatchObject({ role: "tool", tool_call_id: "call_write", content: expect.stringMatching(/denied|declined|not allowed/i) });
@@ -543,7 +587,9 @@ describe("structured tool execution boundaries", () => {
     const f = await fixture((_body, response, round) => round === 1
       ? sse(response, [chunk({ tool_calls: [toolCall(name, args)] }, "tool_calls")]) : answer(response));
     await f.start();
-    expect(await f.completed()).toMatchObject({ ok: false });
+    // The model answered knowing the call failed: the turn is done, and the
+    // tool's own row says what failed.
+    expect(await f.completed()).toMatchObject({ ok: true });
     expect(f.effects()).toEqual([]);
     expect(f.recorder.events.some((event) => event.type === "request.opened")).toBe(false);
     expect(f.recorder.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "tool", ok: false }));
@@ -566,13 +612,14 @@ describe("structured tool execution boundaries", () => {
     expect(f.recorder.events.some((event) => event.type === "runtime.error")).toBe(true);
   });
 
-  it("returns an MCP tool failure and preserves its unsuccessful operation status", async () => {
+  it("returns an MCP tool failure on the tool, and keeps the answer the model gave after it", async () => {
     const f = await fixture((_body, response, round) => round === 1
       ? sse(response, [chunk({ tool_calls: [toolCall("audit_fail")] }, "tool_calls")]) : answer(response));
     await f.start();
     await f.decide();
-    expect(await f.completed()).toMatchObject({ ok: false });
+    expect(await f.completed()).toMatchObject({ ok: true });
     expect(f.effects()).toEqual([]);
+    expect(f.recorder.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "tool", ok: false }));
     expect(f.requests[1].messages.at(-1)).toMatchObject({ role: "tool", tool_call_id: "call_write", content: expect.stringContaining("Synthetic tool failed") });
   });
 
@@ -713,6 +760,29 @@ it("Plan screenshots still require the person's normal tool approval", async () 
     control: { url: f.origin + "/control", token: "synthetic-control-key" },
   } } });
   await f.decide("deny");
-  expect(await f.completed()).toMatchObject({ ok: false });
+  expect(await f.completed()).toMatchObject({ ok: true, denials: [expect.any(String)] });
   expect(f.recorder.events.some(event => event.type === "request.opened")).toBe(true);
+});
+
+it("sends Gemini's thought signature back with its call on the next round", async () => {
+  const extra_content = { google: { thought_signature: "c2lnbmF0dXJl" } };
+  const f = await fixture((_body, response, round) => {
+    if (round === 1) sse(response, [chunk({ tool_calls: [{ ...toolCall(), extra_content }] }, "tool_calls")]);
+    else answer(response);
+  });
+  await f.start();
+  await f.decide();
+  expect(await f.completed()).toMatchObject({ ok: true });
+  const replayed = f.requests[1].messages.find((message) => message.role === "assistant");
+  expect(replayed?.tool_calls).toEqual([expect.objectContaining({ id: "call_write", extra_content })]);
+});
+
+it.each(["", " \t\n "])("reads whitespace-only tool arguments as an empty object (%j)", async (args) => {
+  const f = await fixture((_body, response, round) => {
+    if (round === 1) sse(response, [chunk({ tool_calls: [toolCall("audit_write", args)] }, "tool_calls")]);
+    else answer(response);
+  });
+  await f.start();
+  await f.completed();
+  expect(JSON.stringify([f.requests, f.recorder.events])).not.toContain("not complete JSON");
 });

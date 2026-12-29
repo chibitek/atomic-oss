@@ -246,7 +246,7 @@ describe("bundled REA skill", () => {
       expect(existsSync(join(rea!.directory, file))).toBe(true);
     }
     // the skill talks about the same release the desktop seeds
-    expect(rea!.instructions).toContain("rea-agents@6.7.0");
+    expect(rea!.instructions).toContain("rea-agents@7.2.0");
     expect(rea!.instructions).not.toMatch(/\/Users\/|chibitek|erick/i);
   });
 

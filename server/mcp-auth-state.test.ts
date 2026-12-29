@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { McpAuthStateStore, MCP_SIGN_IN_BACKOFF_MS } from "./mcp-auth-state.ts";
+import { McpAuthStateStore } from "./mcp-auth-state.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const MIN = 60_000;
@@ -23,25 +23,25 @@ describe("McpAuthStateStore", () => {
   });
   afterEach(async () => removeTempDir(scratch));
 
-  it("backs off 1m, 5m, 30m, 2h, then stops until Reconnect", () => {
-    expect(MCP_SIGN_IN_BACKOFF_MS).toEqual([1 * MIN, 5 * MIN, 30 * MIN, 120 * MIN]);
-    const state = store();
-    for (const wait of MCP_SIGN_IN_BACKOFF_MS) {
-      expect(state.mountable("railway-2", railway)).toBe(true);
-      state.noteSignInRequired("railway-2", railway);
-      expect(state.view("railway-2")).toEqual(expect.objectContaining({ status: "backoff", retryAt: clock + wait }));
-      clock += wait - 1;
-      expect(state.mountable("railway-2", railway)).toBe(false);
-      clock += 1;
+  it("records missing sign-in once across elapsed retries and restarts until Reconnect succeeds", () => {
+    for (const wait of [1, 5, 30, 120, 1440]) {
+      store().noteSignInRequired("railway-2", railway);
+      expect(store().view("railway-2")).toEqual({ status: "needs-reconnect", failures: 1 });
+      clock += wait * MIN;
+      expect(store().mountable("railway-2", railway)).toBe(false);
     }
-    expect(state.mountable("railway-2", railway)).toBe(true);
-    state.noteSignInRequired("railway-2", railway);
-    expect(state.view("railway-2")).toEqual({ status: "needs-reconnect", failures: 5 });
-    clock += 365 * 24 * 60 * MIN;
-    expect(state.mountable("railway-2", railway)).toBe(false);
-    state.noteOk("railway-2");
-    expect(state.mountable("railway-2", railway)).toBe(true);
-    expect(state.view("railway-2")).toBeUndefined();
+    store().noteOk("railway-2");
+    expect(store().mountable("railway-2", railway)).toBe(true);
+    expect(store().view("railway-2")).toBeUndefined();
+  });
+
+  it("loads legacy retry state as one unavailable state without retrying OAuth", () => {
+    store().noteSignInRequired("railway-2", railway);
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    data.servers["railway-2"] = { ...data.servers["railway-2"], needsReconnect: undefined, failures: 4, retryAt: clock - 1 };
+    writeFileSync(file, JSON.stringify(data));
+    expect(store().mountable("railway-2", railway)).toBe(false);
+    expect(store().view("railway-2")).toEqual({ status: "needs-reconnect", failures: 1 });
   });
 
   it("skips only the failing connector", () => {
@@ -56,7 +56,7 @@ describe("McpAuthStateStore", () => {
     state.noteSignInRequired("railway-2", railway, clock);
     state.noteSignInRequired("railway-2", railway, clock + 5);
     state.noteSignInRequired("railway-2", railway, clock + 10);
-    expect(state.view("railway-2")).toEqual({ status: "backoff", failures: 1, retryAt: clock + MIN });
+    expect(state.view("railway-2")).toEqual({ status: "needs-reconnect", failures: 1 });
   });
 
   it("starts over when the server's address or arguments change", () => {
@@ -76,7 +76,7 @@ describe("McpAuthStateStore", () => {
 
   it("survives a restart and writes owner-only", () => {
     store().markNeedsReconnect("railway-2", railway);
-    expect(store().view("railway-2", railway)).toEqual({ status: "needs-reconnect", failures: 5 });
+    expect(store().view("railway-2", railway)).toEqual({ status: "needs-reconnect", failures: 1 });
     expect(JSON.parse(readFileSync(file, "utf8")).version).toBe(1);
   });
 
@@ -91,7 +91,7 @@ describe("McpAuthStateStore", () => {
       { name: "railway-2", kind: "ok", at: clock - 1 },
       { name: "vercel", kind: "ok", at: clock + 1 },
     ], { "railway-2": railway, vercel });
-    expect(state.view("railway-2")?.status).toBe("backoff");
+    expect(state.view("railway-2")?.status).toBe("needs-reconnect");
     expect(state.view("vercel")).toBeUndefined();
     expect(state.view("unknown")).toBeUndefined();
   });

@@ -201,7 +201,7 @@ beforeAll(async () => {
   };
   instanceIds = Object.keys(instances);
   for (const instance of Object.values(instances)) instance.environment.FAKE_CLAUDE_MODE_FILE = modeOverrideFile;
-  writeFileSync(join(data, "config.json"), JSON.stringify({ instances }));
+  writeFileSync(join(data, "config.json"), JSON.stringify({ instances, features: { allBotCollaboration: true } }));
   const port = await freePortBlock([0, 1]);
   base = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
@@ -209,6 +209,9 @@ beforeAll(async () => {
     env: {
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+      // Twelve scripted Claude instances must not probe real local-model
+      // servers serially at startup (each probe can take its full timeout).
+      OMB_TEST_LOCAL_HOSTS: "{}",
       HOME: home,
       USERPROFILE: home,
       OMB_PORT: String(port),

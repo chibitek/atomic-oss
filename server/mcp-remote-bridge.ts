@@ -5,10 +5,10 @@
 // sign-in. Atomic starts one per configured server on every bot turn, sweep
 // and tool-hint check, so a server whose sign-in was never finished opened a
 // new tab each time (railway-2 on Oct 21, 2026). Background starts therefore
-// run Atomic's bundled bridge with ATOMIC_MCP_NO_BROWSER=1: when it would
-// open a browser it exits with MCP_SIGN_IN_REQUIRED_EXIT instead, and the
+// run Atomic's bundled bridge with ATOMIC_MCP_NO_BROWSER=1: before starting
+// OAuth or writing a verifier it exits with MCP_SIGN_IN_REQUIRED_EXIT, and the
 // server is marked for a person to reconnect (server/mcp-auth-state.ts).
-// Only Settings > Connected apps (Test, Reconnect) starts one that may open
+// Only Settings > Marketplace > MCP servers (Test, Reconnect) starts one that may open
 // a browser.
 //
 // The person's config.json is never rewritten: the bridged form is worked out

@@ -7,6 +7,8 @@ Give Atomic's class routing (engine tiers, `server/engine-tiers.ts`) one more pl
 
 > Revised 2026-11-24 (Erick): the free-model **locks** are removed so free models are usable for company purposes. A free turn now keeps the same memory and context (Nexus, PAW, ICM, About the user) and the same tools as any other turn, and a bot marked "Handles client data" can fall back to a free model like any other. Only the **warnings** stay: the red risk list and the confirm dialog on the Free models card, and the per-bot "Handles client data" marker (now informational). The `client-data` skip reason and the per-turn blocked-paths / Nexus guard were deleted. Sections below describing those locks are kept for history; the setting-off behavior and the band order are unchanged.
 
+> Revised 2026-12-29 (Erick): the switch is one tap with one warning, no confirm dialog and no risk list. The order is subscriptions, local models, free models, pay-per-use keys. A 2026-12-22 change that took free models out of Auto whatever the switch said was a misreading and is reverted. Anything below that differs is history.
+
 Why: Mochii Engineering's thread died on "Insufficient account funds" with nothing left to try (Mochii task 1f818a22). Erick's rule is that a model or billing error never stops the user. FreeLLMAPI (github.com/tashfeenahmed/freellmapi, MIT, about 45,800 stars) shows that stacking free tiers behind failover works in practice. Atomic borrows the idea, not the product: its README says "personal experimentation only" and its model catalog comes from a paid feed, so it is not a dependency.
 
 Who: anyone running Atomic. Chibitek client work stays protected by the data rule under Boundaries.

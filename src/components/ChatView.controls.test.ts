@@ -124,6 +124,67 @@ describe("thread control placement", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateTask", botId: "bot", threadId: "selected", patch: { approvalMode: "auto", approvePlan: false } });
   });
 
+  it("clips the header row horizontally so its icons cannot paint over a docked side panel", () => {
+    const markup = renderToStaticMarkup(createElement(ChatView, { bot }));
+    // The row can outgrow the chat column when a docked panel (Inspector,
+    // settings) squeezes it; without the clip it overflows into the panel's
+    // header. The x-only clip leaves y at its visible default, so the row's
+    // dropdown menus still open below the header.
+    expect(markup).toMatch(/class="[^"]*@container\/chathead[^"]*overflow-x-clip/);
+  });
+
+  it("answers header button hover with the fast Tooltip, not Chromium's slow native title", () => {
+    // The report: hovering a header button made its description "take too
+    // long to load" — a native `title` waits ~1.5 s before Chromium paints
+    // it. Header buttons now hand the label to Tooltip (mounts on hover
+    // after a short dwell), so the markup ships the accessible name only.
+    const markup = renderToStaticMarkup(createElement(ChatView, { bot }));
+    // Find in conversation, History and Bot's computer moved into the More
+    // options menu, so the header buttons are now More options and Inspector.
+    for (const pattern of [
+      /<button[^>]*aria-label="More options"/,
+      /<button[^>]*aria-label="Inspector"/,
+    ]) {
+      const buttonMarkup = pattern.exec(markup)?.[0];
+      expect(buttonMarkup, `header button matching ${pattern} should be present`).toBeDefined();
+      expect(buttonMarkup).not.toContain("title=");
+      // Each header button sits directly inside its Tooltip wrapper span.
+      const before = markup.slice(0, pattern.exec(markup)!.index);
+      expect(before, `header button matching ${pattern} should be wrapped in Tooltip`).toMatch(/<span class="relative inline-flex[^"]*">$/);
+    }
+    // Find in conversation is still reachable, as a labelled entry in that menu.
+    expect(markup).toMatch(/<button[^>]*aria-pressed="(true|false)"[^>]*>.*Find in conversation/);
+  });
+
+  it("drops the duplicate computer button from the top-right header while the composer keeps its place picker", () => {
+    const markup = renderToStaticMarkup(createElement(ChatView, { bot }));
+    // No header monitor button (its tooltip label was "Bot's computer").
+    expect(markup).not.toContain('data-tour="computer"');
+    expect(markup).not.toMatch(/<button[^>]*aria-label="Bot's computer"/);
+    // The Bot's computer panel stays reachable from More options.
+    expect(markup).toMatch(/<button[^>]*aria-pressed="(true|false)"[^>]*>(?:(?!<\/button>).)*Bot(?:'|&#x27;)s computer/s);
+    // The composer's "Where this conversation works" picker is untouched.
+    expect(markup).toContain('data-testid="place-chip"');
+  });
+
+  it.each([
+    { role: "user" as const, lane: "max-w-[min(42rem,78%,max(10rem,calc(100%_-_12.5rem)))]" },
+    { role: "bot" as const, lane: "max-w-[min(42rem,78%,max(10rem,calc(100%_-_16rem)))]" },
+  ])("caps the $role bubble against the actions lane so an opening tray reflows nothing", ({ role, lane }) => {
+    const markup = renderToStaticMarkup(createElement(ChatView, { bot: {
+      ...bot, busy: false,
+      messages: [{ id: "lane", role, kind: "text", at: 1, text: "a bubble" }],
+    } }));
+    // The tray used to take its width from the bubble mid-hover: the bubble
+    // narrowed and rewrapped taller, the self-end tray rode the growing row
+    // and bottom-follow re-scrolled the transcript, the pointer fell off the
+    // tray, hover snapped back, and the row flickered open/shut forever, the
+    // report from a small window with the Inspector docked. Reserving the
+    // lane in the cap keeps the bubble still while the tray opens.
+    expect(markup).toContain(lane);
+    expect(markup).not.toContain("max-w-[min(42rem,78%)] rounded-2xl");
+  });
+
   it("keeps both controls hidden for remote clients", () => {
     window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
     const markup = renderToStaticMarkup(createElement(ChatView, { bot }));

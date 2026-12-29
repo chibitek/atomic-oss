@@ -27,10 +27,37 @@ struct PhoneCapabilitiesView: View {
                 Section { Text(message).foregroundStyle(.red) }
             }
             Section {
+                ForEach(session.phoneCapabilities.servers) { server in
+                    NavigationLink { PhoneServerDetailView(server: server) } label: {
+                        HStack(spacing: 12) {
+                            PhoneConnectorIcon(connector: server.connector)
+                            VStack(alignment: .leading) {
+                                Text(verbatim: server.name)
+                                Text([server.connector == nil ? server.endpoint.host : nil, server.enabled ? session.phoneCapabilities.status[server.id] : String(localized: "Off")]
+                                    .compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .swipeActions { Button("Remove", role: .destructive) { perform { try session.phoneCapabilities.removeServer(server) } } }
+                }
+                NavigationLink { PhoneConnectorsView() } label: { Label("Add a service", systemImage: "plus") }
+                    .accessibilityIdentifier("phone-add-service")
+                Button("Add by address") { showingServer = true }
+                    .accessibilityIdentifier("phone-add-mcp")
+            } header: { Text("Services") } footer: {
+                Text("Chibi uses these here and on Pocket Chibi. It looks things up on its own and asks you before a change, except for Mochii tasks you ask Pocket Chibi to change. Services you add by address always ask. Nexus and Mochii use your Chibitek sign-in.")
+            }
+            Section {
                 ForEach(PhoneAddons.catalog) { addon in
-                    if addon.onPhone {
+                    if addon.id == "ponytail" {
                         Toggle(isOn: Binding(get: { session.phoneCapabilities.ponytailOn }, set: { session.phoneCapabilities.ponytailOn = $0 })) {
                             addonLabel(addon, note: "Cloud models. Adds /skill \(PhoneAddons.ponytailSkills.joined(separator: ", "))")
+                        }
+                        .accessibilityIdentifier("phone-addon-\(addon.id)")
+                    } else if addon.id == "ui-skills" {
+                        Toggle(isOn: Binding(get: { session.phoneCapabilities.uiSkillsOn }, set: { session.phoneCapabilities.uiSkillsOn = $0 })) {
+                            addonLabel(addon, note: "\(PhoneAddons.uiSkills.count) skills, best with cloud models. Adds /skill \(PhoneAddons.uiSkills.joined(separator: ", "))")
                         }
                         .accessibilityIdentifier("phone-addon-\(addon.id)")
                     } else {
@@ -38,7 +65,16 @@ struct PhoneCapabilitiesView: View {
                     }
                 }
             } header: { Text("Add-ons") } footer: {
-                Text("The same add-ons as Atomic on your Mac. Ponytail runs here as instructions; the others need your Mac's shell or browser.")
+                Text("The same add-ons as Atomic on your Mac. Ponytail and the UI design skills run here as instructions and don't count toward your 32 saved skills; the others need your Mac's shell or browser.")
+            }
+            PhoneCalendarSection(calendar: session.phoneCapabilities.calendar)
+            PhoneWeatherSection(weather: session.phoneCapabilities.weather)
+            PhoneTimerSection(access: .shared)
+            Section {
+                Toggle("Search the web", isOn: Binding(get: { session.phoneCapabilities.webSearchOn }, set: { session.phoneCapabilities.webSearchOn = $0 }))
+                    .accessibilityIdentifier("phone-web-search")
+            } header: { Text("Web") } footer: {
+                Text("Chibi can look up news, scores and pages from this iPhone, with no computer. The search words go to Exa, a search service. Models that run on this iPhone don't use it.")
             }
             Section("Skills on this iPhone") {
                 ForEach(session.phoneCapabilities.skills) { skill in
@@ -47,24 +83,10 @@ struct PhoneCapabilitiesView: View {
                 }
                 Button("Import skill") { importing = true }
                     .accessibilityIdentifier("phone-import-skill")
-                Text("Choose a SKILL.md file or a skill folder. Instructions and text references are saved here. Desktop scripts cannot run on iPhone.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("MCP servers") {
-                ForEach(session.phoneCapabilities.servers) { server in
-                    NavigationLink { PhoneServerDetailView(server: server) } label: {
-                        VStack(alignment: .leading) {
-                            Text(server.name)
-                            Text([server.endpoint.host, server.enabled ? session.phoneCapabilities.status[server.id] : "Off"]
-                                .compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .swipeActions { Button("Remove", role: .destructive) { perform { try session.phoneCapabilities.removeServer(server) } } }
+                if let notice = session.phoneCapabilities.notice {
+                    Text(notice).font(.footnote).foregroundStyle(.orange)
                 }
-                Button("Add MCP server") { showingServer = true }
-                    .accessibilityIdentifier("phone-add-mcp")
-                Text("Connect directly to an HTTPS server operated by the service you use. Each tool call shows its arguments for your approval. Tap a server to edit it, sign in, or remove it.")
+                Text("Choose a SKILL.md file or a skill folder. Each skill is checked for hidden instructions and risky commands before it is saved. Instructions and text references are saved here. Desktop scripts cannot run on iPhone.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section {
@@ -119,7 +141,7 @@ extension WebAuthenticationSession {
         try await authenticate(using: url, callbackURLScheme: PhoneMCPOAuth.redirect.scheme!)
     }
 }
-private extension Error {
+extension Error {
     var isCancellation: Bool {
         self is CancellationError || (self as? ASWebAuthenticationSessionError)?.code == .canceledLogin
     }
@@ -176,14 +198,20 @@ struct PhoneServerDetailView: View {
     var body: some View {
         Form {
             if let error { Section { Text(error).foregroundStyle(.red) } }
-            Section("Server") {
-                TextField("Service name", text: $name)
-                TextField("HTTPS MCP address", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Section {
+                if current.connector == nil {
+                    TextField("Service name", text: $name, axis: .vertical)
+                    TextField("HTTPS MCP address", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
                 Toggle("Use in chats", isOn: $enabled)
-            }
+            } footer: { if let connector = current.connector { Text(verbatim: connector.about) } }
             Section {
                 if let status = session.phoneCapabilities.status[server.id] { LabeledContent("Status", value: status) }
-                if signedIn {
+                if session.phoneCapabilities.usesChibitekSignIn(current) {
+                    Text("Uses your Chibitek sign-in")
+                } else if current.connector?.signsIn == false {
+                    Text("No sign-in needed")
+                } else if signedIn {
                     Button("Sign out", role: .destructive) { session.phoneCapabilities.signOut(current); signedIn = false }
                 } else {
                     Button("Sign in with browser") { run { try await session.phoneCapabilities.signIn(current, browser: browser.signIn) } }
@@ -191,13 +219,23 @@ struct PhoneServerDetailView: View {
                 }
                 Button("Test connection") { run { await session.phoneCapabilities.test(current) } }
             } header: { Text("Sign-in") } footer: {
-                Text("Browser sign-in works with servers that support MCP authorization. Otherwise paste an access token below.")
+                if current.connector == nil { Text("Browser sign-in works with servers that support MCP authorization. Otherwise paste an access token below.") }
             }
-            Section("Access token") {
-                SecureField("Replace access token", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
+            if current.connector == nil {
+                Section("Access token") {
+                    SecureField("Replace access token", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+            }
+            if let allowed = current.allowed, !allowed.isEmpty {
+                Section("Always allowed") {
+                    ForEach(allowed, id: \.self) { Text(verbatim: PhoneToolApprovalView.plain($0)) }
+                    Button("Ask me again") {
+                        do { try session.phoneCapabilities.remember(nil, for: server.id) } catch { self.error = error.localizedDescription }
+                    }
+                }
             }
             Section {
-                Button("Remove server", role: .destructive) {
+                Button("Remove service", role: .destructive) {
                     do { try session.phoneCapabilities.removeServer(current); dismiss() }
                     catch { self.error = error.localizedDescription }
                 }
@@ -231,26 +269,46 @@ struct PhoneServerDetailView: View {
 
 struct PhoneToolApprovalView: View {
     let request: PhoneToolApproval
-    let decide: (Bool) -> Void
+    let decide: (PhoneToolDecision) -> Void
     @State private var authenticating = false
     var body: some View {
         NavigationStack {
             Form {
-                Section("Service") { Text(request.server) }
-                Section("Requested tool") { Text(request.tool).textSelection(.enabled) }
-                Section("Information sent") { Text(request.arguments).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
-                Section { Text("Approve only if this matches your request. The service may read or change data in your account.") }
-                Button("Allow this call") {
-                    authenticating = true
-                    Task { @MainActor in
-                        defer { authenticating = false }
-                        if await BiometricApproval.authorize(reason: "Allow this tool to act on your request") { decide(true) }
+                Section {
+                    LabeledContent(request.server) { Text(verbatim: Self.plain(request.tool)) }
+                    ForEach(request.arguments.keys.sorted(), id: \.self) { name in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: Self.plain(name)).font(.footnote).foregroundStyle(.secondary)
+                            Text(verbatim: Self.value(request.arguments[name])).textSelection(.enabled)
+                        }
                     }
-                }.disabled(authenticating).accessibilityIdentifier("phone-allow-tool")
-                Button("Deny", role: .cancel) { decide(false) }
+                } footer: { Text("This can change something in your account, so Chibi needs your OK.") }
+                Button("Allow") { allow(.once) }.disabled(authenticating).accessibilityIdentifier("phone-allow-tool")
+                if request.canRemember {
+                    Button("Always allow this in \(request.server)") { allow(.always) }.disabled(authenticating).accessibilityIdentifier("phone-always-allow-tool")
+                }
+                Button("Don't allow", role: .cancel) { decide(.no) }
             }
-            .navigationTitle("Approve tool call")
+            .navigationTitle("Let Chibi do this?")
         }
         .interactiveDismissDisabled()
+    }
+    private func allow(_ decision: PhoneToolDecision) {
+        authenticating = true
+        Task { @MainActor in
+            defer { authenticating = false }
+            if await BiometricApproval.authorize(reason: "Allow this tool to act on your request") { decide(decision) }
+        }
+    }
+    /// "create_task" as "Create task".
+    static func plain(_ name: String) -> String {
+        let words = name.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+    /// The whole value, so nothing that will be sent is left out.
+    private static func value(_ value: PhoneToolJSON?) -> String {
+        if let text = value?.stringValue { return text }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 }

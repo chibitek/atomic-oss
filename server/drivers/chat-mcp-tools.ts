@@ -10,14 +10,15 @@ import { killCliTree, spawnCli } from "../procs.ts";
 import { chatImage, type ChatImagePart } from "./chat-images.ts";
 import { ChatBoxClient } from "./chat-box-tools.ts";
 import { toolAnnotations, type McpToolAnnotations } from "../mcp-tool-hints.ts";
-import { writeMcpAuthSignal } from "../mcp-auth-signal.ts";
+import { writeMcpAuthSignal, type McpFailureDetail } from "../mcp-auth-signal.ts";
 import { mcpAuthSignalDir } from "../mcp-gate-config.ts";
 import type { McpFailureKind } from "../mcp-health.ts";
 
 /** Tell the harness one of the person's servers is broken, the way a gate
  * does, so later turns leave it out for a while (server/mcp-health.ts). */
-export type ReportMcpFailure = (server: string, kind: McpFailureKind) => void;
-const reportMcpFailure: ReportMcpFailure = (server, kind) => writeMcpAuthSignal(mcpAuthSignalDir(), { name: server, kind, at: Date.now() });
+export type ReportMcpFailure = (server: string, kind: McpFailureKind, detail?: McpFailureDetail) => void;
+const reportMcpFailure: ReportMcpFailure = (server, kind, detail) =>
+  writeMcpAuthSignal(mcpAuthSignalDir(), { name: server, kind, at: Date.now(), ...(detail ? { detail } : {}) });
 
 export interface ChatToolDefinition {
   type: "function";
@@ -27,6 +28,11 @@ export interface ChatToolResult { text: string; ok: boolean; images?: ChatImageP
 /** The transport cannot safely continue this turn. A dispatched operation may
  * already have taken effect, so callers must not retry it through a new round. */
 export class ChatToolSessionError extends Error {}
+/** This server started and answered cleanly, but exceeds the Chat Completions
+ * runtime's own tool-count, catalog-size, or strict schema limits. Skipping it
+ * for this chat turn must NOT report a global `start-failed` health signal
+ * that would disable a healthy server across Claude/Codex/ACP engines too. */
+class ChatToolLimitError extends Error {}
 /** One registered tool of the person's own configured servers: which server
  * and tool it is, with the tool's annotations (`{}` when it has none). */
 export interface ChatCustomTool {
@@ -46,7 +52,11 @@ export interface ChatToolSession {
 
 type Server = { command: string; args: string[]; env: Record<string, string> };
 type BoxDescriptor = NonNullable<NonNullable<SendTurnInput["integrations"]>["computer"]>;
-const STARTUP_MS = 8_000;
+// Match server/mcp-turn.ts: cold-starting many stdio servers on a busy Mac
+// needs more than 8 s and a concurrency cap so spawning all custom servers at
+// once does not stampede into false startup timeouts.
+const STARTUP_MS = 15_000;
+const MOUNT_CONCURRENCY = 6;
 const CALL_MS = 10 * 60_000;
 const FRAME_BYTES = 2 * 1024 * 1024;
 const OUTPUT_BYTES = 50 * 1024;
@@ -60,6 +70,45 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function aborted(): Error { return new Error("MCP operation cancelled"); }
+
+function startupFailureDetail(error: unknown): McpFailureDetail | undefined {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("timed out")) return { reason: "timeout" };
+  if (message.includes("could not start")) return { reason: "could-not-run" };
+  if (message.includes("exited before") || message.includes("input closed")) return { reason: "exited" };
+  return undefined;
+}
+
+function limitConcurrency(limit: number) {
+  let active = 0;
+  const queue: Array<() => void> = [];
+  return async <T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> => {
+    if (signal.aborted) throw aborted();
+    if (active >= limit) {
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = () => {
+          const idx = queue.indexOf(wake);
+          if (idx !== -1) queue.splice(idx, 1);
+          reject(aborted());
+        };
+        const wake = () => {
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        queue.push(wake);
+      });
+    } else {
+      active += 1;
+    }
+    try {
+      return await task();
+    } finally {
+      const next = queue.shift();
+      if (next) next(); else active -= 1;
+    }
+  };
+}
 
 /** These servers are a chat-runtime bot's tools, the counterpart of an engine
  * CLI's children: the operator's control-plane secrets never ride along. What
@@ -210,7 +259,7 @@ class ChatMcpClient {
       const result = await this.call("tools/list", cursor ? { cursor } : {}, signal, remaining());
       if (!object(result) || !Array.isArray(result.tools)) throw new Error("MCP tools/list returned an invalid result");
       tools.push(...result.tools);
-      if (tools.length > TOOL_COUNT) throw new Error("MCP tool count exceeds the 128-tool limit");
+      if (tools.length > TOOL_COUNT) throw new ChatToolLimitError("MCP tool count exceeds the 128-tool limit");
       if (result.nextCursor === undefined) return tools;
       if (typeof result.nextCursor !== "string" || !result.nextCursor || cursors.has(result.nextCursor)) throw new Error("MCP tools/list returned an invalid pagination cursor");
       cursors.add(result.nextCursor);
@@ -234,7 +283,7 @@ const validatorOptions = {
 function compileSchema(schema: Record<string, unknown>): ValidateFunction {
   const dialect = schema.$schema;
   if (dialect !== undefined && dialect !== "http://json-schema.org/draft-07/schema#" && dialect !== "https://json-schema.org/draft/2020-12/schema") {
-    throw new Error("MCP tool schema uses an unsupported dialect; use JSON Schema draft-07 or 2020-12");
+    throw new ChatToolLimitError("MCP tool schema uses an unsupported dialect; use JSON Schema draft-07 or 2020-12");
   }
   // One compiler per schema also prevents external IDs from resolving against
   // unrelated tools or retaining schemas after the turn has closed.
@@ -246,7 +295,7 @@ function compileSchema(schema: Record<string, unknown>): ValidateFunction {
   compiler.addFormat("uint32", { type: "number", validate: value => Number.isInteger(value) && value >= 0 && value <= 4294967295 });
   compiler.addFormat("uint64", { type: "number", validate: value => Number.isSafeInteger(value) && value >= 0 });
   try { return compiler.compile(schema); }
-  catch { throw new Error("MCP tool schema could not be validated; check its constraints, formats, and references"); }
+  catch { throw new ChatToolLimitError("MCP tool schema could not be validated; check its constraints, formats, and references"); }
 }
 
 function boundedText(value: string): string {
@@ -260,7 +309,10 @@ function boundedText(value: string): string {
 /** One of the person's own servers failing never fails the turn: a server
  * that will not start, advertises tools this runtime cannot use, or breaks
  * during a call is dropped for the rest of the turn, the model is told, and
- * the harness hears (`report`). Atomic's own servers stay all-or-nothing. */
+ * genuine server failures are reported to the harness (`report`). Servers that
+ * only exceed this runtime's local capacity or schema limits are skipped for
+ * the turn without poisoning global MCP health across other engines. Atomic's
+ * own servers stay all-or-nothing. */
 export async function mountChatTools(integrations: SendTurnInput["integrations"], signal: AbortSignal, computerUse = false,
   report: ReportMcpFailure = reportMcpFailure): Promise<ChatToolSession> {
   const servers: Array<[string, Server | BoxDescriptor]> = [];
@@ -301,11 +353,12 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
   /** The person's servers dropped mid-turn after they broke. */
   const dropped = new Set<string>();
   const customTools = new Map<string, ChatCustomTool>();
+  const runLimited = limitConcurrency(MOUNT_CONCURRENCY);
   try {
     if (signal.aborted) throw aborted();
-    // Start independent servers concurrently; consume results in config order
-    // so names and collision suffixes remain stable across startup timings.
-    const mounts = await Promise.allSettled(servers.map(async ([name, descriptor]) => {
+    // Start independent servers with bounded concurrency; consume results in
+    // config order so names and collision suffixes remain stable across startup timings.
+    const mounts = await Promise.allSettled(servers.map(([name, descriptor]) => runLimited(signal, async () => {
       if (signal.aborted || closed) throw aborted();
       // Every mounted MCP server can return images when the caller enables
       // image delivery, including custom servers. Text stays bounded below.
@@ -317,12 +370,14 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
         await client.close().catch(() => {});
         throw error;
       }
-    }));
+    })));
     for (const [index, mount] of mounts.entries()) {
       const custom = customNames.has(servers[index]![0]);
       if (mount.status === "rejected") {
         if (!custom || signal.aborted || closed) throw mount.reason;
-        report(servers[index]![0], "start-failed");
+        if (!(mount.reason instanceof ChatToolLimitError)) {
+          report(servers[index]![0], "start-failed", startupFailureDetail(mount.reason));
+        }
         continue;
       }
       const { name: server, client, tools } = mount.value;
@@ -337,7 +392,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
           customTools.delete(definition.function.name);
         }
         await client.close().catch(() => {});
-        report(server, "start-failed");
+        if (!(error instanceof ChatToolLimitError)) report(server, "start-failed");
       }
     }
     if (signal.aborted || closed) throw aborted();
@@ -347,9 +402,9 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       for (const tool of tools) {
         if (!object(tool) || typeof tool.name !== "string" || !tool.name.trim() || originalNames.has(tool.name)) throw new Error("MCP server advertised an invalid or duplicate tool name");
         originalNames.add(tool.name);
-        if (definitions.length >= TOOL_COUNT) throw new Error("MCP tool count exceeds the 128-tool limit");
+        if (definitions.length >= TOOL_COUNT) throw new ChatToolLimitError("MCP tool count exceeds the 128-tool limit");
         if (!object(tool.inputSchema) || tool.inputSchema.type !== "object") throw new Error("MCP tools require an object input schema");
-        if (Buffer.byteLength(JSON.stringify(tool.inputSchema)) > SCHEMA_BYTES) throw new Error("MCP tool schema exceeds the 64KB limit");
+        if (Buffer.byteLength(JSON.stringify(tool.inputSchema)) > SCHEMA_BYTES) throw new ChatToolLimitError("MCP tool schema exceeds the 64KB limit");
         const schema = compileSchema(tool.inputSchema);
         const parameters = { ...tool.inputSchema };
         const constraints: Record<string, unknown> = {};
@@ -366,7 +421,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
         registered.set(name, { client, server, name: tool.name, schema });
         if (customNames.has(server)) customTools.set(name, { server, tool: tool.name, annotations: toolAnnotations(tool.annotations) ?? {} });
         definitions.push({ type: "function", function: { name, description, parameters } });
-        if (Buffer.byteLength(JSON.stringify(definitions)) > CATALOG_BYTES) throw new Error("MCP tool catalog exceeds the 1MB limit");
+        if (Buffer.byteLength(JSON.stringify(definitions)) > CATALOG_BYTES) throw new ChatToolLimitError("MCP tool catalog exceeds the 1MB limit");
       }
   }
   const validate = (name: string, args: unknown) => {

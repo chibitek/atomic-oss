@@ -56,6 +56,30 @@ const providerFor = (model: string): { provider: string; model: string } => {
   return { provider: model.startsWith("gpt") ? "codex" : "claude-code", model };
 };
 
+/** Error from the box API that remembers the HTTP status, so the poll loop
+ * can tell a permanent refusal from a transient hiccup. */
+class BoxApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "BoxApiError";
+    this.status = status;
+  }
+}
+
+/** 4xx answers that will not change by asking again: bad request, expired or
+ * revoked token, forbidden box, deleted box or prompt run, and the like.
+ * 408 (request timeout) and 429 (rate limited) are temporary and retried,
+ * as are 5xx responses and network failures. */
+const isPermanentPollFailure = (e: unknown): e is BoxApiError =>
+  e instanceof BoxApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+
+// after consecutive transient poll errors the wait doubles from this floor
+// (or pollMs, whichever is larger) up to the cap, so a broken endpoint with a
+// tiny pollMs cannot be hammered thousands of times a second
+const POLL_BACKOFF_FLOOR_MS = 250;
+const POLL_BACKOFF_CAP_MS = 15_000;
+
 export interface BoxAgentConfig {
   pollMs: number;
 }
@@ -97,7 +121,7 @@ export const BoxAgentDriver: ProviderDriver<BoxAgentConfig> = {
       });
       const body: any = await res.json().catch(() => null);
       if (!res.ok || body?.ok === false) {
-        throw new Error(body?.code ?? body?.error ?? `box HTTP ${res.status}`);
+        throw new BoxApiError(body?.code ?? body?.error ?? `box HTTP ${res.status}`, res.status);
       }
       return body;
     };
@@ -168,11 +192,42 @@ export const BoxAgentDriver: ProviderDriver<BoxAgentConfig> = {
           pendingText += delta;
           emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "assistant_text", delta });
         };
+        let consecutivePollErrors = 0;
+        let roundHadPollError = false;
+        /** Resolves early when the turn is interrupted, so a long backoff never delays a cancel. */
+        const waitForNextPoll = (ms: number) =>
+          new Promise<void>((resolve) => {
+            const step = 50;
+            const deadline = Date.now() + ms;
+            const tick = () => {
+              if (cancelled || Date.now() >= deadline) return resolve();
+              setTimeout(tick, Math.min(step, Math.max(0, deadline - Date.now())));
+            };
+            if (ms <= 0) resolve();
+            else tick();
+          });
+        /** A poll that failed for a transient reason: count it for backoff, keep polling. */
+        const onPollError = (e: unknown) => {
+          if (isPermanentPollFailure(e)) {
+            throw new Error(`box poll failed with HTTP ${e.status}: ${e.message}`);
+          }
+          roundHadPollError = true;
+          return null;
+        };
         try {
           for (;;) {
             if (cancelled) break;
-            await new Promise((r) => setTimeout(r, config.pollMs));
-            const events: any = await api(`/boxes/${boxId}/events`).catch(() => null);
+            const delay =
+              consecutivePollErrors === 0
+                ? config.pollMs
+                : Math.min(
+                    POLL_BACKOFF_CAP_MS,
+                    Math.max(config.pollMs, POLL_BACKOFF_FLOOR_MS) * 2 ** Math.min(consecutivePollErrors - 1, 16),
+                  );
+            await waitForNextPoll(delay);
+            if (cancelled) break;
+            roundHadPollError = false;
+            const events: any = await api(`/boxes/${boxId}/events`).catch(onPollError);
             const list: any[] = events?.events ?? events?.items ?? [];
             for (const ev of list) {
               // The stream is the whole conversation from its start; `taskId`
@@ -217,7 +272,7 @@ export const BoxAgentDriver: ProviderDriver<BoxAgentConfig> = {
               }
             }
             if (promptId) {
-              const status: any = await api(`/boxes/${boxId}/prompts/${promptId}`).catch(() => null);
+              const status: any = await api(`/boxes/${boxId}/prompts/${promptId}`).catch(onPollError);
               appendNative(threadId, { dir: "in", source: "box.prompt.status", msg: status });
               // real shape (2026-08): {promptRun:{status:"finished",…}} —
               // flat fallbacks kept for drift
@@ -248,6 +303,9 @@ export const BoxAgentDriver: ProviderDriver<BoxAgentConfig> = {
                 return;
               }
             }
+            // count failed rounds, not failed requests, so backoff grows once per round;
+            // a round where both polls answered means the endpoint is healthy again
+            consecutivePollErrors = roundHadPollError ? consecutivePollErrors + 1 : 0;
             if (Date.now() - startedAt > 30 * 60_000) {
               throw new Error("box run exceeded 30 minutes — interrupted");
             }

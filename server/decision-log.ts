@@ -13,7 +13,8 @@
 // Same discipline as the event tee: 0600 (rows name tools and command
 // lines), through redactSecrets (summaries carry whatever the agent typed,
 // credentials included), and fire-and-forget — an audit log must never
-// take down the decision it is auditing.
+// take down the decision it is auditing. Each row can also be streamed to
+// a SIEM (audit-stream.ts), off unless the environment turns it on.
 //
 // Layout and retention follow the usage ledger: one file per UTC month under
 // <data>/decisions/YYYY-MM.ndjson, and a month file is deleted only once the
@@ -33,6 +34,7 @@ import { appendFile, mkdir, readdir, stat, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import type { AutoVerdictSource } from "./auto-approve.ts";
+import { streamAuditRow } from "./audit-stream.ts";
 import { redactSecrets } from "./redact.ts";
 import { csvCell } from "./usage-ledger.ts";
 
@@ -170,6 +172,9 @@ export function appendDecision(dataDir: string, row: Omit<DecisionRow, "at">): v
   // Redact now, not when the queue drains: the row is what was true at the
   // moment of the decision.
   const record = redactSecrets({ at: new Date().toISOString(), ...row, ...(actor ? { actor } : {}) }) as DecisionRow;
+  // A SIEM, when OMB_AUDIT_OTLP_URL / OMB_AUDIT_SYSLOG_URL turn one on
+  // (audit-stream.ts). Queued, never awaited: an outage cannot hold the fold.
+  streamAuditRow("decision", record);
   const previous = writeQueues.get(dataDir) ?? Promise.resolve();
   // Serialize appends (and the occasional prune) per directory, so two
   // simultaneous approvals keep their decision order.
@@ -184,8 +189,9 @@ export function appendDecision(dataDir: string, row: Omit<DecisionRow, "at">): v
   });
 }
 
-/** Test/shutdown seam: wait until every decision already queued for this
- * directory has reached disk. Normal request paths deliberately do not wait. */
+/** Wait until every decision already queued for this directory has reached
+ * disk. The paths that record decisions deliberately do not wait; shutdown and
+ * the routes that read the log do, so a card already on screen is in the answer. */
 export async function flushDecisionLog(dataDir: string): Promise<void> {
   await writeQueues.get(dataDir);
 }
@@ -276,6 +282,20 @@ function sources(dataDir: string): string[] {
 /** The newest `limit` rows, oldest first — the same order the inspector
  * uses for thread events. Reads month files newest first and stops once it
  * has enough, so a long history costs no more than the page asked for. */
+/** readDecisions for a route that answers a person: rows are appended through
+ * a fire-and-forget queue, so wait for the ones already queued first. A card
+ * already on screen is then also in the answer. */
+export async function readSettledDecisions(dataDir: string, limit: number): Promise<DecisionRow[]> {
+  await flushDecisionLog(dataDir);
+  return readDecisions(dataDir, limit);
+}
+
+/** readDecisionRange after the queued rows have landed (see readSettledDecisions). */
+export async function readSettledDecisionRange(dataDir: string, range: { from: Date; to: Date }): Promise<DecisionRow[]> {
+  await flushDecisionLog(dataDir);
+  return readDecisionRange(dataDir, range);
+}
+
 export function readDecisions(dataDir: string, limit: number): DecisionRow[] {
   const files = sources(dataDir);
   const chunks: DecisionRow[][] = [];

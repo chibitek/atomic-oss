@@ -260,3 +260,39 @@ now explicitly require real coordination receipts for named-bot participation;
 this is guidance, not a guarantee that every model report is truthful. The
 explicit nested run proves actual recipient execution, not merely a plausible
 final summary. These live results do not establish every provider's quality.
+
+## Compare first increment
+
+In a direct conversation or room, ask the bot to compare one prompt using
+2-4 named, reachable teammates. `compare_bots` takes `message`, `bot_ids` and
+`request_key`. IDs must come from the existing roster. REA-capable bots follow
+the same selection rules as every other bot. No new REA integration is needed.
+The action uses `coordinate_bots` and RoomHandoffs, including existing approval,
+queue, access recovery and cancellation rules. Each bot answers with its own
+context and permissions; this is not a blind benchmark.
+
+The tool returns the comparison folder under the invoking conversation's
+working folder. Open `index.html` there to read the prompt, each response,
+requested and actual models, fallback and duplicate-model notices, and task
+logging status. `receipt.json` includes status and absolute output paths;
+`output-1.txt` through `output-4.txt` preserve the individual responses.
+Failure of one participant does not erase successful responses. Reuse a key
+only for an identical retry; start a new key to rerun a failed comparison.
+
+Task logging stays **Task logging pending** while Mochii is unavailable. A
+minute-based retry uses a stable idempotency key and verifies private-task
+support before sending receipt details. It creates one task for the run, not
+one per participant. It does not send the prompt or response bodies to Mochii.
+No account connection or permission is added by Compare.
+
+Verified on 2026-12-01 against the isolated scripted server at source version
+0.1.219 (not released). Run:
+
+```sh
+pnpm exec vitest run server/compare-runs.test.ts server/compare-runs.e2e.test.ts
+```
+
+The checks cover real MCP dispatch, REA selection, duplicate dispatch refusal,
+full response persistence beyond the handoff-summary ceiling, partial failure,
+shared access-recovery fallback visibility and private idempotent task retry.
+Live provider behavior and real Mochii delivery are not claimed by this fixture.

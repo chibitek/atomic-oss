@@ -31,7 +31,7 @@
 1 scripts/verify-group-vm.ts
 1 scripts/verify-routines.ts
 6 server/acp-recovery.e2e.test.ts
-6 server/addons-bundled.e2e.test.ts
+5 server/addons-bundled.e2e.test.ts
 3 server/addons.e2e.test.ts
 3 server/admin-activity.e2e.test.ts
 1 server/admin-activity.ts
@@ -74,7 +74,7 @@
 8 server/create-bot-model.e2e.test.ts
 1 server/decision-log-wiring.test.ts
 2 server/delegation-waiting.e2e.test.ts
-83 server/delta-context.e2e.test.ts
+81 server/delta-context.e2e.test.ts
 1 server/digest-control.e2e.test.ts
 2 server/digest.e2e.test.ts
 184 server/direct-coordination.e2e.test.ts
@@ -124,7 +124,7 @@
 6 server/incidents.e2e.test.ts
 55 server/independent-threads-api.test.ts
 54 server/index.test.ts
-7 server/index.ts
+6 server/index.ts
 11 server/jev-answer-check.e2e.test.ts
 2 server/jev/answer-check.test.ts
 2 server/jev/client.test.ts
@@ -155,7 +155,7 @@
 1 server/people-invite.test.ts
 4 server/permission-proxy.test.ts
 5 server/permission-proxy.ts
-39 server/personal-bot.e2e.test.ts
+37 server/personal-bot.e2e.test.ts
 10 server/phone-claim.e2e.test.ts
 15 server/primary-bot.e2e.test.ts
 1 server/primary-bot.ts
@@ -186,7 +186,7 @@
 39 server/steer-e2e.test.ts
 18 server/steer-queue.test.ts
 2 server/steer-unattended.e2e.test.ts
-7 server/store.test.ts
+6 server/store.test.ts
 1 server/store.ts
 13 server/subscription-bots.e2e.test.ts
 1 server/subscription-bots.ts

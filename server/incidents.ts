@@ -19,6 +19,11 @@ export type IncidentKind = "failed" | "stalled" | "could-not-start" | "routine-f
 export const runWentOn = (kind: IncidentKind): kind is "model-fallback" | "engine-fallback" | "free-fallback" | "mcp-unavailable" =>
   kind === "model-fallback" || kind === "engine-fallback" || kind === "free-fallback" || kind === "mcp-unavailable";
 
+/** An automatic fallback to another engine or model: recorded in the Team incidents thread, never reported to
+ * the person (no Chief turn, no notification). Erick, 2026-12-16: no stopping of work or notifications when it falls back. */
+export const silentFallback = (kind: IncidentKind): kind is "model-fallback" | "engine-fallback" | "free-fallback" =>
+  kind === "model-fallback" || kind === "engine-fallback" || kind === "free-fallback";
+
 export interface IncidentBot {
   id: string;
   name: string;
@@ -52,18 +57,15 @@ export const INCIDENTS_THREAD_TITLE = "Team incidents";
 
 const sectionKey = (section?: string): string => section?.trim() || "";
 
-/** The Chief responsible for a bot: the Chief of the bot's own section, else
- * a Chief the owner let coordinate that section, else Chibi, which manages
- * every company bot the person can see (peer-roster.ts reachesEveryTeam).
- * A Chief has no Chief — its
- * own failures are the person's to hear about — and a hidden Chief is not on
- * duty. */
-export function chiefForBot<T extends IncidentBot>(bots: readonly T[], bot: IncidentBot): T | null {
-  if (bot.chiefOfStaff) return null;
-  const chiefs = bots.filter((candidate) => candidate.chiefOfStaff && !candidate.hidden && candidate.id !== bot.id);
-  return chiefs.find((chief) => sectionKey(chief.section) === sectionKey(bot.section))
-    ?? chiefs.find((chief) => canAccessTeam(chief, bot.section))
-    ?? (bot.personal ? undefined : chiefs.find((chief) => reachesEveryTeam(chief) && peerAllowed(chief, bot)))
+/** Chibi receives company incidents first; other Chiefs are available only
+ * with workspace collaboration enabled and within existing access boundaries. */
+export function chiefForBot<T extends IncidentBot>(bots: readonly T[], bot: IncidentBot, kind?: IncidentKind): T | null {
+  if (bot.personal) return null;
+  if (reachesEveryTeam(bot)) return kind === "mcp-unavailable" ? bots.find(candidate => candidate.id === bot.id && !candidate.hidden) ?? null : null;
+  const chiefs = bots.filter(candidate => candidate.chiefOfStaff && !candidate.hidden && candidate.id !== bot.id && peerAllowed(bot, candidate));
+  return chiefs.find(chief => reachesEveryTeam(chief))
+    ?? (bot.chiefOfStaff ? undefined : chiefs.find(chief => sectionKey(chief.section) === sectionKey(bot.section))
+      ?? chiefs.find(chief => canAccessTeam(chief, bot.section)))
     ?? null;
 }
 

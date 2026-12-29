@@ -64,8 +64,9 @@ describe("/api/model-levels", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     const body = await response.json() as ModelLevelsReport;
     expect(Object.keys(body.classes)).toEqual(["Mezcal", "Plata", "Reposado", "Añejo"]);
-    // The last two are newer than the bundled rows and take their family's class (source "inherited").
-    expect(body.classes.Mezcal).toEqual(["claude-opus-5-5", "gpt-6-astra", "claude-fable-5-1", "claude-fable-5-2", "gpt-6.2-astra"]);
+    // Strongest first. gpt-6.2-astra and claude-fable-5-2 are newer than the bundled rows: they take
+    // their family's class (source "inherited") and go just ahead of the version they replace.
+    expect(body.classes.Mezcal).toEqual(["claude-opus-5-5", "gpt-6.2-astra", "gpt-6-astra", "claude-fable-5-2", "claude-fable-5-1"]);
     expect(body.bands).toEqual({ Mezcal: 50, Plata: 44, Reposado: 38, custom: false });
     expect(body.artificialAnalysis).toMatchObject({ url: AA_MODELS_URL, keyConfigured: false, origin: "baseline" });
     expect(body.sources).toHaveLength(10);
@@ -98,8 +99,8 @@ describe("/api/model-levels", () => {
     const headers: Array<Record<string, string> | undefined> = [];
     const { base, fetches } = await serve({ key: KEY, fetch: async (url, init) => {
       if (url.includes("model-rankings.json")) return reply({}, 404);
-      if (url === AA_MODELS_URL) headers.push(init?.headers);
-      return url === AA_MODELS_URL ? aa : lmarena;
+      if (url.startsWith(AA_MODELS_URL)) headers.push(init?.headers);
+      return url.startsWith(AA_MODELS_URL) ? aa : lmarena;
     } });
     const response = await send(base, "POST", "/api/model-levels/refresh");
     expect(response.status).toBe(200);
@@ -109,7 +110,7 @@ describe("/api/model-levels", () => {
     expect(body.lastRefresh).toMatchObject({ ok: true, errors: [] });
     expect(body.lastRefresh!.updated).toContain("artificial-analysis");
     expect(fetches[0]).toContain("model-rankings.json");
-    expect(fetches[1]).toBe(AA_MODELS_URL);
+    expect(fetches[1]).toBe(`${AA_MODELS_URL}?page=1`);
     expect(headers).toEqual([{ accept: "application/json", "x-api-key": KEY }]);
     expect(body.artificialAnalysis.origin).toBe("live");
     expect(body.models.find((m) => m.id === "claude-sonnet-5")!.modelClass).toMatchObject({ modelClass: "Mezcal", source: "artificial-analysis", score: 51 });

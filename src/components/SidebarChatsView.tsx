@@ -2,12 +2,14 @@
 // in a grid of large avatars; below it, one row per other bot and group
 // chat, newest activity first, with what was last said. Threads are picked
 // inside the chat (the header's thread switcher). The Teams view keeps the tree.
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useStore, type AppState, type Bot, type Group } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { pinnedSidebarEntries } from "@/lib/sidebar-layout";
+import { sortPinnedEntries, sortSidebarItems, type SidebarBotSort } from "@/lib/sidebar-bot-sort";
+import { useSidebarBotSort } from "./SidebarBotSortMenu";
 import { pinEntryKey } from "@/lib/pin-order";
 import {
   conversationMatches,
@@ -24,6 +26,8 @@ import { openBotAction } from "@/lib/open-bot";
 
 export { PINNED_GRID_LIMIT } from "./SidebarPinnedGrid";
 const ROW_AVATAR = 40;
+/** Compact density: a smaller avatar and a one-line row (see ConversationRow). */
+const COMPACT_ROW_AVATAR = 30;
 const RAIL_AVATAR = 44;
 
 /** A row opens its bot on the main conversation and a room on its most recent
@@ -46,9 +50,12 @@ function previewText(conversation: RecentConversation): string {
 
 /** One bot or group chat: avatar, name, the latest thing said across its
  * threads, and when. Threads are chosen inside the chat, not here. */
-export function ConversationRow({ conversation, current, bot, group, bots, onMenu, now }: {
+export function ConversationRow({ conversation, current, bot, group, bots, onMenu, now, compact = false }: {
   conversation: RecentConversation;
   current: boolean;
+  /** Compact density: tighter rows that keep the last message out of sight
+   * unless the chat needs the person (waiting, working or queued). */
+  compact?: boolean;
   bot?: Bot;
   group?: Group;
   bots: Bot[];
@@ -79,12 +86,13 @@ export function ConversationRow({ conversation, current, bot, group, bots, onMen
         onMenu({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
       }}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-lg py-2 pl-2 pr-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent/60",
+        "flex w-full items-center rounded-lg pl-2 pr-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent/60",
+        compact ? "gap-2 py-1" : "gap-2.5 py-2",
         current ? "bg-raised/70" : "hover:bg-raised/40",
       )}
     >
       <span className="relative flex shrink-0">
-        <OwnerAvatar bot={bot} group={group} bots={bots} size={ROW_AVATAR} />
+        <OwnerAvatar bot={bot} group={group} bots={bots} size={compact ? COMPACT_ROW_AVATAR : ROW_AVATAR} />
         <StatusDot status={{ waiting, working, queued, unread: false }} size="sm" />
       </span>
       <span className="min-w-0 flex-1">
@@ -92,7 +100,7 @@ export function ConversationRow({ conversation, current, bot, group, bots, onMen
           <span className={cn("min-w-0 truncate text-[13.5px] text-ink", unread ? "font-semibold" : "font-medium")}>{conversation.ownerName}</span>
           {time && <span className={cn("shrink-0 text-[11px]", unread ? "text-accent" : "text-ink-secondary")}>{time}</span>}
         </span>
-        <span className="flex items-center justify-between gap-2">
+        {(!compact || waiting || working || queued) && <span className="flex items-center justify-between gap-2">
           {waiting ? (
             <span className="truncate text-[12px] font-medium text-warning">{t("sidebar.chats.waiting")}</span>
           ) : working ? (
@@ -104,8 +112,9 @@ export function ConversationRow({ conversation, current, bot, group, bots, onMen
             <span className={cn("truncate text-[12px] leading-4", unread ? "text-ink" : "text-ink-secondary")}>{queued ? t("task.queued") : preview}</span>
           )}
           {unread && <span data-unread-dot className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
-        </span>
+        </span>}
       </span>
+      {compact && unread && !waiting && !working && !queued && <span data-unread-dot className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
     </button>
   );
 }
@@ -126,6 +135,26 @@ function useRevealedConversation(reveal: AppState["revealThread"], bots: Bot[], 
   }, [reveal]);
 }
 
+/** Recent is newest first, which is the list's own order; Alphabetical is
+ * A-Z by name. Rows that tie keep the list's order. */
+export function sortConversations(rows: readonly RecentConversation[], sort: SidebarBotSort): RecentConversation[] {
+  if (sort !== "alphabetical") return [...rows];
+  return sortSidebarItems(rows, sort, { name: (row) => row.ownerName, recency: (row) => row.updatedAt });
+}
+
+/** Bots and group chats are different things to talk to, so the list keeps
+ * them apart: bots first, then group chats, each newest first. With only one
+ * kind present there is nothing to tell apart, so no heading appears. */
+export function conversationSections(rows: readonly RecentConversation[]): Array<{ kind: "bot" | "room"; label: string | null; rows: RecentConversation[] }> {
+  const bots = rows.filter((conversation) => conversation.kind === "bot");
+  const rooms = rows.filter((conversation) => conversation.kind === "room");
+  const both = bots.length > 0 && rooms.length > 0;
+  return [
+    { kind: "bot" as const, label: both ? t("sidebar.section.bots") : null, rows: bots },
+    { kind: "room" as const, label: both ? t("sidebar.section.channels") : null, rows: rooms },
+  ].filter((section) => section.rows.length > 0);
+}
+
 export function SidebarChatsView({ density, query, onBotMenu, onRoomMenu }: {
   density: SidebarDensity;
   query: string;
@@ -139,7 +168,11 @@ export function SidebarChatsView({ density, query, onBotMenu, onRoomMenu }: {
   const iconOnly = density === "icons";
   const q = query.trim();
   useRevealedConversation(state.revealThread, state.bots, state.groups);
-  const pinOrder = usePinOrder(pinnedSidebarEntries(state.bots, state.groups));
+  // A chosen sort orders the pinned tiles too; their drag order is kept and
+  // comes back under Manual, and dragging is off while a sort is showing.
+  // Manual keeps the list newest first, as it always was.
+  const sort = useSidebarBotSort();
+  const pinOrder = usePinOrder(sortPinnedEntries(pinnedSidebarEntries(state.bots, state.groups), sort), sort === "manual");
   const pinned = pinOrder.entries;
   const pinnedIds = new Set(pinned.map((entry) => entry.id));
   // Pinned bots and rooms sit in the grid (or the rail's top); the list does
@@ -153,7 +186,8 @@ export function SidebarChatsView({ density, query, onBotMenu, onRoomMenu }: {
   });
   // A tile menu with nothing in it does not open.
   const openTileMenu = showThreads || !remoteClient ? setTileMenu : () => {};
-  const matching = q ? all.filter((conversation) => conversationMatches(conversation, q)) : all;
+  const sorted = sortConversations(all, sort);
+  const matching = q ? sorted.filter((conversation) => conversationMatches(conversation, q)) : sorted;
   const now = Date.now();
   const botById = new Map(state.bots.map((bot) => [bot.id, bot]));
   const groupById = new Map(state.groups.map((group) => [group.id, group]));
@@ -183,19 +217,22 @@ export function SidebarChatsView({ density, query, onBotMenu, onRoomMenu }: {
           </button>;
         })}
         {pinned.length > 0 && all.length > 0 && <div className="my-1 h-px w-8 bg-hairline/50" aria-hidden="true" />}
-        {all.map((conversation) => {
+        {conversationSections(sortConversations(all, sort)).flatMap((section, sectionIndex) => section.rows.map((conversation, rowIndex) => {
           const bot = conversation.kind === "bot" ? botById.get(conversation.ownerId) : undefined;
           const group = conversation.kind === "room" ? groupById.get(conversation.ownerId) : undefined;
-          return <button key={conversation.key} type="button" data-sidebar-conversation-row={conversation.ownerId} title={conversation.ownerName}
-            aria-label={conversationLabel(conversation, previewText(conversation))}
-            aria-current={isCurrent(conversation) ? "page" : undefined}
-            onClick={() => openConversation(dispatch, conversation, bot)}
-            onContextMenu={(event) => { event.preventDefault(); menuFor(conversation)({ x: event.clientX, y: event.clientY }); }}
-            className={cn("relative flex items-center justify-center rounded-md p-1.5", isCurrent(conversation) ? "bg-raised/70" : "hover:bg-raised/40")}>
-            <OwnerAvatar bot={bot} group={group} bots={state.bots} size={RAIL_AVATAR} />
-            <StatusDot status={conversation} size="sm" />
-          </button>;
-        })}
+          return <Fragment key={conversation.key}>
+            {sectionIndex > 0 && rowIndex === 0 && <div data-sidebar-chats-divider className="my-1 h-px w-8 bg-hairline/50" aria-hidden="true" />}
+            <button type="button" data-sidebar-conversation-row={conversation.ownerId} title={conversation.ownerName}
+              aria-label={conversationLabel(conversation, previewText(conversation))}
+              aria-current={isCurrent(conversation) ? "page" : undefined}
+              onClick={() => openConversation(dispatch, conversation, bot)}
+              onContextMenu={(event) => { event.preventDefault(); menuFor(conversation)({ x: event.clientX, y: event.clientY }); }}
+              className={cn("relative flex items-center justify-center rounded-md p-1.5", isCurrent(conversation) ? "bg-raised/70" : "hover:bg-raised/40")}>
+              <OwnerAvatar bot={bot} group={group} bots={state.bots} size={RAIL_AVATAR} />
+              <StatusDot status={conversation} size="sm" />
+            </button>
+          </Fragment>;
+        }))}
         {tileMenu && <PinnedTileMenu menu={tileMenu} order={pinOrder} onClose={() => setTileMenu(null)} />}
         <PinOrderAnnouncer order={pinOrder} />
       </div>
@@ -204,17 +241,22 @@ export function SidebarChatsView({ density, query, onBotMenu, onRoomMenu }: {
 
   return (
     <div className="flex flex-col" data-sidebar-chats>
-      {!q && <PinnedGrid order={pinOrder} onMenu={openTileMenu} />}
-      <div role="list" aria-label={t("sidebar.chats.list")} className="flex flex-col gap-0.5">
-        {matching.map((conversation) => (
-          <div role="listitem" key={conversation.key}>
-            <ConversationRow conversation={conversation} current={isCurrent(conversation)} now={now} bots={state.bots}
-              bot={conversation.kind === "bot" ? botById.get(conversation.ownerId) : undefined}
-              group={conversation.kind === "room" ? groupById.get(conversation.ownerId) : undefined}
-              onMenu={menuFor(conversation)} />
+      {!q && <PinnedGrid order={pinOrder} onMenu={openTileMenu} compact={density === "compact"} />}
+      {conversationSections(matching).map((section) => (
+        <div key={section.kind} data-sidebar-chats-section={section.kind}>
+          {section.label && <div id={`sidebar-chats-${section.kind}`} className="px-2 pb-0.5 pt-2 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-secondary">{section.label}</div>}
+          <div role="list" {...(section.label ? { "aria-labelledby": `sidebar-chats-${section.kind}` } : { "aria-label": t("sidebar.chats.list") })} className="flex flex-col gap-0.5">
+            {section.rows.map((conversation) => (
+              <div role="listitem" key={conversation.key}>
+                <ConversationRow conversation={conversation} current={isCurrent(conversation)} now={now} bots={state.bots} compact={density === "compact"}
+                  bot={conversation.kind === "bot" ? botById.get(conversation.ownerId) : undefined}
+                  group={conversation.kind === "room" ? groupById.get(conversation.ownerId) : undefined}
+                  onMenu={menuFor(conversation)} />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
       {/* Past MIN_QUERY the message search below answers instead. An empty
           list under a full pinned grid is not "no conversations". */}
       {matching.length === 0 && (q ? q.length < MIN_QUERY : pinned.length === 0) && (

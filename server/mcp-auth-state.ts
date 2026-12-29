@@ -1,20 +1,14 @@
 // Which configured MCP servers a turn may start, by their sign-in state.
 //
-// A server whose browser sign-in is missing is not started again on every
-// turn. After the first failed background start it waits 1 minute, then 5,
-// 30 and 120; after that it stops until the person clicks Reconnect in
-// Settings > Connected apps. Only that server waits: every other server keeps
-// mounting as before. The state survives restarts, so a quit-and-relaunch is
-// not a way back into a browser-tab loop.
+// Missing browser sign-in is a stable unavailable state, not a failed login.
+// Background starts never retry OAuth; Settings Reconnect clears the state
+// only after the connector answers successfully.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { McpServerSpec } from "./contracts.ts";
 import type { McpAuthSignal } from "./mcp-auth-signal.ts";
 import { mcpServerFingerprint } from "./mcp-tool-hints.ts";
-
-/** Waits after the 1st, 2nd, 3rd and 4th failed sign-in; the 5th stops. */
-export const MCP_SIGN_IN_BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 120 * 60_000] as const;
 
 export type McpAuthStatus = "backoff" | "needs-reconnect";
 
@@ -59,7 +53,7 @@ export class McpAuthStateStore {
         stored = { version: 1, servers: {} };
         for (const [name, entry] of Object.entries(parsed.servers)) {
           if (entry && typeof entry.fingerprint === "string" && Number.isInteger(entry.failures) && entry.failures > 0) {
-            stored.servers[name] = entry;
+            stored.servers[name] = { fingerprint: entry.fingerprint, failures: 1, lastFailureAt: entry.lastFailureAt, needsReconnect: true };
           }
         }
       }
@@ -103,28 +97,22 @@ export class McpAuthStateStore {
     return entry.retryAt === undefined || this.now() >= entry.retryAt;
   }
 
-  /** A background start needed a browser sign-in. Starts that began while
-   * the server was already waiting (several bots at once) count once. */
+  /** Missing sign-in is recorded once, without escalating background retries. */
   noteSignInRequired(name: string, spec: McpServerSpec, at = this.now()): void {
-    const fingerprint = mcpServerFingerprint(spec);
-    const servers = this.load().servers;
     const entry = this.entry(name, spec);
     if (entry?.needsReconnect) return;
-    if (entry?.retryAt !== undefined && at < entry.retryAt) return;
-    const failures = (entry?.failures ?? 0) + 1;
-    const wait = MCP_SIGN_IN_BACKOFF_MS[failures - 1];
-    servers[name] = wait === undefined
-      ? { fingerprint, failures, lastFailureAt: at, needsReconnect: true }
-      : { fingerprint, failures, lastFailureAt: at, retryAt: at + wait };
+    this.load().servers[name] = {
+      fingerprint: mcpServerFingerprint(spec), failures: 1,
+      lastFailureAt: at, needsReconnect: true,
+    };
     this.save();
   }
 
   /** A person's Reconnect did not finish: stop until they try again. */
   markNeedsReconnect(name: string, spec: McpServerSpec, at = this.now()): void {
-    const previous = this.entry(name, spec);
     this.load().servers[name] = {
       fingerprint: mcpServerFingerprint(spec),
-      failures: Math.max(previous?.failures ?? 0, MCP_SIGN_IN_BACKOFF_MS.length + 1),
+      failures: 1,
       lastFailureAt: at,
       needsReconnect: true,
     };

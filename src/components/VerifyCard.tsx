@@ -1,5 +1,4 @@
-import { BookmarkPlus, CheckCircle2, ChevronDown, ChevronUp, ListChecks, Loader2, X, XCircle } from "lucide-react";
-import { useState } from "react";
+import { BookmarkPlus, CheckCircle2, ListChecks, Loader2, X, XCircle } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -25,7 +24,7 @@ const ICON_BUTTON =
  * the composer as a skill request, for the person to annotate and send
  * through the ordinary skill review flow. The card renders whatever steps it
  * is given; whether a run is worth a card (`showRun`) is the caller's call.
- * Collapse is the card's own (a long run starts folded); dismissal is the
+ * Details start closed and only open on request; dismissal is the
  * caller's, since it outlives the card. */
 export function VerifyCard({
   steps,
@@ -44,11 +43,13 @@ export function VerifyCard({
   /** Fills the thread's composer with the run; nothing is sent. */
   onSave: () => void;
 }) {
-  const defaultCollapsed = steps.length > 6;
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   if (steps.length === 0) return null;
-  const toggleLabel = collapsed ? t("chat.verify.expand") : t("chat.verify.collapse");
   return (
+    <details className="group max-w-full">
+      <summary className="flex h-8 cursor-pointer list-none items-center gap-2 rounded-full px-3 text-[12px] text-ink-secondary hover:bg-control focus-visible:outline-2 focus-visible:outline-accent">
+        <ListChecks size={14} aria-hidden="true" />
+        {t("chat.verify.title")}
+      </summary>
     <section
       aria-label={t("chat.verify.aria")}
       className="w-[22rem] max-w-full rounded-2xl border border-hairline/40 bg-raised/95 text-ink shadow-lg backdrop-blur-sm"
@@ -61,27 +62,16 @@ export function VerifyCard({
             {runSummary(steps).label}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => setCollapsed((current) => !current)}
-          aria-expanded={!collapsed}
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          className={ICON_BUTTON}
-        >
-          {collapsed ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-        </button>
         <button type="button" onClick={onDismiss} aria-label={t("chat.verify.dismiss")} title={t("chat.verify.dismiss")} className={ICON_BUTTON}>
           <X size={14} aria-hidden="true" />
         </button>
       </div>
       <p className="px-3 pb-2 text-[12px] text-ink-secondary">{t("chat.verify.scope")}</p>
-      {!collapsed && (
-        <>
+      <>
           <ol
             tabIndex={0}
             aria-label={t("chat.verify.steps")}
-            className="max-h-56 overflow-y-auto border-t border-hairline/25 px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="max-h-[25vh] overflow-y-auto border-t border-hairline/25 px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             {steps.map((step) => (
               <li key={step.id} className="flex min-w-0 items-center gap-2 py-1">
@@ -111,8 +101,8 @@ export function VerifyCard({
               <span className="text-[12px] text-ink-secondary">{t("chat.verify.saveHint")}</span>
             </div>
           )}
-        </>
-      )}
+      </>
     </section>
+    </details>
   );
 }

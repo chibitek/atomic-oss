@@ -3,8 +3,8 @@
 Status: built for 0.1.126 (branch `subscription-bots`), asked for by Erick Grau on 2026-10-02.
 
 When a person signs in to an AI subscription, Atomic makes one bot for that account. The bot runs
-only on that provider's own engine and that account, never the Atomic Engine and never another
-provider. Chibi stays the locked Chief of Staff and Primary Bot; company subscription bots are
+on that provider first. When all its company accounts are unavailable, an automatic turn uses
+the class fallback ladder. Personal subscription bots keep their personal-account boundary. Chibi stays the locked Chief of Staff and Primary Bot; company subscription bots are
 teammates Chibi can delegate to.
 
 Code: `shared/subscription-bots.ts` (providers, names, sentences), `server/subscription-bots.ts`
@@ -117,20 +117,14 @@ model the person chose, when that account offers it).
 
 ## Failover: the exception to "silent failover across subscriptions"
 
-Atomic's prime directive is silent failover across every subscription the person has
-(docs/chibitek/engine-tiers.md, "Automatic failover"). Subscription bots are pinned to a provider by
-design, so they are the one exception:
+Company subscription bots prefer another account of the same provider when their account rests.
+When none can take the turn, they use the ordinary class ladder: subscriptions, suitable local
+models, then eligible pay-per-use keys. This is a temporary turn choice; their stored provider
+and ownership stay unchanged. When their provider recovers, the next turn returns to it.
 
-1. When the account rests or is rate-limited (at turn start or mid-turn), the turn moves silently
-   to another account of the **same provider** and the **same ownership class** (company with
-   company, personal with personal; the Private Bot's rules apply). No chip, no notice.
-2. When none is free, the turn stops with one line, for example "Claude (Company) is resting until
-   3:00 PM. It only uses Claude, so you can wait or hand this to Chibi." (code
-   `subscription_resting`). Above the composer, a company bot shows the same state with **Hand to
-   Chibi**, which sends the person's last request to Chibi as a new message. A personal bot shows no
-   Chibi button: its conversations never go to company bots.
-3. It never fails over to another provider, the Atomic Engine, a pay-per-use key or a local model.
-   It never opens the pay-per-use notice.
+Personal subscription bots stop when their own eligible accounts are unavailable. Their
+conversations never move to company subscription accounts through this fallback. Manual model
+selection retains its provider and ownership checks.
 
 ## Tools
 

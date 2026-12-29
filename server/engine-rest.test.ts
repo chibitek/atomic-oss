@@ -156,7 +156,7 @@ describe("EngineRestStore", () => {
   it("survives a restart, in a private file", () => {
     store().rest("claude", "erick@example.invalid", "usage_limited", { resetAt: now + 2 * HOUR, message: "Claude AI usage limit reached" });
     const file = join(dir, ENGINE_REST_FILE);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     const reloaded = store();
     expect(reloaded.resting("claude", "erick@example.invalid")).toMatchObject({ reason: "usage_limited", until: now + 2 * HOUR, message: "Claude AI usage limit reached" });
     expect(reloaded.historyRecords()).toHaveLength(1);

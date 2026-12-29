@@ -82,3 +82,17 @@ export function childEnv(base: Env, extra: Env = {}): NodeJS.ProcessEnv {
   }
   return Object.assign(clean, extra);
 }
+
+/** Names that look like a credential whatever their prefix: FOO_API_KEY,
+ * BAR_SECRET, BAZ_TOKEN, and so on. */
+const CREDENTIAL_NAME = /(?:^|_)(?:API_?KEY|SECRET(?:_KEY)?|ACCESS_KEY|AUTH_TOKEN|TOKEN|PASSWORD|PASSPHRASE)$/i;
+
+/** Environment for a child that needs no credentials at all, such as Cua
+ * Driver: childEnv's denylist plus every name that looks like a key or token
+ * (the *_API_KEY stripping Opensky does for its helpers, app/providers.js,
+ * MIT License; see NOTICE). `extra` is the driver's own settings and wins. */
+export function credentialFreeEnv(base: Env, extra: Env = {}): NodeJS.ProcessEnv {
+  const clean = childEnv(base);
+  for (const key of Object.keys(clean)) if (CREDENTIAL_NAME.test(key)) delete clean[key];
+  return Object.assign(clean, extra);
+}

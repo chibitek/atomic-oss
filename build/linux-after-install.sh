@@ -9,9 +9,14 @@ set -eu
 # root-owned AppArmor allowlist on Ubuntu 24.04. Never disable the sandbox or
 # change the machine-wide user-namespace restriction.
 if [ -n "${OPENMAUSBOT_POSTINSTALL_TEST_ROOT:-}" ]; then
-  TEST_ROOT="$(realpath -e -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT")"
+  if command -v realpath >/dev/null 2>&1; then
+    # GNU realpath on Linux, BSD realpath on macOS (no -e)
+    TEST_ROOT="$(realpath -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT" 2>/dev/null || realpath -e -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT" 2>/dev/null || python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT")"
+  else
+    TEST_ROOT="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT")"
+  fi
   case "$TEST_ROOT" in
-    /tmp/*) APP_ROOT=$TEST_ROOT ;;
+    /tmp/*|/private/tmp/*) APP_ROOT=$TEST_ROOT ;;
     *)
       echo "Atomic test install root must stay under /tmp" >&2
       exit 1
@@ -194,3 +199,66 @@ BROWSER_ROOT=$APP_ROOT/resources/browser-engine
 repair_directory "$BROWSER_ROOT"
 secure_browser_tree
 install_browser_apparmor_profile
+
+# Atomic terminal launcher: /usr/bin/atomic (symlink to bundled CLI)
+# Preserve existing file; never overwrite a user-owned command; validate ancestors.
+install_atomic_launcher() {
+  SRC="$APP_ROOT/resources/atomic-cli/atomic"
+  DST="/usr/bin/atomic"
+  # Bundled CLI must be real file (not symlink outside tree).
+  if [ ! -f "$SRC" ] || [ -L "$SRC" ]; then
+    echo "Atomic CLI is missing at $SRC; skipping launcher install" >&2
+    return 0
+  fi
+  # Repair CLI permissions if staged mode would have wrong mode; keep root owned.
+  if [ "$TEST_MODE" -eq 0 ]; then chown root:root -- "$SRC" 2>/dev/null || true; fi
+  chmod 0755 -- "$SRC"
+  # Validate ancestors for privileged write.
+  if [ -L "/usr/bin" ] || [ -L "/usr" ]; then
+    echo "Atomic CLI ancestor is symlink; refusing to write $DST" >&2
+    return 0
+  fi
+  # Preserve existing: file or symlink or other.
+  if [ -e "$DST" ] || [ -L "$DST" ]; then
+    if [ -L "$DST" ]; then
+      TARGET="$(readlink "$DST" 2>/dev/null || true)"
+      # If already our symlink, nothing to do.
+      if [ "$TARGET" = "$SRC" ]; then return 0; fi
+    fi
+    echo "Preserving existing $DST; not overwriting Atomic launcher" >&2
+    return 0
+  fi
+  # Safe install: directory must exist and be real.
+  if [ ! -d "/usr/bin" ] || [ -L "/usr/bin" ]; then
+    echo "Atomic CLI /usr/bin missing or unsafe; skipping" >&2
+    return 0
+  fi
+  # Use unprivileged install helper that respects exact owner/mode.
+  if [ "$TEST_MODE" -eq 0 ]; then
+    # Atomic owns only this one symlink name; never use -f to clobber.
+    if ln -s "$SRC" "$DST" 2>/dev/null; then
+      chown -h root:root "$DST" 2>/dev/null || true
+      echo "Installed Atomic terminal at $DST" >&2
+    else
+      echo "Could not install Atomic terminal at $DST (race?); preserving" >&2
+    fi
+  else
+    # Test mode: mimic without privileged chown.
+    if [ ! -e "$DST" ] && [ ! -L "$DST" ]; then
+      ln -s "$SRC" "$DST" 2>/dev/null || true
+      echo "Installed Atomic terminal at $DST (test)" >&2
+    fi
+  fi
+}
+install_atomic_launcher
+
+# Repair bundled Atomic Engine tree modes without touching engine python payload perms beyond ensuring exec.
+# Bundled engine lives at $APP_ROOT/resources/atomic-engine (unpackaged, outside ASAR).
+if [ -d "$APP_ROOT/resources/atomic-engine" ] && [ ! -L "$APP_ROOT/resources/atomic-engine" ]; then
+  if [ "$TEST_MODE" -eq 0 ]; then find "$APP_ROOT/resources/atomic-engine" -type d -exec chown root:root -- {} + 2>/dev/null || true; fi
+  find "$APP_ROOT/resources/atomic-engine" -type d -exec chmod 0755 -- {} + 2>/dev/null || true
+  # Ensure python binary is executable but keep other files not writable by group/other beyond a+r.
+  if [ -f "$APP_ROOT/resources/atomic-engine/python/bin/python3" ]; then
+    chmod 0755 -- "$APP_ROOT/resources/atomic-engine/python/bin/python3" 2>/dev/null || true
+  fi
+fi

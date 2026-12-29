@@ -33,6 +33,12 @@
 //                  unrecognised error moves the turn): a circuit breaker of
 //                  1 minute, doubling on each repeat within an hour, capped
 //                  at 2 hours, so a failing engine is not hammered
+//   provider_error that only the person can end (`permanent`: the plan does
+//                  not include the product, the model was retired;
+//                  server/permanent-failure.ts): like a dead key, until a
+//                  silent probe finds it working or the person clears it, at
+//                  most 7 days. Waiting does not fix it, so the circuit
+//                  breaker only sent more turns into it
 //   stalled        the engine went fully silent mid-turn (the driver's idle
 //                  guard stopped it): 10 minutes, doubling on each repeat
 //                  within an hour, capped at 1 hour; Settings shows "Not
@@ -61,9 +67,10 @@ export const STALL_REST_BASE_MS = 10 * MINUTE_MS;
 export const STALL_REST_CAP_MS = HOUR_MS;
 export const RATE_REST_BASE_MS = 2 * MINUTE_MS;
 export const RATE_REST_CAP_MS = 15 * MINUTE_MS;
-/** A dead key (expired or revoked) rests this long at most. */
+/** A permanent failure (a dead key, a plan without access, a retired model)
+ * rests this long at most. */
 export const KEY_EXPIRED_REST_MS = 7 * 24 * HOUR_MS;
-/** The first silent probe of a dead key, before doubling. */
+/** The first silent probe of a permanent rest, before doubling. */
 export const KEY_PROBE_BASE_MS = 30 * MINUTE_MS;
 export const PROVIDER_ERROR_REST_BASE_MS = MINUTE_MS;
 export const PROVIDER_ERROR_REST_CAP_MS = 2 * HOUR_MS;
@@ -139,8 +146,12 @@ export interface EngineRestEntry {
   /** The engine failed before accepting the prompt (session, gateway,
    * sign-in): the turn did not run on it, so it is not one of its tries. */
   setup?: boolean;
-  /** The key itself expired or was revoked: only a new key (or a probe that
-   * finds it working) ends the rest. */
+  /** Only the person can end what failed (server/permanent-failure.ts): the
+   * rest lasts until a probe finds the engine working or the person fixes or
+   * clears it, never just until a cool-down runs out. */
+  permanent?: boolean;
+  /** The permanent failure is the key itself, expired or revoked: only a new
+   * key (or a probe that finds it working) ends the rest. */
   keyExpired?: boolean;
   /** auth_failed: what the engine said about its sign-in when it failed
    * (true: it claimed signed in), and whether a refresh since reported it
@@ -215,7 +226,11 @@ export class EngineRestStore {
     // Still resting (another thread hit the same limit at once): one rest.
     const active = previous && !previous.endedAt && previous.until > now ? previous : undefined;
     const count = active ? active.count : repeat ? previous!.count + 1 : 1;
-    const keyExpired = reason === "auth_failed" && (detail.permanent === true || active?.keyExpired === true);
+    // Only the person can end it: the long rest, probed silently. A dead key
+    // is the sign-in's form of it, and has its own words in Settings.
+    const permanent = (reason === "auth_failed" || reason === "provider_error") &&
+      (detail.permanent === true || active?.permanent === true || active?.keyExpired === true);
+    const keyExpired = permanent && reason === "auth_failed";
     const limit = reason === "usage_limited" || reason === "rate_limited";
     const stated = limit && detail.resetAt !== undefined && detail.resetAt > now &&
       (reason === "usage_limited" || detail.resetAt - now <= RATE_REST_MAX_STATED_MS);
@@ -223,7 +238,7 @@ export class EngineRestStore {
     // allowance can come back, and probe for room sooner.
     const rolling = reason === "usage_limited" && !stated && detail.windowMs !== undefined && detail.windowMs > 0;
     const until = reason === "simulated" ? now + SIMULATED_REST_MS
-      : keyExpired ? now + KEY_EXPIRED_REST_MS
+      : permanent ? now + KEY_EXPIRED_REST_MS
       : reason === "auth_failed" ? now + AUTH_REST_MS
       : reason === "provider_error" ? now + providerErrorRestMs(count)
       : reason === "stalled" || reason === "request_rejected" ? now + stallRestMs(count)
@@ -234,7 +249,7 @@ export class EngineRestStore {
     const basis: EngineRestBasis | undefined = !limit ? undefined : stated ? "stated" : rolling ? "computed" : "estimated";
     const restUntil = active ? Math.max(active.until, until) : until;
     const firstProbe = rolling ? now + probeDelayMs(count, 0, this.probeBaseMs)
-      : keyExpired ? now + probeDelayMs(1, 0, KEY_PROBE_BASE_MS) : undefined;
+      : permanent ? now + probeDelayMs(1, 0, KEY_PROBE_BASE_MS) : undefined;
     const nextProbeAt = active?.nextProbeAt ?? (firstProbe !== undefined && firstProbe < restUntil ? firstProbe : undefined);
     // What the log keeps about this limit beyond the entry itself.
     const facts = {
@@ -248,7 +263,7 @@ export class EngineRestStore {
       until: restUntil, count,
       ...(reason === "auth_failed" ? { needsSignIn: true } : {}),
       ...(detail.setup ? { setup: true } : {}),
-      ...(keyExpired ? { keyExpired: true } : {}),
+      ...(permanent ? { permanent: true } : {}), ...(keyExpired ? { keyExpired: true } : {}),
       ...(reason === "auth_failed" && detail.reportedSignedIn !== undefined ? { reportedSignedIn: detail.reportedSignedIn } : {}),
       ...(reason === "auth_failed" && active?.sawSignedOut ? { sawSignedOut: true } : {}),
       ...(reason === "stalled" ? { notResponding: true } : {}),
@@ -288,7 +303,7 @@ export class EngineRestStore {
     const now = this.now();
     if (!current || current.endedAt || current.until <= now) return undefined;
     current.probes = (current.probes ?? 0) + 1;
-    const next = now + probeDelayMs(current.count, current.probes, current.keyExpired ? KEY_PROBE_BASE_MS : this.probeBaseMs);
+    const next = now + probeDelayMs(current.count, current.probes, current.permanent || current.keyExpired ? KEY_PROBE_BASE_MS : this.probeBaseMs);
     if (next < current.until) current.nextProbeAt = next;
     else delete current.nextProbeAt;
     const record = this.recordOf(current);
@@ -317,8 +332,9 @@ export class EngineRestStore {
       item.at === entry.since);
   }
 
-  /** End every rest on this engine (all accounts) now. */
-  clear(instanceId: string, by: "person" | "signed-in" = "person"): boolean {
+  /** End every rest on this engine (all accounts) now, whatever its reason.
+   * `test`: a person ran Test on the account and the turn worked. */
+  clear(instanceId: string, by: "person" | "signed-in" | "test" = "person"): boolean {
     const now = this.now();
     let changed = false;
     for (const entry of this.entries.values()) {
@@ -450,7 +466,7 @@ function validEntry(value: unknown): value is EngineRestEntry {
     finite(entry.since) && finite(entry.until) && finite(entry.count) && (entry.endedAt === undefined || finite(entry.endedAt)) &&
     (entry.basis === undefined || BASES.has(entry.basis)) && (entry.nextProbeAt === undefined || finite(entry.nextProbeAt)) &&
     (entry.probes === undefined || finite(entry.probes)) && (entry.model === undefined || typeof entry.model === "string") &&
-    (entry.keyExpired === undefined || typeof entry.keyExpired === "boolean") &&
+    (entry.keyExpired === undefined || typeof entry.keyExpired === "boolean") && (entry.permanent === undefined || typeof entry.permanent === "boolean") &&
     (entry.reportedSignedIn === undefined || typeof entry.reportedSignedIn === "boolean") &&
     (entry.sawSignedOut === undefined || typeof entry.sawSignedOut === "boolean");
 }
@@ -462,7 +478,7 @@ function validRecord(value: unknown): value is RestFile["history"][number] {
   const record = value as RestFile["history"][number];
   return Boolean(record) && typeof record.instanceId === "string" && REASONS.has(record.reason) && finite(record.at) && finite(record.until) &&
     optional(record.account, text(500)) && optional(record.scope, text(200)) && optional(record.endedAt, finite) &&
-    optional(record.endedBy, (by) => by === "person" || by === "signed-in" || by === "probe") &&
+    optional(record.endedBy, (by) => by === "person" || by === "signed-in" || by === "probe" || by === "test") &&
     optional(record.known, (known) => typeof known === "string" && BASES.has(known)) && optional(record.probes, finite) &&
     optional(record.model, text(200)) && optional(record.resetText, text(RESET_TEXT_MAX)) &&
     optional(record.resetStated, (stated) => typeof stated === "boolean") && optional(record.backAt, finite);

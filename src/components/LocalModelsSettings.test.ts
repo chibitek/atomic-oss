@@ -31,6 +31,7 @@ const listing: LocalModelsListing = {
   },
   others: [{ label: "LM Studio", models: ["glm-4.7-flash"] }],
   memoryBytes: 16 * GB,
+  runsOtherServices: false,
 };
 
 const render = (props: { listing: LocalModelsListing | null; pull?: PullState | null }) => renderToStaticMarkup(createElement(LocalModelsView, {

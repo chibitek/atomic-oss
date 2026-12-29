@@ -114,14 +114,15 @@ export interface AaRow {
   pricePer1M: number | null;
   /** Median output tokens per second; null when not measured. */
   tokensPerSecond: number | null;
-  /** USD to run one task of the Intelligence Index, from the leaderboard page
-   * (the free API does not carry it); only in the bundled baseline. */
+  /** USD to run one task of the Intelligence Index. */
   costPerTask?: number;
 }
 
 export interface AaSnapshot {
   /** When Atomic read the rows (ISO time). */
   fetchedAt: string;
+  /** The Intelligence Index the scores are on ("5.1"), when the API says. */
+  indexVersion?: string;
   rows: AaRow[];
 }
 
@@ -165,6 +166,9 @@ export interface ModelClassGrade {
   /** The weekly report's order within the class (source chibitek-rankings);
    * 1 is the first fallback choice. Beats cost and speed when present. */
   rank?: number;
+  /** How strong the model is among every graded one, 0 to 1, whichever
+   * source graded it (withStrength). Orders Mezcal. */
+  strength?: number;
   /** Ordering within a class (from the variants the score used). */
   costPerTask?: number;
   pricePer1M?: number;

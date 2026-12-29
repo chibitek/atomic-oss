@@ -15,7 +15,7 @@
 import { supportsApprovalMode, type ApprovalMode } from "../shared/approval-mode.ts";
 import type { ProviderAdapter, RequestOutcome } from "./contracts.ts";
 import { isElicitationTool } from "./mcp-elicitation.ts";
-import { godModeHardLimit, type GodModeHardLimit } from "../shared/god-mode-run.ts";
+import { godModeHardLimit, ownChatStop, type GodModeHardLimit } from "../shared/god-mode-run.ts";
 
 /** A failed delivery is a runtime error, not another permission decision.
  * An expired ask must never become a fresh Allow/Deny card. */
@@ -93,7 +93,12 @@ export type AutoVerdictSource =
   | "read-only-tool"
   | "native-approval"
   | "explicit-approval-block"
-  | "no-grant";
+  | "no-grant"
+  /** The person's own Auto-review rule (Settings > Permissions) asked, or
+   * allowed what the level left for them (server/permission-gate.ts). */
+  | "permission-rule"
+  /** Settings > Permissions > This computer decided a host-control ask. */
+  | "this-computer";
 
 export interface AutoVerdict {
   /** Chip text when the app answers for the person, null when a human
@@ -123,7 +128,17 @@ export function autoVerdict(
     /** GOD MODE covers this bot (whatever its own level): its hard limits
      * apply to every approval it would make. `summary` is the provider's
      * one-line description of the call, usually the command itself. */
-    godModeLimits?: { summary?: string; workspace?: string };
+    godModeLimits?: {
+      summary?: string;
+      workspace?: string;
+      /** The person's own chat: only what cannot be undone, spends money or
+       * weakens security asks. Otherwise (a timed run, a coworker's request)
+       * the full list applies. */
+      ownChat?: boolean;
+      /** What the driver found in the whole input (null: nothing). It stands
+       * in the person's own chat; elsewhere it can only add to the full list. */
+      stop?: GodModeHardLimit | null;
+    };
   },
 ): AutoVerdict {
   // A question is for a person, whatever channel it arrived on — and
@@ -139,11 +154,13 @@ export function autoVerdict(
   // request.opened caller invokes this for permissions only, never questions.
   // GOD MODE is the same promise as Full, made for the whole workspace, so
   // it answers on every engine, whether or not the engine implements Full.
-  // Its hard limits are the exception: no money, no deleting data outside
-  // the task, no production deploys or force pushes, no local Postgres. The
-  // card stays for the person, with the reason.
+  // Its hard limits are the exception (shared/god-mode-run.ts). The card
+  // stays for the person, with the reason.
   if (context?.godModeLimits && (context.godMode || mode === "full")) {
-    const limit = godModeHardLimit(tool, context.godModeLimits.summary ?? "", context.godModeLimits.workspace);
+    const { summary = "", workspace, ownChat, stop } = context.godModeLimits;
+    const limit = ownChat
+      ? (stop === undefined ? ownChatStop(tool, summary, workspace) : stop)
+      : stop ?? godModeHardLimit(tool, summary, workspace);
     if (limit) return { approve: null, source: "god-mode-limit", limit };
   }
   if (context?.godMode) return { approve: `approved ${tool} (GOD MODE)`, source: "god-mode" };
@@ -168,8 +185,10 @@ export const HELD_NOTE = {
   "approval.held.sandbox":
     "This changes the provider sandbox, so only GOD MODE can approve it automatically.",
   "approval.held.undeliveredFull": "GOD MODE couldn't deliver this approval.",
-  "approval.held.undelivered": "Approve for me couldn't answer this one.",
+  "approval.held.undelivered": "Auto couldn't answer this one.",
   "approval.held.godModeLimit": "GOD MODE never does this on its own: it is one of its hard limits.",
+  "approval.held.rule": "One of your Auto-review rules asks you first for this.",
+  "approval.held.thisComputer": "This computer is set to Ask every time, so this needs you.",
 } as const;
 
 export type HeldNoteKey = keyof typeof HELD_NOTE;
@@ -185,6 +204,8 @@ export function approvalHeldNote(context: {
   if (context.source === "explicit-approval-block") return "approval.held.sandbox";
   if (context.source === "god-mode-limit") return "approval.held.godModeLimit";
   if (context.source === "native-approval") return "approval.held.native";
+  if (context.source === "permission-rule") return "approval.held.rule";
+  if (context.source === "this-computer") return "approval.held.thisComputer";
   return undefined;
 }
 
@@ -197,3 +218,11 @@ export function approvalHeldReason(context: {
   const key = approvalHeldNote(context);
   return key && HELD_NOTE[key];
 }
+
+/** Said once per session when the engine's own Auto reviewer is not running
+ * (server/index.ts request.opened): why this bot asks, and what stops it. */
+export function nativeReviewInactiveNotice(provider: string, model?: string): string {
+  return "Auto: " + provider + "'s automatic reviewer is not available" + (model ? " for " + model : "") +
+    ", so this bot asks before each action. Choose a model it supports, or GOD MODE, to stop the prompts.";
+}
+

@@ -5,10 +5,11 @@ import { classifyEngineFailure } from "../engine-failure.ts";
 
 const REST_MS = 10 * 60_000;
 
-/** Statuses that mean "this model cannot answer right now", worth the next one. */
+/** Any error status tries the next model. A bare 400 is the request's fault
+ * (a bad tool schema); the same request fails on every model. */
 export function failsOver(status: number, body: string): boolean {
-  if (status === 401 || status === 402 || status === 403 || status === 404 || status === 408 || status === 429 || status >= 500) return true;
-  return status >= 400 && classifyEngineFailure(body) !== null;
+  if (status < 400) return false;
+  return status !== 400 || classifyEngineFailure(body) !== null;
 }
 
 /** A model that hit a limit rests a while, so the next request starts lower. */

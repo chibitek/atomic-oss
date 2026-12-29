@@ -5,8 +5,8 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   createReadStream,
   linkSync,
+  lstatSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   statSync,
   statfsSync,
@@ -16,6 +16,7 @@ import {
 import { link, open, unlink } from "node:fs/promises";
 import { join, extname } from "node:path";
 import { DATA_DIR } from "./config.ts";
+import { containedFileMatches, readContainedBytesSync } from "./attachment-containment.ts";
 import { FILE_MIMES, IMAGE_MIMES, OTHER_FILE_EXTENSION, extensionForFileMime, extensionForMime, fileMime } from "./attachment-mimes.ts";
 
 export { extensionForFileMime, extensionForMime };
@@ -28,7 +29,7 @@ export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 /** Shared documents are deliberately smaller than Cloudflare's transport
  * ceiling. This is a local inbox, not unbounded remote storage. */
-export const FILE_MAX_BYTES = 25 * 1024 * 1024;
+export const FILE_MAX_BYTES = 1024 * 1024 * 1024;
 
 /** Attachments are durable because prompts refer to their paths. Never
  * silently evict them. There is no fixed quota by default: the store grows
@@ -299,7 +300,7 @@ const KNOWN_ATTACHMENT_EXTENSIONS = Array.from(
  * still detects a collision if a file exists when an upload commits. */
 function statSizeIfFile(path: string): number | null {
   try {
-    const stat = statSync(path);
+    const stat = lstatSync(path);
     return stat.isFile() ? stat.size : null;
   } catch {
     return null;
@@ -413,7 +414,9 @@ export async function saveFile(
         bytes += chunk.byteLength;
       }
       if (bytes === 0) throw statusError(400, "empty file");
-      if (statSync(existing).size !== bytes || await digestFile(existing) !== incomingHash.digest("hex")) {
+      const same = await containedFileMatches(ATTACHMENTS_DIR, existing, bytes, incomingHash.digest("hex"));
+      if (same === null) throw statusError(409, "attachment target exists and is not a regular file");
+      if (!same) {
         throw statusError(409, "uploadId was already used for different file bytes");
       }
       return { path: existing, name, mime: normalized, bytes };
@@ -459,7 +462,9 @@ export async function saveFile(
         await unlink(partialPath);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        if (statSync(path).size !== bytes || await digestFile(path) !== await digestFile(partialPath)) {
+        const same = await containedFileMatches(ATTACHMENTS_DIR, path, bytes, await digestFile(partialPath));
+        if (same === null) throw statusError(409, "attachment target exists and is not a regular file");
+        if (!same) {
           throw statusError(409, "uploadId was already used for different file bytes");
         }
         await unlink(partialPath);
@@ -493,7 +498,8 @@ export function saveImage(bytes: Buffer, mime: string, requestedUploadId?: strin
   ensureAttachmentsDir();
   const existing = uploadId ? committedPathForUpload(uploadId, ext) : null;
   if (existing) {
-    const saved = readFileSync(existing);
+    const saved = readContainedBytesSync(ATTACHMENTS_DIR, existing);
+    if (!saved) throw statusError(409, "attachment target exists and is not a regular file");
     if (!saved.equals(bytes)) {
       throw statusError(409, "uploadId was already used for different image bytes");
     }
@@ -515,7 +521,8 @@ export function saveImage(bytes: Buffer, mime: string, requestedUploadId?: strin
       addCommittedBytes(bytes.byteLength);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const saved = readFileSync(path);
+      const saved = readContainedBytesSync(ATTACHMENTS_DIR, path);
+      if (!saved) throw statusError(409, "attachment target exists and is not a regular file");
       if (!saved.equals(bytes)) {
         throw statusError(409, "uploadId was already used for different image bytes");
       }
@@ -556,11 +563,7 @@ export async function saveImageUpload(
  * reading up to 10MB of pixels just to learn the file is there. */
 export function attachmentExists(name: string): boolean {
   if (!/^[A-Za-z0-9-]+\.(png|jpg|gif|webp)$/.test(name)) return false;
-  try {
-    return statSync(join(ATTACHMENTS_DIR, name)).isFile();
-  } catch {
-    return false;
-  }
+  return statSizeIfFile(join(ATTACHMENTS_DIR, name)) !== null;
 }
 
 /** Read an attachment back for serving. Only names that are exactly a bare
@@ -570,11 +573,8 @@ export function readAttachment(name: string): { bytes: Buffer; mime: string } | 
   if (!/^[A-Za-z0-9-]+\.(png|jpg|jpeg|gif|webp)$/.test(name)) return null;
   const path = join(ATTACHMENTS_DIR, name);
   if (extname(path) === ".jpeg") return null; // saved as .jpg; .jpeg is not a name we write
-  try {
-    return { bytes: readFileSync(path), mime: mimeForExt(extname(path)) };
-  } catch {
-    return null;
-  }
+  const bytes = readContainedBytesSync(ATTACHMENTS_DIR, path);
+  return bytes ? { bytes, mime: mimeForExt(extname(path)) } : null;
 }
 
 function mimeForExt(ext: string): string {

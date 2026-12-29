@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   appendDecision, decisionFileFor, decisionRetentionDays, decisionsCsv, DEFAULT_DECISION_RETENTION_DAYS, flushDecisionLog,
-  pruneDecisions, readDecisionRange, readDecisions, withDecisionActor, type DecisionRow,
+  pruneDecisions, readDecisionRange, readDecisions, readSettledDecisionRange, readSettledDecisions, withDecisionActor, type DecisionRow,
 } from "./decision-log.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -52,6 +52,15 @@ describe("appendDecision / readDecisions", () => {
     expect(Number.isNaN(new Date(rows[0].at).getTime())).toBe(false);
     expect(rows[1].decision).toBe("card-shown");
     expect(rows[1].source).toBe("no-grant");
+  });
+
+  it("answers a reader with rows still in the write queue (a card on screen is in the log)", async () => {
+    appendDecision(dir, row({ requestId: "queued", decision: "card-shown", source: "no-grant" }));
+    // appendDecision returns before the row reaches disk: a plain read can miss it.
+    expect((await readSettledDecisions(dir, 10)).map((r) => r.requestId)).toEqual(["queued"]);
+    appendDecision(dir, row({ requestId: "queued-2" }));
+    const range = { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) };
+    expect((await readSettledDecisionRange(dir, range)).map((r) => r.requestId)).toEqual(["queued", "queued-2"]);
   });
 
   it("returns only the newest `limit` rows", async () => {

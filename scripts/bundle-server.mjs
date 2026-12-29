@@ -57,6 +57,7 @@ const ENTRY_POINTS = [
   "hooks/omb-hook.ts",
   // the RTK add-on's Bash PreToolUse hook (server/rtk-rewrite.ts inlined)
   "hooks/rtk-hook.ts",
+  "hooks/god-mode-hook.ts",
   "hooks/plan-hook.ts",
   "container-mcp.ts",
   "vps-container-mcp.ts",

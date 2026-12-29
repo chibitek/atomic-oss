@@ -39,4 +39,4 @@ read: each is an indicator the skill teaches a reviewer to look for (`~/.npmrc`,
 cleanup line in its own example commands (`rm -rf .git` in a scratch clone,
 `rm -f /tmp/_canary.txt`), or a note that a reference file was only partly
 scanned. None is an instruction to the reading agent. The weekly
-`.github/workflows/addon-vetting.yml` scan will keep reporting them.
+`scripts/vet-addons.sh` scan will keep reporting them.

@@ -1,7 +1,6 @@
 // Add a provider that needs no pasted key. Pollinations (free, no sign-up)
-// stays off until the person adds it here, and the Add button stays off
-// until they accept that the provider may store prompts. Free models also
-// need "Include free models" on, and are never used for client data.
+// stays off until the person adds it here. A free provider shows the one
+// warning and does not wait for a checkbox.
 // Vertex AI borrows this computer's gcloud sign-in and asks for its project
 // address instead.
 import { useState } from "react";
@@ -10,6 +9,7 @@ import { Loader2, ShieldAlert } from "lucide-react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import type { EngineOwner } from "../../shared/personal-bot";
+import { FREE_SESSION_WARNING } from "../../shared/engine-tiers";
 import { OwnerChoice } from "./OwnerChoice";
 import { SetupFields, setupBody, setupReady, type SetupAsk, type SetupValue } from "./SetupFields";
 
@@ -18,8 +18,10 @@ const inputClass = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py
 export function KeylessForm({ provider, onDone, onCancel }: { provider: { id: string; label: string; billing?: string; setup?: SetupAsk }; onDone: () => Promise<void>; onCancel: () => void }) {
   const [name, setName] = useState(provider.label);
   const [owner, setOwner] = useState<EngineOwner>("company");
-  // Only a free provider with no account may keep prompts; the others ask nothing.
-  const mustAccept = provider.billing === undefined || provider.billing === "free";
+  const isFree = provider.billing === "free";
+  // A provider with no billing line still asks before it may keep prompts.
+  // A free provider does not: the warning is the sentence, and Add stays on.
+  const mustAccept = provider.billing === undefined;
   const [accepted, setAccepted] = useState(!mustAccept);
   const [setup, setSetup] = useState<SetupValue>({ url: "", model: provider.setup?.model?.example ?? "" });
   const ready = Boolean(name.trim()) && accepted && setupReady(provider.setup, setup);
@@ -45,8 +47,8 @@ export function KeylessForm({ provider, onDone, onCancel }: { provider: { id: st
       <div role="note" className="flex gap-2 rounded-lg bg-inset p-2.5 text-[12px] leading-relaxed text-ink">
         <ShieldAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
         <div className="flex flex-col gap-1">
-          <p className="font-medium">{t(mustAccept ? "keyless.warningTitle" : "keyless.gcloudTitle")}</p>
-          <p className="text-ink-secondary">{t(mustAccept ? "keyless.warningBody" : "keyless.gcloudBody")}</p>
+          <p className="font-medium">{isFree ? FREE_SESSION_WARNING : t(mustAccept ? "keyless.warningTitle" : "keyless.gcloudTitle")}</p>
+          {!isFree && <p className="text-ink-secondary">{t(mustAccept ? "keyless.warningBody" : "keyless.gcloudBody")}</p>}
         </div>
       </div>
       <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">

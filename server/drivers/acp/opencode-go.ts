@@ -384,11 +384,16 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
     // A wildcard alone leaves OpenCode's more-specific external-directory and
     // read rules in place. Replace the built-in rules as well, including path
     // maps, so Full means the same thing inside the provider and in OMB.
-    env.OPENCODE_PERMISSION = JSON.stringify(Object.fromEntries([
-      "*", "external_directory", "read", "edit", "bash", "glob", "grep",
-      "list", "task", "lsp", "skill", "webfetch", "websearch", "codesearch",
-      "todoread", "todowrite", "doom_loop",
-    ].map((permission) => [permission, "allow"])));
+    // Commands and connected apps' tools ("*") ask, and Atomic answers at
+    // once except for GOD MODE's own stops (core.ts).
+    env.OPENCODE_PERMISSION = JSON.stringify({
+      "*": "ask", bash: "ask",
+      ...Object.fromEntries([
+        "external_directory", "read", "edit", "glob", "grep",
+        "list", "task", "lsp", "skill", "webfetch", "websearch", "codesearch",
+        "todoread", "todowrite", "doom_loop",
+      ].map((permission) => [permission, "allow"])),
+    });
   },
   pickAuthMethod: () => null,
   authFailure: "continue",

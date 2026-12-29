@@ -1,8 +1,10 @@
 // The engine-switch banner (docs/chibitek/engine-tiers.md, "Automatic
 // failover"): when a turn moves to another engine, a small line in that
 // thread says so and when the engine it left resets, then fades. It never
-// takes focus, never adds a chat message, and the person can turn it off
-// for this computer (Settings > Engines and tiers).
+// takes focus, never adds a chat message. It is OFF unless the person turns
+// it on for this computer (Settings > Engines and tiers): falling back to
+// another engine is silent by default (Erick, 2026-12-16, "no stopping of
+// work or notifications when it falls back").
 import { t } from "@/lib/i18n";
 import { formatWhen, type WhenOptions } from "@/lib/pay-per-use";
 import type { EngineFailoverReason, ModelClass } from "../../shared/engine-tiers";
@@ -27,12 +29,12 @@ export interface EngineSwitchNotice {
   toClass?: ModelClass;
 }
 
-/** On unless the person turned it off on this computer. */
+/** Off unless the person turned it on on this computer. */
 export function engineSwitchBannerOn(storage: Pick<Storage, "getItem"> | undefined = safeStorage()): boolean {
   try {
-    return storage?.getItem(ENGINE_SWITCH_BANNER_KEY) !== "off";
+    return storage?.getItem(ENGINE_SWITCH_BANNER_KEY) === "on";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -105,7 +107,7 @@ export function clearEngineSwitch(at?: number): void {
 }
 
 /** A `turn.engine_failover` arrived: raise the banner for its thread, unless
- * the person turned it off here or it is a replay after a reconnect. Returns
+ * the person has not turned it on here or it is a replay after a reconnect. Returns
  * what it raised. */
 export function announceEngineSwitch(event: Extract<RuntimeEvent, { type: "turn.engine_failover" }>,
   { now = Date.now(), on = engineSwitchBannerOn(), schedule = (run: () => void, ms: number) => void setTimeout(run, ms) }:

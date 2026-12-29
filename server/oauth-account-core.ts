@@ -5,6 +5,7 @@ import { z } from "zod";
 import { OAUTH_PROVIDERS, type AccountProviderId, type AccountToolFamily } from "../shared/oauth-providers.ts";
 import type { AppleAccount, AppleDataClient } from "./apple-data.ts";
 import type { StoredOAuthAccount } from "./oauth-account-vault.ts";
+import type { ApproveSend } from "./send-gate.ts";
 
 const HTTP_TIMEOUT_MS = 30_000;
 const MAX_RESULT_CHARS = 48_000;
@@ -53,6 +54,8 @@ export interface ToolContext {
   accessToken(accountId: string): Promise<string>;
   invalidate(accountId: string): void;
   fetch?: typeof fetch;
+  /** Raises the send card (server/send-gate.ts). Without it every send is refused. */
+  approveSend?: ApproveSend;
 }
 
 export interface ToolOutcome {

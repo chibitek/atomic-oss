@@ -1,5 +1,17 @@
 # Testing the companion locally
 
+## Optional chieOS account
+
+This iPhone opens local chat without waiting for a chieOS account to load
+or sign in. Settings offers optional sign-in for organization services.
+An unsuccessful sign-in leaves a Continue without signing in button, and
+signing out does not close local chat. Hosted services keep their existing
+account checks.
+
+`StikiSignInGateUITests.testPhoneChatWorksWithoutSignInAndOffersOptionalAccount`
+covers opening a signed-out workspace, finding optional sign-in in Settings,
+and dismissing it. Run on a fresh simulator without saved account credentials.
+
 The automated stages have been run on a Mac and simulator, and the network
 stages on an iPhone. Keep this as the runbook for the next machine and release.
 

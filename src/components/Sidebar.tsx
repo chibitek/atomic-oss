@@ -43,6 +43,9 @@ import { openBotAction } from "@/lib/open-bot";
 import { t } from "@/lib/i18n";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { PauseMenuItem } from "./PauseMenuItem";
+import { SidebarTeamMenu } from "./SidebarTeamMenu";
+import { isBotHeld } from "@/lib/bot-pause";
 import { WorkingDots } from "./WorkingIndicator";
 import { nextRename } from "@/lib/rename";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -84,7 +87,7 @@ import { StackedMauses } from "./SidebarRoomAvatar";
 import { SidebarTreeView } from "./SidebarTreeView";
 import { SidebarChatsView } from "./SidebarChatsView";
 import { SidebarComposeButton, SidebarNewMenu, sidebarHeaderMenuClass } from "./SidebarComposeMenu";
-import { SidebarViewSwitch } from "./SidebarViewSwitch";
+import { SidebarViewSortRow } from "./SidebarBotSortMenu";
 import { PersonalBadge, SidebarPersonalBotEntry } from "./PersonalBot";
 import { openNewBot } from "@/lib/open-new-bot";
 import { useTeamRoomsStatus } from "@/components/TeamRoomsPage";
@@ -661,8 +664,6 @@ export function BotContextMenu({
   const builtin = bot.builtin === "chibi";
   // The Private Bot stays outside the company's teams and roles.
   const personal = bot.personal === true;
-  const chiefIsChibi = !builtin && !bot.chiefOfStaff && !bot.section?.trim() &&
-    state.bots.some((candidate) => candidate.builtin === "chibi");
   const archiveBlocked = Boolean(bot.chiefOfStaff) || visibleBotCount <= 1;
   const archiveHint = bot.chiefOfStaff
     ? t("sidebar.bot.archiveBlockedChief")
@@ -733,15 +734,13 @@ export function BotContextMenu({
           bot.pinned ? t("sidebar.bot.unpin") : t("sidebar.bot.pin"),
           () => dispatch({ type: "updateBot", botId: bot.id, patch: { pinned: !bot.pinned } }),
         ),
-        !builtin && !personal && item(
+        !builtin && !personal && Boolean(bot.section?.trim()) && item(
           <Crown size={16} className={bot.chiefOfStaff ? "text-accent" : "text-ink-secondary"} />,
           bot.chiefOfStaff ? t("sidebar.bot.removeChief") : t("sidebar.bot.makeChief"),
           () => dispatch({ type: "updateBot", botId: bot.id, patch: { chiefOfStaff: !bot.chiefOfStaff } }),
           {
-            disabled: chiefIsChibi || (!bot.chiefOfStaff && !canCoordinate),
-            hint: chiefIsChibi
-              ? t("sidebar.bot.chiefIsChibi")
-              : !bot.chiefOfStaff && !canCoordinate ? t("sidebar.bot.chiefNeedsEngine") : undefined,
+            disabled: !bot.chiefOfStaff && !canCoordinate,
+            hint: !bot.chiefOfStaff && !canCoordinate ? t("sidebar.bot.chiefNeedsEngine") : undefined,
           },
         ),
         !builtin && !personal && item(<FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.bot.moveToSection"), () => {
@@ -751,6 +750,7 @@ export function BotContextMenu({
         item(<BellDot size={16} className="text-ink-secondary" />, t("sidebar.bot.markUnread"), () =>
           dispatch({ type: "markUnread", botId: bot.id }),
         ),
+        <PauseMenuItem key="pause" kind="bot" id={bot.id} iconSize={16} onDone={onClose} className="flex w-full items-center gap-3 px-3.5 py-2 text-left text-[14px] text-ink hover:bg-raised/70" />,
         divider("d1"),
         item(<Pencil size={16} className="text-ink-secondary" />, t("sidebar.bot.editProfile"), () => {
           dispatch({ type: "select", id: bot.id });
@@ -1198,7 +1198,7 @@ export function BotListItem({
                   <span className="sr-only">{t("sidebar.preview.working")}</span>
                 </span>
               ) : (
-                <span className="truncate">{waiting ? t("sidebar.preview.waiting") : queued ? t("task.queued") : preview(bot)}</span>
+                <span className="truncate">{isBotHeld(state.config, bot.id) ? t("pause.badge") : waiting ? t("sidebar.preview.waiting") : queued ? t("task.queued") : preview(bot)}</span>
               )}
             </span>
           )}
@@ -1927,7 +1927,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             className="w-full bg-transparent text-[12.5px] text-ink placeholder:text-ink-secondary focus:outline-none"
           />
         </div>
-        <SidebarViewSwitch view={view} onChange={setView} />
+        <SidebarViewSortRow view={view} onChange={setView} />
       </div>
 
       {attentionPinned && density !== "icons" && (
@@ -1940,7 +1940,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       )}
 
       <div className="flex-1 overflow-y-auto px-2">
-        {view === "channels" ? <SidebarChannelsView rooms={teamRooms.rooms} query={query} /> : view === "chats" ? (
+        {view === "channels" ? <SidebarChannelsView rooms={teamRooms.rooms} query={query} density={density} /> : view === "chats" ? (
           <SidebarChatsView density={density} query={query} onBotMenu={setMenu} onRoomMenu={setRoomMenu} />
         ) : (
           <SidebarTreeView
@@ -2083,21 +2083,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       />
       {newTeam && <TeamDialog onClose={() => setNewTeam(false)} />}
       {renameTeam && <TeamDialog section={renameTeam} rename onRenamed={renamedTeam} onClose={() => setRenameTeam(null)} />}
-      {teamMenu && createPortal(<div className="fixed inset-0 z-40" onMouseDown={closeTeamMenu}>
-        <div role="menu" aria-label={teamMenu.name} style={{ left: teamMenu.x, top: teamMenu.y }}
-          className="absolute w-[220px] rounded-xl border border-hairline/50 bg-menu p-1.5 text-ink shadow-xl"
-          onMouseDown={event => event.stopPropagation()} onKeyDown={event => {
-            if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); closeTeamMenu(); return; }
-            navigateThreadMenu(event);
-          }}>
-          <button type="button" role="menuitem" autoFocus className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] hover:bg-raised"
-            onClick={() => { closeTeamMenu(); setMoveToTeam(teamMenu.name); }}><Users size={14} />{t("team.addBots")}</button>
-          <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] hover:bg-raised"
-            onClick={() => { closeTeamMenu(); setRenameTeam(teamMenu.name); }}><Pencil size={14} />{t("team.rename")}</button>
-          <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] text-danger hover:bg-raised"
-            onClick={() => { closeTeamMenu(); setDeletingTeam(teamMenu.name); }}><Trash2 size={14} />{t("team.delete")}</button>
-        </div>
-      </div>, document.body)}
+      {teamMenu && <SidebarTeamMenu menu={teamMenu} onClose={closeTeamMenu} onAddBots={setMoveToTeam} onRename={setRenameTeam} onDelete={setDeletingTeam} />}
       <ConfirmDialog open={deletingTeam !== null} title={t("team.deleteTitle", { name: deletingTeam ?? "" })}
         body={t("team.deleteKeepBotsDescription")} confirmLabel={t("team.delete")} returnFocusRef={sidebarRef}
         pending={teamDeletePending}
@@ -2111,7 +2097,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             .catch(cause => setTeamFeedback({ error: true, text: cause instanceof Error ? cause.message : String(cause) }))
             .finally(() => { teamDeleteRunning.current = false; setTeamDeletePending(false); });
         }} />
-      {moveToTeam && <TeamDialog section={moveToTeam} onClose={() => setMoveToTeam(null)} />}
+      {moveToTeam !== null && <TeamDialog section={moveToTeam} onClose={() => setMoveToTeam(null)} />}
       {sectionPicker && (
         <SectionPicker
           current={state.bots.find((b) => b.id === sectionPicker.botId)?.section}

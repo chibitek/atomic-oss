@@ -188,7 +188,9 @@ it("reads the secure store only for an encrypted backup with secrets, and stages
   expect((await post("/api/workspace-backup/export", { password: PASSWORD })).status).toBe(200);
   expect(desktop.current.export).not.toHaveBeenCalled();
   expect((await post("/api/workspace-backup/export", { password: PASSWORD, includeSecrets: true })).status).toBe(200);
-  expect(archive.create.mock.calls[1][1]).toMatchObject({ includeSecrets: true, secrets: bundle });
+  expect(archive.create.mock.calls[1][1]).toMatchObject({ includeSecrets: true, secrets: bundle, includeTaskWorkspaces: true });
+  expect((await post("/api/workspace-backup/export", { password: PASSWORD, includeTaskWorkspaces: false })).status).toBe(200);
+  expect(archive.create.mock.calls[2][1]).toMatchObject({ includeTaskWorkspaces: false });
 
   archive.stage.mockImplementationOnce(async () => ({ ...fakeArchive(), secrets: bundle }));
   const uploaded = await fetch(`${url}/api/workspace-backup/upload`, { method: "POST", headers: { authorization: `Bearer ${admin.token}` }, body: "fixture bytes" }).then((response) => response.json()) as { id: string };

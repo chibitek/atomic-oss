@@ -29,6 +29,7 @@ it("creates and manages an own-section room through the mounted Chief MCP proxy"
     return await response.json() as T;
   };
   try {
+    await api("PATCH", "/api/config", { features: { allBotCollaboration: true } });
     const bots: Bot[] = [];
     for (const name of ["Fixture Chief", "Fixture Peer", "Fixture Second", "Foreign Peer"]) {
       const { bot } = await control(["new-bot", "--name", name]) as { bot: Bot };

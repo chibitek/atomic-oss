@@ -4,7 +4,7 @@ import {
   stripWorkspaceCredentialEnv,
 } from "./config.ts";
 import { createLineSplitter } from "./mcp-bridge.ts";
-import { nexusAccessNotice } from "./company-mcp-tenancy.ts";
+import { chieosAccessNotice } from "./company-mcp-tenancy.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
 import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "./contracts.ts";
 import { isRemoteMcpServer } from "./mcp-registry.ts";
@@ -17,11 +17,27 @@ export interface McpProbeTool {
   description?: string;
   /** The server's own boolean hints (readOnlyHint, destructiveHint, …). */
   annotations?: McpToolAnnotations;
+  keyedRelayRegistration?: true;
 }
+
+/** Set on a failure that the same start would repeat a moment later:
+ *  spawn     the command is missing or may not run
+ *  exited    the program stopped with an error exit code before it answered
+ *  protocol  it answered, but not with a valid MCP tools list
+ * A slow start, a timeout, a dropped connection or a program that simply
+ * stopped carries none: another try can fix those. */
+export type McpProbeDeterministicFailure = "spawn" | "exited" | "protocol";
 
 export type McpProbeResult =
   | { ok: true; tools: McpProbeTool[] }
-  | { ok: false; error: string; notice?: string; signInRequired?: true };
+  | { ok: false; error: string; notice?: string; signInRequired?: true; deterministic?: McpProbeDeterministicFailure };
+
+/** May a discovery that failed be tried again within the same turn? The one
+ * place that decides (mcp-turn.ts asks it): not when the server needs a
+ * sign-in, refused access with a notice, or failed in a way that would repeat. */
+export function probeRetryable(result: McpProbeResult): boolean {
+  return result.ok || (!result.signInRequired && !result.notice && !result.deterministic);
+}
 
 const MAX_STDOUT_BYTES = 1_048_576;
 const MAX_TOOLS = 100;
@@ -36,7 +52,7 @@ function probeEnvironment(server: StdioMcpSpec): NodeJS.ProcessEnv {
 }
 
 function publicProbeError(kind: "spawn" | "timeout" | "protocol" | "closed" | "cancelled" | "signIn"): string {
-  if (kind === "signIn") return "This server needs you to sign in again. Select Reconnect in Settings > Connected apps.";
+  if (kind === "signIn") return "This server needs you to sign in again. Select Reconnect in Settings > Marketplace.";
   if (kind === "spawn") return "Could not start this command. Check that it is installed and executable.";
   if (kind === "timeout") return "The server did not answer in time.";
   if (kind === "closed") return "The server stopped before the MCP handshake finished.";
@@ -44,12 +60,16 @@ function publicProbeError(kind: "spawn" | "timeout" | "protocol" | "closed" | "c
   return "The command did not return a valid MCP tools list.";
 }
 
+/** A failed probe in public words, marked when the same start would repeat it. */
+function probeFailure(kind: "spawn" | "protocol"): McpProbeResult {
+  return { ok: false, error: publicProbeError(kind), deterministic: kind };
+}
+
 function redactConfiguredValues(value: string, secrets: Record<string, string>): string {
-  let redacted = value;
-  for (const secret of Object.values(secrets)) {
-    if (secret) redacted = redacted.split(secret).join("[redacted]");
-  }
-  return redacted;
+  const alternatives = [...new Set(Object.values(secrets))].filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((secret) => secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return alternatives.length ? value.replace(new RegExp(alternatives.join("|"), "g"), "[redacted]") : value;
 }
 
 /** The bounded, redacted tool list the renderer may see. `secrets` are the
@@ -60,7 +80,11 @@ function publicTools(raw: unknown[], secrets: Record<string, string>): McpProbeT
     if (!entry || typeof entry !== "object") continue;
     const candidate = entry as Record<string, unknown>;
     if (typeof candidate.name !== "string" || !candidate.name.trim()) continue;
+    const schema = candidate.inputSchema as { properties?: { register?: { properties?: Record<string, unknown> } } } | undefined;
+    const keyedRelayRegistration = candidate.name === "relay_list_bots" &&
+      Object.hasOwn(schema?.properties?.register?.properties ?? {}, "client_bot_key");
     tools.push({
+      ...(keyedRelayRegistration ? { keyedRelayRegistration: true as const } : {}),
       name: redactConfiguredValues(candidate.name, secrets).slice(0, 200),
       ...(typeof candidate.description === "string"
         ? { description: redactConfiguredValues(candidate.description, secrets).slice(0, 500) }
@@ -100,7 +124,7 @@ async function probeRemoteMcpServer(
     await client.initialize("Atomic", combined);
     const result = await client.request("tools/list", {}, combined);
     const tools = result && typeof result === "object" ? (result as { tools?: unknown }).tools : undefined;
-    if (!Array.isArray(tools)) return { ok: false, error: "The server did not return a valid MCP tools list." };
+    if (!Array.isArray(tools)) return { ok: false, error: "The server did not return a valid MCP tools list.", deterministic: "protocol" };
     return { ok: true, tools: publicTools(tools, server.headers) };
   } catch (error) {
     if (signal?.aborted) return { ok: false, error: publicProbeError("cancelled") };
@@ -113,7 +137,7 @@ async function probeRemoteMcpServer(
       return { ok: false, error: "The server needs a valid connection credential. Check the saved credential header and its permissions." };
     }
     if (error instanceof McpHttpError && error.kind === "protocol") {
-      return { ok: false, error: "The server did not return a valid MCP tools list." };
+      return { ok: false, error: "The server did not return a valid MCP tools list.", deterministic: "protocol" };
     }
     return { ok: false, error: "Could not reach this address. Check the URL and your network." };
   } finally {
@@ -143,7 +167,7 @@ function probeStdioMcpServer(
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch {
-      resolve({ ok: false, error: publicProbeError("spawn") });
+      resolve(probeFailure("spawn"));
       return;
     }
 
@@ -158,7 +182,7 @@ function probeStdioMcpServer(
     const finish = (outcome: McpProbeResult) => {
       if (settled) return;
       settled = true;
-      const notice = outcome.ok ? undefined : nexusAccessNotice(stderrTail);
+      const notice = outcome.ok ? undefined : chieosAccessNotice(stderrTail, server);
       const result: McpProbeResult = notice ? { ok: false, error: notice, notice } : outcome;
       stderrTail = "";
       if (timer) clearTimeout(timer);
@@ -192,7 +216,7 @@ function probeStdioMcpServer(
       // A bridge that relays the server's refusal as a JSON-RPC error.
       const relayedError = value.error as { message?: unknown } | undefined;
       const relayed = relayedError
-        ? nexusAccessNotice(typeof relayedError.message === "string" ? relayedError.message : JSON.stringify(relayedError))
+        ? chieosAccessNotice(typeof relayedError.message === "string" ? relayedError.message : JSON.stringify(relayedError), server)
         : undefined;
       if (relayed) {
         finish({ ok: false, error: relayed, notice: relayed });
@@ -201,7 +225,7 @@ function probeStdioMcpServer(
       if (value.id !== 2) return;
       const result = value.result as { tools?: unknown } | undefined;
       if (!Array.isArray(result?.tools)) {
-        finish({ ok: false, error: publicProbeError("protocol") });
+        finish(probeFailure("protocol"));
         return;
       }
       finish({ ok: true, tools: publicTools(result.tools, server.env) });
@@ -214,7 +238,7 @@ function probeStdioMcpServer(
     child.stdout.on("data", (chunk: Buffer) => {
       stdoutBytes += chunk.byteLength;
       if (stdoutBytes > MAX_STDOUT_BYTES) {
-        finish({ ok: false, error: publicProbeError("protocol") });
+        finish(probeFailure("protocol"));
         return;
       }
       splitter.push(chunk);
@@ -224,10 +248,12 @@ function probeStdioMcpServer(
     child.stderr.on("data", (chunk: Buffer) => {
       stderrTail = (stderrTail + chunk.toString("utf8")).slice(-16_384);
     });
-    child.once("error", () => finish({ ok: false, error: publicProbeError("spawn") }));
+    child.once("error", () => finish(probeFailure("spawn")));
+    // An error exit code is the program saying it cannot run as configured; a
+    // clean exit or a signal (code null) may have been a bad moment.
     child.once("close", (code: number | null) => finish(exitMeansSignInRequired(code, stderrTail)
       ? { ok: false, error: publicProbeError("signIn"), signInRequired: true }
-      : { ok: false, error: publicProbeError("closed") }));
+      : { ok: false, error: publicProbeError("closed"), ...(code ? { deterministic: "exited" as const } : {}) }));
 
     if (signal?.aborted) {
       onAbort();

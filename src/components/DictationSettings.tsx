@@ -14,6 +14,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { DEFAULT_SYSTEM_SHORTCUT, conflictActionKey, dictationErrorKey, dictationPlatform, dictationStatus, formatShortcut, inAppShortcut, shortcutFromEvent, shortcutRefusalKey, syncDictationStrings, type DictationConflict, type DictationPlatform } from "@/lib/system-dictation";
+import { ShowAndTellSettings } from "./ShowAndTellSettings";
 import { Card, ManagedByOrganization, SettingRow, Switch } from "./SettingsPrimitives";
 
 const FIELD = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:border-hairline focus:outline-none disabled:opacity-50";
@@ -58,7 +59,11 @@ export function DictationSettings() {
 
   return (
     <>
-      <HipaaCard onChange={() => void bridge?.state().then(setState).catch(() => {})} />
+      <HipaaCard onChange={() => {
+        void bridge?.state().then(setState).catch(() => {});
+        void window.ogb?.pointAndAsk?.refresh().catch(() => {});
+      }} />
+      <ShowAndTellSettings />
       {!bridge ? (
         <Card title={t("dictation.title")} subtitle={t("dictation.support.platform")} />
       ) : !state ? null : (
@@ -254,15 +259,32 @@ function WindowsMicrophoneCard({ state }: { state: DesktopDictationState }) {
   );
 }
 
-/** Windows' own on-device recognizer (System.Speech): nothing to pick or download. */
+/** Parakeet (sherpa-onnx, on this PC) once its model is downloaded; Windows'
+ * own recognizer (System.Speech) without it, or if Parakeet fails to start. */
 function WindowsEngineCard({ state }: { state: DesktopDictationState }) {
   const bridge = window.ogb?.dictation;
-  const languages = state.status?.engine?.windows?.languages ?? [];
-  const missing = state.status?.engine?.unsupported === true;
+  const engine = state.status?.engine ?? {};
+  const languages = engine.windows?.languages ?? [];
+  const missing = engine.unsupported === true;
+  const parakeet = engine.parakeet;
+  const parakeetLine = engine.downloading?.engine === "parakeet"
+    ? t("dictation.engine.downloading", { percent: Math.round(engine.downloading.fraction * 100) })
+    : !parakeet?.supported ? t("dictation.engine.parakeetWindowsUnsupported")
+    : parakeet.failed ? t("dictation.engine.parakeetWindowsFailed")
+    : t(parakeet.installed ? "dictation.engine.ready" : "dictation.engine.notDownloaded");
   return (
     <Card title={t("dictation.engine.title")}>
+      <SettingRow title={t("dictation.engine.parakeet")} subtitle={t("dictation.engine.parakeetWindowsWhy")}
+        message={<span className={parakeet?.failed ? "text-danger" : "text-ink-secondary"}>{parakeetLine}</span>}>
+        {engine.active === "parakeet" ? (
+          <span className="text-[12px] text-success">{t("dictation.engine.inUse")}</span>
+        ) : parakeet?.supported && !parakeet.installed && !engine.downloading ? (
+          <button type="button" className="ui-button" onClick={() => void bridge?.downloadEngine("parakeet").catch(() => {})}>{t("dictation.engine.download")}</button>
+        ) : null}
+      </SettingRow>
       <SettingRow title={t("dictation.engine.windows")} subtitle={t("dictation.engine.windowsWhy")}
         message={<span className={missing ? "text-danger" : "text-ink-secondary"}>{missing ? t("dictation.engine.windowsMissing") : languages.length ? t("dictation.engine.windowsLanguages", { languages: languages.join(", ") }) : null}</span>}>
+        {engine.active === "windows" ? <span className="text-[12px] text-success">{t("dictation.engine.inUse")}</span> : null}
         <button type="button" className="ui-button" onClick={() => void bridge?.downloadEngine("windows").catch(() => {})}>
           {t("dictation.engine.windowsAddLanguage")}
         </button>

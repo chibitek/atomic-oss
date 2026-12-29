@@ -56,24 +56,24 @@ describe("bot setup and tools in the real renderer", () => {
     const openTools = async () => {
       // Composer tray Tools is gone; open bot settings (mascot) then Access.
       // Accordion starts collapsed, so Access must be expanded explicitly.
-      const state = await ui("snapshot", "--interactive");
-      const profile = Object.entries(state.refs as Record<string, { role: string; name: string }>)
-        .find(([, entry]) => entry.role === "button" && /Open .+ profile/.test(entry.name));
-      expect(profile).toBeDefined();
-      await ui("click", "--ref", `@${profile![0]}`);
+      // The header has two controls with this name. A coordinate click on the
+      // avatar ref misses after the dialog unmounts; the button's own click
+      // is the one the profile handler listens for.
+      await expect.poll(() => evaluate(`[...document.querySelectorAll("button")].some(el => /Open .+ profile/.test(el.getAttribute("aria-label") || ""))`), { timeout: 10_000 }).toBe(true);
+      await evaluate(`[...document.querySelectorAll("button")].find(el => /Open .+ profile/.test(el.getAttribute("aria-label") || "")).click(); true`);
       await click("Access");
     };
     const chooseRole = async (roleId: string) => {
       await expect.poll(snapshot, { timeout: 10_000 }).toContain("Starting role");
       await evaluate(`(() => {
-        const select = [...document.querySelectorAll('[role=dialog] select')].find(el => [...el.options].some(option => option.value === ${JSON.stringify(roleId)}));
+        const select = [...document.querySelectorAll('[role=dialog]:not([hidden]) select')].find(el => [...el.options].some(option => option.value === ${JSON.stringify(roleId)}));
         if (!select || select.disabled) throw new Error("Starting role is unavailable");
         select.value = ${JSON.stringify(roleId)};
         select.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
       })()`);
     };
-    const dialogCount = () => evaluate("document.querySelectorAll('[role=dialog]').length");
+    const dialogCount = () => evaluate("document.querySelectorAll('[role=dialog]:not([hidden])').length");
     const original = await bots();
     const coder = BOT_ROLES.find((role) => role.id === "coder")!;
 
@@ -101,9 +101,9 @@ describe("bot setup and tools in the real renderer", () => {
     await press("Escape");
     expect(await dialogCount()).toBe(0);
     await press("Control+n");
-    expect(await evaluate("document.querySelector('[role=dialog]')?.getAttribute('aria-busy')")).toBe("true");
-    expect(await evaluate("[...document.querySelectorAll('[role=dialog] fieldset button, [role=dialog] input, [role=dialog] select, [role=dialog] textarea')].every(b => b.matches(':disabled'))")).toBe(true);
-    await evaluate("[...document.querySelectorAll('[role=dialog] button')].find(b => b.textContent.includes('Create bot')).click()");
+    expect(await evaluate("document.querySelector('[role=dialog]:not([hidden])')?.getAttribute('aria-busy')")).toBe("true");
+    expect(await evaluate("[...document.querySelectorAll('[role=dialog]:not([hidden]) fieldset button, [role=dialog]:not([hidden]) input, [role=dialog]:not([hidden]) select, [role=dialog]:not([hidden]) textarea')].every(b => b.matches(':disabled'))")).toBe(true);
+    await evaluate("[...document.querySelectorAll('[role=dialog]:not([hidden]) button')].find(b => b.textContent.includes('Create bot')).click()");
     expect(await evaluate("window.botCreateRequests")).toBe(1);
     // Close remains usable; a slow server must not trap the user in a modal.
     await click("Close");
@@ -116,7 +116,7 @@ describe("bot setup and tools in the real renderer", () => {
     expect(created[0]).toMatchObject(roleProfilePatch(coder));
     expect(created[0].computer).toBe(original[0].computer);
     expect(created[0].browser).toBe(original[0].browser);
-    await expect.poll(() => evaluate("document.querySelector('[role=dialog]')?.getAttribute('aria-busy')"), { timeout: 10_000 }).toBe("false");
+    await expect.poll(() => evaluate("document.querySelector('[role=dialog]:not([hidden])')?.getAttribute('aria-busy')"), { timeout: 10_000 }).toBe("false");
     // The old dialog's callback must not close this newer dialog instance.
     expect(await dialogCount()).toBe(1);
     await press("Escape");
@@ -128,7 +128,7 @@ describe("bot setup and tools in the real renderer", () => {
     expect((await runControlOmb(["wait", "--bot", created[0].id, "--timeout", "20", "--url", info.url]) as { status: string }).status).toBe("settled");
     await openTools();
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("No MCP servers added yet.");
-    const usageExpanded = () => evaluate("[...document.querySelectorAll('[role=dialog] button')].find(b => b.textContent.trim() === 'Usage')?.getAttribute('aria-expanded')");
+    const usageExpanded = () => evaluate("[...document.querySelectorAll('[role=dialog]:not([hidden]) button')].find(b => b.textContent.trim() === 'Usage')?.getAttribute('aria-expanded')");
     const openHeaderUsage = async () => {
       const state = await ui("snapshot", "--interactive");
       const cost = Object.entries(state.refs as Record<string, { role: string; name: string }>)
@@ -188,9 +188,9 @@ describe("bot setup and tools in the real renderer", () => {
     await press("Control+n");
     expect(await dialogCount()).toBe(1);
     await press("Shift+Tab");
-    expect(await evaluate("document.querySelector('[role=dialog]')?.contains(document.activeElement)")).toBe(true);
+    expect(await evaluate("document.querySelector('[role=dialog]:not([hidden])')?.contains(document.activeElement)")).toBe(true);
     await press("Tab");
-    expect(await evaluate("document.querySelector('[role=dialog]')?.contains(document.activeElement)")).toBe(true);
+    expect(await evaluate("document.querySelector('[role=dialog]:not([hidden])')?.contains(document.activeElement)")).toBe(true);
     await press("Escape");
     expect(await dialogCount()).toBe(0);
 

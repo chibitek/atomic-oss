@@ -36,7 +36,17 @@ const enabled = process.env.OMB_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     const ui = (verb: string, ...args: string[]) => runControlOmb(["ui", verb, "--ui", info.ui, ...args]) as Promise<any>;
     const click = (name: string) => ui("click", "--name", name);
     // The browser harness does not assign refs to native <summary> nodes.
-    const toggleTeams = () => ui("eval", "--js", "document.querySelector('[data-bot-settings-section=permissions] summary').click()");
+    // PermissionsSection keys the selector on the saved managedSections, so
+    // every server change remounts it collapsed, and that remount arrives over
+    // SSE after the API already shows the change. A blind summary click races
+    // it: it opens the old list (which the remount then closes) or closes an
+    // open one. Mark the current list, wait until it is replaced, and open it
+    // only when it is closed.
+    const teams = "document.querySelector(" + JSON.stringify("[data-bot-settings-section=permissions] details") + ")";
+    const evaluate = async (js: string) => String((await ui("eval", "--js", js)).result);
+    const markTeams = () => evaluate("(() => { const d = " + teams + "; if (!d) return false; d.dataset.e2eStale = '1'; return true; })()");
+    const teamsRemounted = () => expect.poll(() => evaluate("(() => { const d = " + teams + "; return Boolean(d) && d.dataset.e2eStale !== '1'; })()"), { timeout: 10_000 }).toBe("true");
+    const openTeams = () => expect.poll(() => evaluate("(() => { const d = " + teams + "; if (!d) return false; if (!d.open) d.querySelector('summary').click(); return d.open; })()"), { timeout: 10_000 }).toBe("true");
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const clickRole = async (role: string, name: string | RegExp) => {
       const refs = (await ui("snapshot")).refs as Record<string, { role: string; name: string }>;
@@ -57,16 +67,18 @@ const enabled = process.env.OMB_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     await clickRole("button", "Open Clive's profile");
     await click("Permissions");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Additional teams");
-    await toggleTeams();
+    await openTeams();
     await clickRole("checkbox", "Engineering");
     await clickRole("checkbox", "Research");
     await clickRole("checkbox", "Empty delivery");
     expect((await saved()).managedSections ?? []).toEqual([]);
+    expect(await markTeams()).toBe("true");
     await click("Save team access");
     await expect.poll(async () => (await saved()).managedSections?.toSorted(), { timeout: 10_000 }).toEqual(["Empty delivery", "Engineering", "Research"]);
     // The server update remounts the controlled list so another bot's old
     // selection can never be saved from a stale dialog.
-    await toggleTeams();
+    await teamsRemounted();
+    await openTeams();
     const granted = await snapshot();
     expect(granted).toContain('checkbox "Engineering" [checked=true');
     expect(granted).toContain('checkbox "Research" [checked=true');
@@ -76,13 +88,17 @@ const enabled = process.env.OMB_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     const screenshot = info.logPath + ".team-access.png";
     await ui("screenshot", "--out", screenshot);
     await clickRole("checkbox", "Engineering");
+    expect(await markTeams()).toBe("true");
     await click("Save team access");
     await expect.poll(async () => (await saved()).managedSections?.toSorted(), { timeout: 10_000 }).toEqual(["Empty delivery", "Research"]);
+    await teamsRemounted();
     await api("/api/sidebar-sections?section=Empty%20delivery", { name: "Empty delivery" });
     expect((await saved()).managedSections?.toSorted()).toEqual(["Empty delivery", "Research"]);
+    expect(await markTeams()).toBe("true");
     await api("/api/sidebar-sections?section=Empty%20delivery", { name: "Empty launch" });
     await expect.poll(async () => (await saved()).managedSections, { timeout: 10_000 }).toEqual(["Research"]);
-    await toggleTeams();
+    await teamsRemounted();
+    await openTeams();
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('checkbox "Empty launch" [checked=false');
     expect(await snapshot()).not.toContain('checkbox "Empty delivery"');
     // A new empty team appears in an already-open selector through SSE.

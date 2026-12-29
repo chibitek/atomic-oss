@@ -2,6 +2,28 @@
 
 This is the record of every vendor checked for Atomic's Marketplace (Settings > Marketplace > Discover), featured or not. The catalog itself lives in `shared/mcp-featured.ts`. Add a row here whenever a vendor is checked, so the next review starts from what is already known.
 
+## Catalog, search and install
+
+The featured list below is only the front shelf. Search covers the official MCP
+registry live, and any result that Atomic can run installs from the app with no
+code change: hosted servers (streamable HTTP and SSE), npm packages, PyPI
+packages (Atomic downloads `uv` when it is missing) and Docker images (Docker
+must be installed). MCPB bundles, Cargo and NuGet packages are listed but
+cannot be added yet.
+
+Anyone can publish to the registry, so an entry never decides how its launcher
+runs. Only the options in `server/mcp-registry-launch.ts` are used: `-y` for
+npx; `--with`, `--python` and
+`--from` the same package for uvx, running only the package's own command; environment
+values, named volumes and tighter limits for Docker. An entry that asks for
+anything else, that sets an environment value the launcher reads, that is `mcp-remote` itself, or that needs a secret on a command
+line or in an address, is listed but cannot be added. The rule below is for what Atomic itself recommends.
+
+The **chieOS** shelf lists every chieOS app's own MCP server
+(`CHIEOS_MCP_SERVERS`). Each uses the person's chieOS sign-in, and each server
+decides who may use it from that subscription. That sign-in is sent only when the
+address the bridge connects to is on that list (`takesStikiCredential`).
+
 ## The rule
 
 A vendor is featured only when its own, vendor-run remote MCP server can be added through the bundled `mcp-remote@0.14.3` sign-in bridge. That means an unauthenticated MCP `initialize` request answers either a real MCP reply (an open server) or `401` with OAuth metadata whose authorization server lists a `registration_endpoint` (dynamic client registration). A vendor that answers `403` to an unknown client, needs a client app registered with it first, only accepts an allowlist of clients, or runs no hosted server is not featured.
@@ -50,6 +72,8 @@ All transports are streamable HTTP unless the row says SSE.
 | Gamma | design | `https://mcp.gamma.app/mcp` | 401, DCR | Endpoint metadata on gamma.app |
 | Wix | design | `https://mcp.wix.com/mcp` | 401, DCR | Endpoint metadata on wix.com |
 | HeyGen | design | `https://mcp.heygen.com/mcp/v1/` | 401, DCR | Endpoint metadata on heygen.com |
+| Looki | productivity | `https://open.looki.ai/mcp` | 401, DCR (checked 2026-12-26) | [Looki docs](https://platform.looki.ai/en) |
+| Higgsfield | design | `https://mcp.higgsfield.ai/mcp` | 401, DCR | Endpoint metadata on higgsfield.ai |
 | Squarespace Domains | design | `https://mcp.squarespace.com/mcp` | 200, open MCP reply (one tool, domain search) | Endpoint on squarespace.com |
 | Airtable | data | `https://mcp.airtable.com/mcp` | 401, DCR | Endpoint metadata on airtable.com |
 | PostHog | data | `https://mcp.posthog.com/mcp` | 401, DCR | Endpoint metadata on posthog.com |
@@ -141,3 +165,33 @@ with protected-resource metadata. Its authorization-server metadata advertises
 registration, authorization and token endpoints, with S256 support. No account
 was connected and no authenticated tool call was tested. Suno documents browser
 sign-in with a name and URL and charges usage against the person's Suno credits.
+
+## Higgsfield verification, 2026-12-21
+
+Endpoint: `https://mcp.higgsfield.ai/mcp`. An unauthenticated `initialize`
+request returned 401 with a `WWW-Authenticate` header naming
+`https://mcp.higgsfield.ai/.well-known/oauth-protected-resource/mcp`. That
+document lists one authorization server, `https://higgsfield.ai/_clerk`, whose
+metadata lists a `registration_endpoint`
+(`https://higgsfield.ai/_clerk/oauth/register`), authorization and token
+endpoints, and S256 code challenge support. The MCP host's own
+authorization-server document lists a registration endpoint as well. No
+account was connected, no client was registered, and no authenticated tool
+call was tested.
+
+## Looki verification, 2026-12-26
+
+Endpoint: `https://open.looki.ai/mcp`. An unauthenticated `initialize` request
+returned 401. Its protected-resource document names `https://open.looki.ai` as
+the authorization server, whose metadata lists a `registration_endpoint`,
+authorization and token endpoints, S256 code challenge support, and one scope,
+`read`. No client was registered by this check. On the iPhone, it was checked
+only this far, not up to its sign-in page.
+
+## On the iPhone, 2026-12-24
+
+Atomic for iPhone connects to Marketplace services by itself, with no Mac: Settings > Skills & tools > Add a service. It registers with the service directly and signs in through a page on the phone (`http://localhost:<port>/oauth/callback`), because about a third of the vendors refuse a `chibi://` return address.
+
+The list is generated from `shared/mcp-featured.ts` with `pnpm gen:phone-connectors`. The exceptions and their reasons are in `shared/phone-connectors.ts`: Asana, Expensify, GitHub, Gong, HubSpot, Semgrep, Square and ZoomInfo. Each other service was checked up to its sign-in page with `ATOMIC_LIVE_CONNECTORS=1 swift test --filter PhoneConnectorLiveTests` in `ios/`. No account was signed in to. Socket now asks for a sign-in.
+
+Tools a service marks as read-only run without asking. Everything else asks, with "Always allow" except for tools marked destructive and for finance and payment services.

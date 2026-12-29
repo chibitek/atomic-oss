@@ -157,6 +157,7 @@ posixOnly("per-bot visibility on a shared workspace", () => {
     const data = join(home, ".atomic-app");
     mkdirSync(data, { recursive: true });
     writeFileSync(join(data, "config.json"), JSON.stringify({
+      features: { allBotCollaboration: true },
       signIn: { admins: [BOSS], members: [ADA, BOB] },
       instances: {
         grok: { driver: "grokAgent", config: { cli: FAKE_CLI, fullAuto: false } },

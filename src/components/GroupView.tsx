@@ -57,7 +57,7 @@ import { cn } from "@/lib/cn";
 import { useFocusMessage } from "@/lib/focus-message";
 import { shortPath } from "@/lib/short-path";
 import { BOTTOM_FOLLOW_THRESHOLD, shouldResumeBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
-import { useComposerDockPad } from "@/lib/composer-dock";
+import { TRANSCRIPT_GAP, useComposerDockPad } from "@/lib/composer-dock";
 import { awaitedMemberId, showWorkingDots } from "@/lib/turn-tail";
 import { liveActivityLabel } from "@/lib/live-activity";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
@@ -278,7 +278,7 @@ const Transcript = memo(function Transcript({
                     <PinToggle group={group} message={m} />
                   </>
                 )}
-                <div
+                <div data-chat-bubble
                   className={cn(
                     "w-fit max-w-[min(42rem,78%)] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed",
                     !user && m.id === emergingId && "turn-answer",
@@ -303,7 +303,7 @@ const Transcript = memo(function Transcript({
                   })()}
                   {user ? (
                     <>
-                      {attachments && <AttachmentGallery images={attachments.images} files={attachments.files} message={{ threadId: group.threadId, messageId: m.id }} eager={m.id === newestMessageId || m.id === newestUserMessageId} className={!attachments.display ? "mb-0" : undefined} />}
+                      {attachments && <AttachmentGallery pointed={attachments.pointed} images={attachments.images} files={attachments.files} message={{ threadId: group.threadId, messageId: m.id }} eager={m.id === newestMessageId || m.id === newestUserMessageId} className={!attachments.display ? "mb-0" : undefined} />}
                       <ThreadRefText text={attachments?.display ?? m.text ?? ""} peers={members} everyone={!group.dm} />
                       {m.via === "api" && (
                         <div className="mt-1 text-[11px] text-ink-secondary">Sent through the API, not typed here</div>
@@ -648,8 +648,7 @@ function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
             <p className="mt-1 max-w-[560px] text-[13.5px] leading-relaxed text-ink-secondary">
               {t("room.setup.detail")}
             </p>
-          </div>
-        </div>
+          </div></div>
       </div>
       <form
         className="space-y-5 px-5 py-5 sm:px-7 sm:py-6"
@@ -1124,19 +1123,19 @@ export function GroupView({ group }: { group: Group }) {
       <div
         style={headerDragStyle}
         className={cn(
-          "flex items-center justify-between px-5 py-3",
+          "@container/roomhead px-5 py-3",
           // Room for the drawer button, which overlays this corner below md.
           "pl-11 md:pl-5",
         )}
       >
-        <div className="flex min-w-0 items-center gap-2" style={headerNoDragStyle}>
+        <div data-roomhead-row className="flex items-center justify-between @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:gap-y-1">
+        <div data-roomhead-identity className="flex min-w-0 items-center gap-2 @max-3xl/roomhead:basis-full" style={headerNoDragStyle}>
           <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
           {!setupPending && !group.dm && <GroupTaskPicker group={group} />}
         </div>
-        <div
-          className="flex items-center gap-1.5"
-          // The caption buttons sit over the header's right end; drop this
-          // control row 16px (visual only) below the 26px overlay.
+        <div data-roomhead-controls
+          className="flex items-center gap-1.5 @max-3xl/roomhead:ml-auto @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:justify-end"
+          // Drop this row 16px (visual only) below the 26px caption-button overlay.
           style={controlsShiftStyle}
         >
           <button
@@ -1185,7 +1184,7 @@ export function GroupView({ group }: { group: Group }) {
               </span>
             </button>
           )}
-        </div>
+        </div></div>
       </div>
 
       {findOpen && <ChatFindBar threadId={group.threadId} onClose={() => setFindOpen(false)} />}
@@ -1269,10 +1268,10 @@ export function GroupView({ group }: { group: Group }) {
         );
       })()}
 
-      <div className="relative min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={scrollRef}
-        className="h-full overflow-x-hidden overflow-y-auto px-5 [overflow-anchor:none]"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 [overflow-anchor:none]"
         onWheel={(e) => {
           if (e.deltaY < 0) setBottomFollow(false);
           else if (atEnd()) setBottomFollow(true);
@@ -1305,7 +1304,7 @@ export function GroupView({ group }: { group: Group }) {
         <div
           ref={transcriptRef}
           className="flex w-full flex-col gap-3"
-          style={{ paddingBottom: composerDock.pad }}
+          style={{ paddingBottom: TRANSCRIPT_GAP }}
           role="log"
           aria-live="polite"
           aria-label={t("room.aria", { name: group.name })}
@@ -1400,13 +1399,13 @@ export function GroupView({ group }: { group: Group }) {
           }}
           aria-label={t("chat.jumpToLatestAria")}
           className="animate-pop-in absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-hairline/40 bg-raised px-3 py-1.5 text-[12.5px] text-ink shadow-lg hover:bg-raised-hover"
-          style={{ bottom: composerDock.height }}
+          style={{ bottom: composerDock.height + 8 }}
         >
           <ArrowDown size={13} /> {t("chat.jumpToLatest")}
         </button>
       )}
 
-      <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2]">
+      <div ref={composerDockRef} className="relative z-[2] shrink-0">
       <Composer
         key={group.threadId}
         group={group}

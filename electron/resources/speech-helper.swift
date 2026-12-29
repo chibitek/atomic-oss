@@ -2,6 +2,8 @@
 //   {"partial":true,"text":"…","utteranceEnd":false}  while recognizing
 //   {"partial":false,"text":"…","utteranceEnd":true}  final result, then exit 0
 //   {"error":"…"}                 then exit 1
+//   {"listening":true}            with --announce: the microphone is open
+//   {"microphone":true|false}     with --ask-mic: only the grant, then exit 0
 // Runs until the final result or a per-session stop marker. Launched by
 // electron/speech.mjs as this background app bundle so macOS can resolve the
 // microphone and speech purpose strings in its Info.plist.
@@ -98,6 +100,46 @@ if let finishFile {
   timer.resume()
 }
 
+let announce = CommandLine.arguments.contains("--announce")
+
+/// What the microphone hears before the recognizer is ready, kept in order and handed over once it is: loading the
+/// recognizer takes about a second, and people start speaking at once.
+final class AudioBacklog {
+  private static let maxSeconds = 30.0
+  private let lock = NSLock()
+  private var kept: [AVAudioPCMBuffer] = []
+  private var seconds = 0.0
+  private var feed: ((AVAudioPCMBuffer) -> Void)?
+
+  func take(_ buffer: AVAudioPCMBuffer) {
+    lock.lock()
+    defer { lock.unlock() }
+    if let feed { feed(buffer); return }
+    // The engine reuses its buffers, so what waits is a copy.
+    guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength) else { return }
+    copy.frameLength = buffer.frameLength
+    let from = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+    let to = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+    for (source, target) in zip(from, to) {
+      guard let bytes = source.mData, let room = target.mData else { continue }
+      memcpy(room, bytes, Int(min(source.mDataByteSize, target.mDataByteSize)))
+    }
+    kept.append(copy)
+    seconds += Self.length(copy)
+    while seconds > Self.maxSeconds, !kept.isEmpty { seconds -= Self.length(kept.removeFirst()) }
+  }
+
+  func handOver(to next: @escaping (AVAudioPCMBuffer) -> Void) {
+    lock.lock()
+    defer { lock.unlock() }
+    for buffer in kept { next(buffer) }
+    kept = []
+    feed = next
+  }
+
+  private static func length(_ buffer: AVAudioPCMBuffer) -> Double { Double(buffer.frameLength) / buffer.format.sampleRate }
+}
+
 /// SFSpeechRecognizer can keep revising/re-emitting a partial transcript
 /// after the user stops talking. Only a changed transcript resets the timer.
 final class SilenceEndpointer {
@@ -143,14 +185,176 @@ final class SilenceEndpointer {
   }
 }
 
-SFSpeechRecognizer.requestAuthorization { status in
-  guard status == .authorized else { fail("speech-not-authorized") }
-  // A refused microphone does not make AVAudioEngine throw: it records
-  // silence, and the failure only surfaces later as an empty recognition.
-  // Ask explicitly so a missing grant is named the moment dictation starts.
-  AVCaptureDevice.requestAccess(for: .audio) { granted in
-    guard granted else { fail("mic-not-authorized") }
+/// macOS 26+ SpeechAnalyzer path. Unlike SFSpeechRecognizer it keeps working
+/// when Dictation (System Settings > Keyboard > Dictation) is off and does not
+/// need the Speech Recognition grant; only the microphone. Same NDJSON
+/// contract as the legacy path: partials, then one final result, then exit 0.
+@available(macOS 26.0, *)
+final class AnalyzerSession {
+  private let engine = AVAudioEngine()
+  private var analyzer: SpeechAnalyzer?
+  private var inputs: AsyncStream<AnalyzerInput>.Continuation?
+  private var endpointer: SilenceEndpointer?
+  private var finalized = ""
+  private var volatile = ""
+  private var audioFinished = false
+
+  private var transcript: String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
+
+  /// Opens the microphone first, then loads the analyzer and gives it what was
+  /// said meanwhile. Throws with the microphone closed again when this Mac
+  /// cannot use the analyzer (the caller then falls back to SFSpeechRecognizer).
+  func start() async throws {
+    let node = engine.inputNode
+    let micFormat = node.outputFormat(forBus: 0)
+    guard micFormat.sampleRate > 0, micFormat.channelCount > 0 else { throw NSError(domain: "speech-helper", code: 3) }
+    let backlog = AudioBacklog()
+    node.installTap(onBus: 0, bufferSize: 2048, format: micFormat) { buffer, _ in backlog.take(buffer) }
+    do {
+      engine.prepare()
+      try engine.start()
+      finishHandler = { [self] in finishAudio() }
+      if announce { emit(["listening": true]) }
+      try await recognize(micFormat, from: backlog)
+    } catch {
+      // Let go before the recognizer could load: there is nothing left to fall back for.
+      if audioFinished { fail("no-speech") }
+      finishHandler = nil
+      engine.stop()
+      node.removeTap(onBus: 0)
+      throw error
+    }
+  }
+
+  private func recognize(_ micFormat: AVAudioFormat, from backlog: AudioBacklog) async throws {
+    let candidates =
+      Locale.preferredLanguages.map { Locale(identifier: $0) }
+      + [Locale.current, Locale(identifier: "en-US")]
+    var picked: Locale?
+    for candidate in candidates {
+      if let supported = await SpeechTranscriber.supportedLocale(equivalentTo: candidate) { picked = supported; break }
+    }
+    guard let locale = picked else { throw NSError(domain: "speech-helper", code: 1) }
+    let transcriber = SpeechTranscriber(
+      locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+    if await AssetInventory.status(forModules: [transcriber]) != .installed {
+      if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+        try await request.downloadAndInstall()
+      }
+    }
+    guard
+      let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber], considering: micFormat),
+      let converter = AVAudioConverter(from: micFormat, to: target)
+    else { throw NSError(domain: "speech-helper", code: 2) }
+    let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
+    let analyzer = SpeechAnalyzer(modules: [transcriber])
+    try await analyzer.prepareToAnalyze(in: target)
+
+    Task { [self] in
+      do {
+        for try await result in transcriber.results {
+          let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+          if result.isFinal {
+            if !text.isEmpty { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " ") }
+            volatile = ""
+          } else {
+            volatile = text
+          }
+          let current = transcript
+          if !current.isEmpty {
+            endpointer?.saw(current)
+            emit(["partial": true, "text": current, "utteranceEnd": false])
+          }
+        }
+      } catch {
+        if transcript.isEmpty { fail("no-speech") }
+      }
+      let heard = transcript
+      if heard.isEmpty { fail("no-speech") }
+      emit(["partial": false, "text": heard, "utteranceEnd": true])
+      exit(0)
+    }
+    try await analyzer.start(inputSequence: stream)
+
+    if endpointMs > 0 {
+      endpointer = SilenceEndpointer(gapMs: endpointMs) { [self] in finishAudio() }
+      endpointer?.start()
+    }
+    backlog.handOver { buffer in
+      let ratio = target.sampleRate / micFormat.sampleRate
+      let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 16
+      guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
+      var fed = false
+      var error: NSError?
+      converter.convert(to: out, error: &error) { _, status in
+        if fed { status.pointee = .noDataNow; return nil }
+        fed = true
+        status.pointee = .haveData
+        return buffer
+      }
+      if error == nil, out.frameLength > 0 { continuation.yield(AnalyzerInput(buffer: out)) }
+    }
+    DispatchQueue.main.async { [self] in
+      self.analyzer = analyzer
+      inputs = continuation
+      if audioFinished { flush() }
+    }
+  }
+
+  /// Stop capture, then let the analyzer flush its last words into a final result.
+  func finishAudio() {
+    DispatchQueue.main.async { [self] in
+      guard !audioFinished else { return }
+      audioFinished = true
+      engine.stop()
+      engine.inputNode.removeTap(onBus: 0)
+      flush()
+    }
+  }
+
+  /// Nothing to flush while the analyzer is still loading: it does this itself once it is ready.
+  private func flush() {
+    guard let analyzer, let inputs else { return }
+    inputs.finish()
+    Task { try? await analyzer.finalizeAndFinishThroughEndOfInput() }
+  }
+}
+
+var analyzerSession: AnyObject?
+
+/// Legacy path: SFSpeechRecognizer (needs the Speech Recognition grant and
+/// macOS Dictation on).
+func startLegacyRecognition() {
+  SFSpeechRecognizer.requestAuthorization { status in
+    guard status == .authorized else { fail("speech-not-authorized") }
     DispatchQueue.main.async { startRecognition() }
+  }
+}
+
+// The microphone is asked for first: it is the grant every path needs. A
+// refused microphone does not make AVAudioEngine throw (it records silence),
+// so ask explicitly and name a missing grant the moment a session starts.
+AVCaptureDevice.requestAccess(for: .audio) { granted in
+  if CommandLine.arguments.contains("--ask-mic") {
+    emit(["microphone": granted])
+    exit(0)
+  }
+  guard granted else { fail("mic-not-authorized") }
+  DispatchQueue.main.async {
+    if #available(macOS 26.0, *) {
+      let session = AnalyzerSession()
+      analyzerSession = session
+      Task {
+        do { try await session.start() } catch {
+          // No analyzer on this Mac (unsupported language, model download
+          // failed): fall back to Apple's classic recognizer.
+          analyzerSession = nil
+          DispatchQueue.main.async { startLegacyRecognition() }
+        }
+      }
+    } else {
+      startLegacyRecognition()
+    }
   }
 }
 
@@ -195,8 +399,34 @@ func startRecognition() {
     }
     endpointer?.start()
   }
-  node.installTap(onBus: 0, bufferSize: 1024, format: node.outputFormat(forBus: 0)) { buffer, _ in
-    request.append(buffer)
+  // Audio interfaces can present many input channels (a UA Apollo shows 16) with the mic on only one
+  // of them. SFSpeechRecognizer fails with a generic error on such buffers, so above two channels the
+  // helper feeds it mono: the channel carrying the most signal, tracked with a slow-decaying peak so
+  // it doesn't hop between channels mid-sentence. Mono and stereo devices take the original path.
+  let inputFormat = node.outputFormat(forBus: 0)
+  let channelCount = Int(inputFormat.channelCount)
+  let monoFormat = AVAudioFormat(
+    commonFormat: .pcmFormatFloat32, sampleRate: inputFormat.sampleRate, channels: 1, interleaved: false)
+  var channelPeaks = [Float](repeating: 0, count: channelCount)
+  node.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { buffer, _ in
+    guard channelCount > 2, let monoFormat, let source = buffer.floatChannelData,
+      let mono = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: buffer.frameLength),
+      let target = mono.floatChannelData
+    else {
+      request.append(buffer)
+      return
+    }
+    let frames = Int(buffer.frameLength)
+    var loudest = 0
+    for channel in 0..<channelCount {
+      var peak: Float = 0
+      for frame in 0..<frames { peak = max(peak, abs(source[channel][frame])) }
+      channelPeaks[channel] = max(channelPeaks[channel] * 0.999, peak)
+      if channelPeaks[channel] > channelPeaks[loudest] { loudest = channel }
+    }
+    mono.frameLength = buffer.frameLength
+    target[0].update(from: source[loudest], count: frames)
+    request.append(mono)
   }
   do {
     engine.prepare()
@@ -219,7 +449,14 @@ func startRecognition() {
     }
     // With the microphone granted, an error before any words means the
     // person stopped without speaking (or the input was silent).
-    if error != nil { fail(heardSpeech ? "recognition-error" : "no-speech") }
+    if let error = error {
+      // kLSRErrorDomain 201: macOS Dictation (System Settings > Keyboard >
+      // Dictation) is off, so on-device recognition cannot run. Name it
+      // instead of reporting a silent mic.
+      let ns = error as NSError
+      if ns.domain == "kLSRErrorDomain" && ns.code == 201 && !heardSpeech { fail("dictation-disabled") }
+      fail(heardSpeech ? "recognition-error" : "no-speech")
+    }
   }
 }
 

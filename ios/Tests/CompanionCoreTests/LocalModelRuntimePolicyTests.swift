@@ -6,7 +6,7 @@ final class LocalModelRuntimePolicyTests: XCTestCase {
     private let instructions = "Answer briefly."
 
     private func model(_ id: String, weights: Int64) -> DownloadableModel {
-        DownloadableModel(id: id, label: id, revision: String(repeating: "a", count: 40),
+        DownloadableModel(id: id, label: id, maker: "Test", description: "Test model.", revision: String(repeating: "a", count: 40),
                           files: [.init(name: "model.safetensors", bytes: weights, sha256: String(repeating: "b", count: 64))])
     }
 

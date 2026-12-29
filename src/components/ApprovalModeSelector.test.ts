@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -21,26 +22,14 @@ describe("approval mode selector", () => {
   });
   it("lists the approval levels with their plain-language copy", () => {
     expect(approvalModeOptions().map(({ mode, label, description }) => ({ mode, label, description }))).toEqual([
-      { mode: "plan", label: "Plan", description: "Inspect and propose; approve the plan before actions can change anything" },
-      {
-        mode: "ask",
-        label: "Ask for approval",
-        description: "Requests approval for commands and file changes",
-      },
-      {
-        mode: "edits",
-        label: "Auto-accept edits",
-        description: "Approves file edits automatically; other actions can still require approval",
-      },
-      {
-        mode: "auto",
-        label: "Approve for me",
-        description: "Uses the provider's automatic review to approve routine actions and ask about others",
-      },
+      { mode: "auto", label: "Auto", description: "Runs what it judges lower-risk, blocks the rest, rarely asks" },
+      { mode: "ask", label: "Manual", description: "Asks before edits and most commands" },
+      { mode: "edits", label: "Accept edits", description: "Edits and deletes project files without asking" },
+      { mode: "plan", label: "Plan", description: "Explores and presents a plan before editing" },
       {
         mode: "full",
         label: "GOD MODE",
-        description: "Full computer access (elevated risk)",
+        description: "Bypasses permission prompts. Runs edits and commands without stopping for your OK. Questions and requests for a secret still wait for you.",
       },
       {
         mode: "custom",
@@ -52,36 +41,36 @@ describe("approval mode selector", () => {
 
   it("offers provider-supported Full access but keeps config.toml Codex-only", () => {
     expect(approvalModeOptionsFor("codex").map((option) => option.mode)).toEqual([
-      "plan",
-      "ask",
       "auto",
+      "ask",
+      "plan",
       "full",
       "custom",
     ]);
     expect(approvalModeOptionsFor("claudeAgent").map((option) => option.mode)).toEqual([
-      "plan",
+      "auto",
       "ask",
       "edits",
-      "auto",
+      "plan",
       "full",
     ]);
   });
 
   it.each(["cursorAgent", "opencodeGo"])("offers Full access for %s, and no Edits level it cannot map", (kind) => {
-    expect(approvalModeOptionsFor(kind).map((option) => option.mode)).toEqual(["ask", "auto", "full"]);
-    expect(approvalModeOptionsFor(kind, false).map((option) => option.mode)).toEqual(["ask", "auto"]);
+    expect(approvalModeOptionsFor(kind).map((option) => option.mode)).toEqual(["auto", "ask", "full"]);
+    expect(approvalModeOptionsFor(kind, false).map((option) => option.mode)).toEqual(["auto", "ask"]);
   });
 
-  it("offers Grok its native acceptEdits as Auto-accept edits", () => {
-    expect(approvalModeOptionsFor("grokAgent").map((option) => option.mode)).toEqual(["ask", "edits", "auto", "full"]);
-    expect(approvalModeOptionsFor("grokAgent", false).map((option) => option.mode)).toEqual(["ask", "edits", "auto"]);
+  it("offers Grok its native acceptEdits as Accept edits", () => {
+    expect(approvalModeOptionsFor("grokAgent").map((option) => option.mode)).toEqual(["auto", "ask", "edits", "full"]);
+    expect(approvalModeOptionsFor("grokAgent", false).map((option) => option.mode)).toEqual(["auto", "ask", "edits"]);
   });
 
   it("offers Antigravity Auto as the explicit full-access grant, not native review", () => {
     const options = approvalModeOptionsFor("antigravityAgent");
     expect(options.map(({ mode, label }) => ({ mode, label }))).toEqual([
-      { mode: "ask", label: "Ask for approval" },
-      { mode: "edits", label: "Auto-accept edits" },
+      { mode: "ask", label: "Manual" },
+      { mode: "edits", label: "Accept edits" },
       { mode: "full", label: "Auto (full access)" },
     ]);
     expect(options[2].chip).toBe("Auto");
@@ -95,7 +84,7 @@ describe("approval mode selector", () => {
       providerName: "Antigravity", driverKind: "antigravityAgent", onSelect: () => {},
     }));
     for (const html of [render("ask"), render("auto"), render(undefined, true)]) {
-      expect(html).toContain('aria-label="Ask for approval for Antigravity"');
+      expect(html).toContain('aria-label="Manual for Antigravity"');
       expect(html).not.toContain('aria-label="Auto (full access)');
     }
     expect(render("full")).toContain('aria-label="Auto (full access) for Antigravity"');
@@ -103,16 +92,16 @@ describe("approval mode selector", () => {
   });
 
   it("explains Auto fallbacks and does not elevate unknown providers", () => {
-    expect(approvalModeOptionsFor("grokAgent").find((option) => option.mode === "auto")?.description).toContain("automatic review to approve routine actions");
+    expect(approvalModeOptionsFor("grokAgent").find((option) => option.mode === "auto")?.description).toContain("Runs what it judges lower-risk");
     expect(approvalModeOptionsFor("customAgent").find((option) => option.mode === "auto")?.description).toContain("behaves like Ask");
-    expect(approvalModeOptionsFor("customAgent").map((option) => option.mode)).toEqual(["ask", "auto"]);
+    expect(approvalModeOptionsFor("customAgent").map((option) => option.mode)).toEqual(["auto", "ask"]);
   });
 
   it("hides trusted modes when the packaged desktop bridge is unavailable", () => {
     expect(approvalModeOptionsFor("codex", false).map((option) => option.mode)).toEqual([
-      "plan",
-      "ask",
       "auto",
+      "ask",
+      "plan",
     ]);
   });
 
@@ -121,7 +110,7 @@ describe("approval mode selector", () => {
       approvalMode: "full", providerName: "Grok", driverKind: "grokAgent", onSelect: () => {},
     }));
     expect(compact).toContain('aria-label="GOD MODE for Grok"');
-    expect(compact).toContain('title="GOD MODE"');
+    expect(compact).toContain('title="Full access active"');
     expect(compact).not.toMatch(/<span class="truncate">GOD MODE<\/span>/);
     const settings = renderToStaticMarkup(createElement(ApprovalModeSelector, {
       approvalMode: "full", providerName: "Grok", driverKind: "grokAgent", onSelect: () => {}, wide: true,
@@ -133,11 +122,11 @@ describe("approval mode selector", () => {
     const html = renderToStaticMarkup(createElement(ApprovalModeSelector, {
       approvalMode: "ask", providerName: "Codex", driverKind: "codex", onSelect: () => {}, showLabel: true,
     }));
-    expect(html).toContain('<span class="whitespace-nowrap">Ask</span>');
-    expect(html).toContain('aria-label="Ask for approval for Codex"');
+    expect(html).toContain('<span class="whitespace-nowrap">Manual</span>');
+    expect(html).toContain('aria-label="Manual for Codex"');
   });
 
-  it("shows GOD MODE on the trigger while the workspace switch is on", () => {
+  it("names GOD MODE on the trigger while the workspace switch is on", () => {
     const render = (driverKind: string) => renderToStaticMarkup(createElement(ApprovalModeSelector, {
       approvalMode: "ask", providerName: "Engine", driverKind, onSelect: () => {}, godMode: true,
     }));
@@ -150,7 +139,7 @@ describe("approval mode selector", () => {
     // With the switch off, the bot's own level shows again.
     expect(renderToStaticMarkup(createElement(ApprovalModeSelector, {
       approvalMode: "ask", providerName: "Engine", driverKind: "customAcp", onSelect: () => {}, godMode: false,
-    }))).toContain('aria-label="Ask for approval for Engine"');
+    }))).toContain('aria-label="Manual for Engine"');
   });
 
   it("warns about the whole workspace before GOD MODE turns on", () => {
@@ -172,5 +161,72 @@ describe("approval mode selector", () => {
       providerName: "Missing provider", driverKind: "", onSelect: () => {},
     }));
     expect(html).toContain('aria-label="Custom (config.toml) for Missing provider"');
+  });
+});
+
+describe("the composer's level picker carries no GOD MODE text", () => {
+  const render = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(ApprovalModeSelector, {
+    providerName: "Engine", driverKind: "claudeAgent", onSelect: () => {}, quietFullAccess: true, ...props,
+  } as never));
+  it("is a plain icon whether or not full access is on", () => {
+    for (const props of [{ approvalMode: "full" }, { approvalMode: "ask", godMode: true }, { approvalMode: "ask", godMode: false }]) {
+      const html = render(props);
+      // Nothing a person reads on the closed trigger; the level is still in
+      // its accessible name, and the open menu has a GOD MODE row.
+      expect(html.replace(/<[^>]+>/g, "")).not.toContain("GOD MODE");
+      expect(html).not.toContain("session-god-mode-state");
+      // The amber badge beside it is the one lit mark, so the icon is not tinted.
+      expect(html).not.toContain("bg-accent/15");
+    }
+  });
+  it("still names the level for a screen reader and in the tooltip", () => {
+    expect(render({ approvalMode: "ask" })).toContain('aria-label="Manual for Engine"');
+    expect(render({ approvalMode: "full" })).toContain('title="Full access active"');
+  });
+  it("keeps the accent on the settings selector, which has no badge", () => {
+    const html = renderToStaticMarkup(createElement(ApprovalModeSelector, {
+      approvalMode: "full", providerName: "Engine", driverKind: "claudeAgent", onSelect: () => {}, wide: true,
+    }));
+    expect(html).toContain("bg-accent/15");
+  });
+});
+
+describe("composer parity and GOD MODE pill removal", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  it("never falls back to the workspace GOD MODE switch for the composer's mode control", () => {
+    const composer = read("./Composer.tsx");
+    const controls = read("./ComposerSessionControls.tsx");
+    expect(composer).not.toContain("godModeEnabled");
+    expect(composer).not.toContain("sessionGodModeState");
+    // Full access for the picker and the badge is the server's effective level
+    // for the thread; the workspace switch only gates timed goal runs.
+    expect(controls).toContain('return bot.workMode ? bot.workMode === "full" : approvalModeFor(bot) === "full";');
+    expect(controls).toContain("godMode={fullAccess && Boolean(bot.workModeWorkspaceOverride)}");
+    expect(controls).toContain("timedAvailable={!sendGoal && godModeEnabled(state.config)}");
+    // Only so the picker can offer the way back to it, never as the mode in force.
+    expect(controls).toContain("workspaceOn={godModeEnabled(state.config)}");
+    expect(controls.match(/godModeEnabled\(/g)).toHaveLength(2);
+  });
+  it("removes the iOS GOD MODE pill above the composer", () => {
+    const chat = read("../../ios/App/ChatView.swift");
+    expect(chat).not.toContain('RunModeIndicator(mode: "GOD MODE", goal:');
+    expect(chat).not.toContain("phone-run-mode-indicator");
+  });
+  it("gives iOS a two-row session box with Goal mode and keeps Android composer order", () => {
+    const chat = read("../../ios/App/ChatView.swift");
+    const iosStart = chat.indexOf("Two-row session box for connected bot chats");
+    expect(iosStart).toBeGreaterThan(0);
+    const iosToolbar = ["composerInputField", "composerAttachButton", "GoalControl(", "composer-computer", "SessionFullAccessBadge(", "composerTrailingActions"]
+      .map((id) => chat.indexOf(id, iosStart));
+    expect(iosToolbar.every((at) => at > 0)).toBe(true);
+    expect([...iosToolbar].sort((a, b) => a - b)).toEqual(iosToolbar);
+    expect(chat).not.toContain("composer-approval-mode");
+    expect(chat).not.toContain('Image(systemName: "command")');
+    const android = read("../../android/app/src/main/kotlin/com/openmausbot/companion/ui/ChatScreen.kt");
+    const start = android.indexOf("Same controls, same order as the macOS composer");
+    const order = ["ic_attach_file", "SessionGodMode.label(on)", "ic_display", "BasicTextField(", 'contentDescription = "Stop"', "ic_mic", 'contentDescription = "Send"']
+      .map((id) => android.indexOf(id, start));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 });

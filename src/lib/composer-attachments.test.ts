@@ -485,7 +485,7 @@ describe("private document intake", () => {
   it("rejects oversized audio before uploading", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     try {
-      const file = new File([new Uint8Array(25 * 1024 * 1024 + 1)], "large.opus", { type: "audio/opus" });
+      const file = new File([new Uint8Array(1024 * 1024 * 1024 + 1)], "large.opus", { type: "audio/opus" });
       await expect(fileAttachmentFromFile(file)).rejects.toMatchObject({ status: 413 });
       expect(fetch).not.toHaveBeenCalled();
     } finally {

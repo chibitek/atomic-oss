@@ -4,6 +4,8 @@
       "id": "preview-pepper",
       "threadId": "preview-gmail",
       "name": "Pepper",
+      "workMode": "full",
+      "approvalMode": "full",
       "title": "Personal assistant",
       "description": "Helps with email and everyday plans.",
       "notifications": false,

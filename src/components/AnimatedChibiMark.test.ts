@@ -90,7 +90,7 @@ describe("where the animated mark shows", () => {
   });
 
   it("is at the top of the setup wizard's welcome screen", () => {
-    const markup = html(createElement(WelcomeStep, { name: "", chibitek: undefined, onName: () => {}, onChibitek: () => {} }));
+    const markup = html(createElement(WelcomeStep, { name: "", onName: () => {} }));
     expect(markup).toContain("data-chibi-mark");
     expect(markup.indexOf("data-chibi-mark")).toBeLessThan(markup.indexOf("What should your bots call you?"));
   });

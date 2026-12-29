@@ -68,6 +68,11 @@ describe("classifyModels with rankings", () => {
     const graded = classifyModels({ ...input(doc), overrides: { classes: { "claude-haiku-5.5": "Añejo" } } });
     expect(graded.find((entry) => entry.id === "claude-haiku-5.5")!.modelClass).toMatchObject({ modelClass: "Añejo", source: "override" });
   });
+  it("puts a newer version of a ranked model right after the ranked ones", () => {
+    const graded = classifyModels({ ...input(doc), catalog: [...catalog, model("claude-opus-5.6"), model("other-1")], overrides: { classes: { "other-1": "Mezcal" } } });
+    expect(graded.find((entry) => entry.id === "claude-opus-5.6")!.modelClass).toMatchObject({ modelClass: "Mezcal", source: "inherited" });
+    expect(byClass(graded).Mezcal).toEqual(["claude-haiku-5.5", "claude-opus-5.5", "claude-opus-5.6", "other-1"]);
+  });
   it("rank orders the class ahead of cost", () => {
     const cheap: ModelClassGrade = { modelClass: "Mezcal", source: "artificial-analysis", costPerTask: 0.01, variants: [] };
     const ranked: ModelClassGrade = { modelClass: "Mezcal", source: "chibitek-rankings", rank: 2, costPerTask: 9, variants: [] };

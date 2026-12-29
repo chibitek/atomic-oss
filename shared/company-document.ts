@@ -77,7 +77,7 @@ const SHARED_FOLDER_PATTERNS: readonly RegExp[] = [
   /^afp:\/\//i,
 ];
 const CLIENT_PATH = /[\\/](?:clients?|customers?)[\\/]/i;
-const COMPANY_ORIGIN = /^(?:mochii|nexus):|\b(?:mochii|nexus)\.chibitek\.com|\bnexus[:/]file\b/i;
+const COMPANY_ORIGIN = /^(?:mochii|nexus):|\b(?:mochii|nexus)\.example\.invalid|\bnexus[:/]file\b/i;
 const CONFIDENTIAL = /\b(?:company confidential|confidential(?:ity)? notice|strictly confidential|internal use only|for internal use|internal only|proprietary (?:and|&) confidential|proprietary information|do not (?:distribute|forward|share)|not for (?:external )?distribution|trade secret|attorney[- ]client privileged)\b/i;
 const CLIENT_DOC = /\b(?:statement of work|master services agreement|purchase order|invoice (?:no|number|#)|client (?:name|id|number)|customer (?:name|id|number)|account manager|non-disclosure agreement)\b/i;
 const PATIENT = /#patient-?data\b|\[(?:PHI|patient data)\]|\bpatient[-_ ]data:|\bPHI:|\b(?:MRN|medical record (?:no|number|#))\b|\bdate of birth\b|\bDOB:|\bdiagnos(?:is|es)\b.*\bpatient\b|\bpatient\b.*\bdiagnos(?:is|es)\b/i;
@@ -130,7 +130,7 @@ export function companyDocumentVerdict(input: CompanyDocumentInput, context: Com
     const ownFolder = (context.privateDirs ?? []).some((dir) => under(path, dir));
     if (!ownFolder && (context.workspaceDirs ?? []).some((dir) => under(path, dir))) reasons.add("company_workspace");
     if (CLIENT_PATH.test(path)) reasons.add("client_file");
-    // A Google Drive folder named after a company account: GoogleDrive-erick@example.invalid.
+    // A Google Drive folder named after a company account: GoogleDrive-user@example.invalid.
     for (const domain of domains) {
       if (new RegExp(`[\\\\/]GoogleDrive-[^\\\\/]*@${escapeRegExp(domain)}[\\\\/]`, "i").test(path)) reasons.add("company_drive");
     }

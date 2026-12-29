@@ -1,3 +1,4 @@
+import { withChibiCoordination } from "../shared/chibi-coordination.ts";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-omb.ts";
 
@@ -30,7 +31,7 @@ it("applies independent creation templates through the real isolated HTTP routes
     const second = (await api("POST", "/api/bots", { name: "Second" }, 201)).bot;
     expect(first.name.length).toBeGreaterThan(0);
     for (const bot of [first, second]) {
-      expect(bot).toMatchObject({ title: "Template", soul: "Standing instructions", notifications: false, computer: "off" });
+      expect(bot).toMatchObject({ title: "Template", soul: withChibiCoordination("Standing instructions"), notifications: false, computer: "off" });
       const memory = await api("GET", `/api/bots/${bot.id}/memory/file?path=MEMORY.md`);
       expect(JSON.stringify(memory)).toContain("Synthetic default memory");
       expect((await api("GET", `/api/bots/${bot.id}/skills`)).skills).toHaveLength(1);

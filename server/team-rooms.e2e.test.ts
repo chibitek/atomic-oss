@@ -20,6 +20,7 @@ import { startFakeNexus, type FakeNexus } from "./testing/fake-nexus-mcp-server.
 import { FakeRoomsBackend, type FakePerson } from "./team-rooms/testing/fake-rooms-backend.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
+const FAKE_CODEX = join(SERVER_DIR, "testing", "fake-codex-app-server.ts");
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const PORT = 18800 + Math.floor(Math.random() * 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -35,6 +36,7 @@ posixOnly("Team Rooms e2e", () => {
   let nexus: FakeNexus;
   let home: string;
   let dataDir: string;
+  let replyState: string;
   let dumpFile: string;
   let stderr = "";
   let botId = "";
@@ -68,6 +70,7 @@ posixOnly("Team Rooms e2e", () => {
 
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
+    chmodSync(FAKE_CODEX, 0o755);
     fake = new FakeRoomsBackend({ "stiki-kevin": KEVIN, "stiki-mike": MIKE });
     nexus = await startFakeNexus();
     rooms = createServer((req, res) => {
@@ -86,11 +89,19 @@ posixOnly("Team Rooms e2e", () => {
     dataDir = join(home, ".atomic-app");
     dumpFile = join(home, "claude-dump.json");
     mkdirSync(dataDir, { recursive: true });
+    // Past the scripted Goal replies, until the Goal test asks for them.
+    replyState = join(home, "reply-state");
+    writeFileSync(replyState, "100");
     writeFileSync(join(dataDir, "config.json"), JSON.stringify({
-      instances: { fakeClaude: { driver: "claudeAgent", displayName: "Claude (company)", config: { cli: FAKE_CLAUDE } } },
+      instances: {
+        fakeClaude: { driver: "claudeAgent", displayName: "Claude (company)", config: { cli: FAKE_CLAUDE } },
+        fakeCodex: { driver: "codex", displayName: "Codex (company)", config: { cli: FAKE_CODEX } },
+      },
       // The seeded Chibitek servers: an ordinary turn mounts them.
-      mcpServers: { nexus: { type: "http", url: nexus.url, headers: {} }, mochii: { type: "http", url: "https://mochii.invalid/mcp" } },
-      features: { teamRooms: true },
+      mcpServers: { nexus: { type: "http", url: nexus.url, headers: {} }, mochii: { type: "http", url: nexus.url, headers: {} } },
+      features: { teamRooms: true, allBotCollaboration: true },
+      // Kevin's own requests run without asking; Mike's still ask him.
+      godMode: true,
     }));
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
@@ -101,6 +112,11 @@ posixOnly("Team Rooms e2e", () => {
         OMB_TEST_ROOMS_POLL_MS: "300",
         FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_ASK: "1",
         // Every turn makes one write-looking tool call, which asks first.
+        FAKE_CLAUDE_REPLIES: JSON.stringify([
+          'Part one is written.\n<openmaus-goal>{"status":"continue","next":"self","instruction":"write part two","detail":"half way"}</openmaus-goal>',
+          'Part two is written.\n<openmaus-goal>{"status":"completed","detail":"Both parts are written."}</openmaus-goal>',
+        ]),
+        FAKE_CLAUDE_REPLY_STATE: replyState,
         FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([{ name: "Bash", input: { command: "echo sending the email" } }]),
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -141,9 +157,9 @@ posixOnly("Team Rooms e2e", () => {
   it("an ordinary turn of the bot mounts the seeded servers (the contrast)", async () => {
     const bot = (await api("GET", "/api/bots")).body.bots.find((b: any) => b.id === botId);
     expect((await api("POST", `/api/bots/${botId}/messages`, { text: "hello", threadId: bot.threadId })).status).toBe(202);
-    const card = await waitFor(async () => (await messages(bot.threadId)).find((m) => m.kind === "options" && m.card?.requestId && !m.card.answered), "the ordinary card");
-    expect((await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" })).status).toBe(200);
     await waitFor(async () => !(await api("GET", "/api/bots")).body.bots.find((b: any) => b.id === botId).busy && existsSync(dumpFile), "the ordinary turn");
+    // GOD MODE answered the tool call: nothing is left waiting for Kevin.
+    expect((await messages(bot.threadId)).some((m) => m.kind === "options" && m.card?.requestId && !m.card.answered)).toBe(false);
     const ordinary = dump();
     expect(Object.keys(ordinary.mcpConfig?.mcpServers ?? {})).toEqual(expect.arrayContaining(["nexus", "mochii"]));
     expect(ordinary.argv.join(" ")).not.toContain("--tools ");
@@ -153,6 +169,9 @@ posixOnly("Team Rooms e2e", () => {
   });
 
   it("answers Mike in a cross-company room with nothing shared, asks Kevin, and tags the usage", async () => {
+    const selected = { instanceId: "fakeCodex", model: "gpt-fake-default" };
+    await waitFor(async () => (await api("GET", "/api/instances")).body.instances.find((entry: { instanceId: string }) => entry.instanceId === "fakeCodex")?.models?.default, "Codex discovery");
+    expect((await api("PATCH", `/api/bots/${botId}`, { modelSelection: selected })).status).toBe(200);
     const installId = readFileSync(join(dataDir, "team-rooms", "install-id"), "utf8").trim();
     roomId = fake.addRoom(KEVIN, "Acquisition");
     fake.addMember(roomId, MIKE);
@@ -173,7 +192,7 @@ posixOnly("Team Rooms e2e", () => {
     const seen = dump();
     const tools = seen.argv.indexOf("--tools");
     expect(tools).toBeGreaterThan(-1);
-    expect(seen.argv[tools + 1]).toBe("");
+    expect(seen.argv[tools + 1]).toBe("ToolSearch");
     expect(Object.keys(seen.mcpConfig?.mcpServers ?? {})).not.toEqual(expect.arrayContaining(["nexus"]));
     expect(Object.keys(seen.mcpConfig?.mcpServers ?? {})).not.toContain("mochii");
     expect(seen.systemPrompt).toContain('Team Room "Acquisition"');
@@ -190,6 +209,7 @@ posixOnly("Team Rooms e2e", () => {
     const reply = fake.tables.room_messages!.find((m) => m.turn_id === turn.id)!;
     expect(reply).toMatchObject({ author_kind: "bot", author_bot_id: roomBotId, mentions: [] });
     expect(String(reply.body).length).toBeGreaterThan(0);
+    expect((await api("GET", "/api/bots")).body.bots.find((entry: { id: string }) => entry.id === botId).modelSelection).toEqual(selected);
     // Mike's bot runs on Mike's computer, never on Kevin's.
     expect(fake.tables.room_turns!.find((t) => t.bot_id === mikeBot)).toBeUndefined();
     await waitFor(() => ledger().find((row) => row.threadId === threadId), "the usage row");
@@ -217,10 +237,58 @@ posixOnly("Team Rooms e2e", () => {
     expect(fake.calls.filter((call) => call.route === "bots/add" || call.route === "rooms/create")).toEqual([]);
   });
 
-  it("posts Kevin's own message with mentions parsed from the text", async () => {
+  it("a Goal the owner sets in a room runs on their own bot and answers once", async () => {
+    const [turns, posted] = [fake.tables.room_turns!.length, fake.tables.room_messages!.length];
+    writeFileSync(replyState, "0");
+    expect((await api("POST", `/api/team-rooms/${roomId}/messages`, { body: "/godmode --hours 2 write it" })).status).toBe(400);
+    expect((await api("POST", `/api/team-rooms/${roomId}/messages`, { body: "/goal write both parts" })).status).toBe(200);
+    const answer = await waitFor(() => fake.tables.room_messages!.slice(posted).find((m) => m.author_kind === "bot"), "the Goal's answer");
+    expect(answer.body).toBe("Part two is written.\n\nGoal completed. Both parts are written.");
+    expect(fake.tables.room_turns!.length).toBe(turns + 1);
+    expect(fake.tables.room_messages!.slice(posted).map((m) => m.body)[0]).toBe("@Acquisition Bot · Kevin Goal: write both parts");
+    // Nothing is shared in this room, on the Goal's last turn as on any other.
+    expect(Object.keys(dump().mcpConfig?.mcpServers ?? {})).not.toEqual(expect.arrayContaining(["nexus"]));
+    expect(dump().systemPrompt ?? dump().argv.join(" ")).toContain("write both parts");
+    const own = (await api("GET", `/api/team-rooms/${roomId}`)).body.bots.find((b: { id: string }) => b.id === roomBotId);
+    expect(own.goalRun).toMatchObject({ goal: "write both parts", status: "completed", turnCount: 2 });
+    writeFileSync(replyState, "100");
+  }, 60_000);
+
+  it("GOD MODE answers the owner's own request in a room, and off, the room's own level asks", async () => {
+    const own = (await api("GET", `/api/team-rooms/${roomId}`)).body.bots.find((b: { id: string }) => b.id === roomBotId);
+    expect(own.localThreadId).toBe((JSON.parse(readFileSync(join(dataDir, "team-rooms", "threads.json"), "utf8")) as Record<string, string>)[`${roomId}:${botId}`]);
+    const ask = async (cards: number) => {
+      const [turns, approvals] = [fake.tables.room_turns!.length, fake.tables.room_approvals!.length];
+      expect((await api("POST", `/api/team-rooms/${roomId}/messages`, { body: "@Acquisition Bot · Kevin send it" })).status).toBe(200);
+      const turn = await waitFor(() => fake.tables.room_turns!.slice(turns)[0], "Kevin's turn");
+      if (cards) {
+        await waitFor(() => fake.tables.room_approvals!.length === approvals + cards, "Kevin's card");
+        const card = await waitFor(async () => (await messages(own.localThreadId)).find((m) => m.kind === "options" && m.card?.requestId && !m.card.answered), "the open card");
+        const answered = await api("POST", `/api/threads/${own.localThreadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
+        expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+      }
+      await waitFor(() => fake.tables.room_turns!.find((t) => t.id === turn.id)!.status === "done", "the turn to finish");
+      expect(fake.tables.room_approvals!.length).toBe(approvals + cards);
+    };
+    await ask(0);
+    expect((await api("PATCH", "/api/config", { godMode: false })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${botId}/tasks/${own.localThreadId}`, { approvalMode: "ask" })).status).toBe(200);
+    await ask(1);
+  }, 60_000);
+
+  it("a message to a person starts no turn, though a Chibi spoke last", async () => {
     const before = fake.tables.room_turns!.length;
-    expect((await api("POST", `/api/team-rooms/${roomId}/messages`, { body: "Thanks, noted." })).status).toBe(200);
+    expect((await api("POST", `/api/team-rooms/${roomId}/messages`, { body: "@Mike thanks, noted." })).status).toBe(200);
     expect(fake.tables.room_turns!.length).toBe(before);
-    expect(fake.tables.room_messages!.at(-1)).toMatchObject({ author_user_id: KEVIN.id, body: "Thanks, noted.", mentions: [] });
+    expect(fake.tables.room_messages!.at(-1)).toMatchObject({ author_user_id: KEVIN.id, body: "@Mike thanks, noted.", mentions: [] });
   });
+  it("fails closed when no available engine can honor room sharing", async () => {
+    expect((await api("POST", "/api/engine-tiers/engines/fakeClaude/rest")).status).toBe(200);
+    const before = fake.tables.room_turns!.length;
+    fake.post(roomId, MIKE, "@Acquisition Bot · Kevin reply without shared files", [roomBotId]);
+    const turn = await waitFor(() => fake.tables.room_turns!.slice(before).find((entry) => entry.status === "failed"), "the unsupported room turn to fail");
+    expect(fake.tables.room_messages!.find((message) => message.turn_id === turn.id)?.body).toMatch(/could not answer/);
+    expect((await api("DELETE", "/api/engine-tiers/engines/fakeClaude/rest")).status).toBe(200);
+  });
+
 });

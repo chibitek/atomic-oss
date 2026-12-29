@@ -26,8 +26,8 @@
 // before the prompt is sent, and `_meta.isReplay` updates are dropped. Session
 // configuration is the exception: its live updates apply before prompting too.
 import { homedir } from "node:os";
-import { lstat, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { createHash } from "node:crypto";
 
 import { PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, WORKSPACE_CREDENTIAL_ENV } from "../../config.ts";
@@ -62,6 +62,7 @@ import type {
 import { newEventId, newId } from "../../contracts.ts";
 import { augmentedPath } from "../../env-path.ts";
 import { supportsApprovalMode } from "../../../shared/approval-mode.ts";
+import { acpStop } from "../god-mode-stops.ts";
 
 import { appendNative } from "../native.ts";
 import { commandSummary, toolDetailPreview } from "../../tool-summary.ts";
@@ -70,13 +71,17 @@ import { mcpToolRefFromLabel } from "../../../shared/mcp-tool-ref.ts";
 import { isBrokenAntigravityCheckpoint, isAntigravityCheckpointReply } from "../../checkpoint-recovery.ts";
 import { recoveryPromptFor } from "../../resume-recovery.ts";
 import { isModelRejection } from "../retry.ts";
+import { modelFallbackCandidates, offeredModelIds, pinWithFallback } from "./model-fallback.ts";
+export { lowerEffortSiblings, modelFallbackCandidates, offeredModelIds } from "./model-fallback.ts";
 import { engineFailureFromCode, isCredentialDead, isOpaqueRequestRejection, logAuthFailure } from "../../engine-failure.ts";
 import { turnMcpServers } from "../turn-mcp.ts";
 import { volatileNote, volatileSectionsOf, withNote, type DeliveredVolatile } from "../volatile-notes.ts";
 import { sanitizeAcpToolMessage } from "./tool-log.ts";
 import { acpRpcError } from "./rpc-error.ts";
+import { resolveClientPath as resolveClientFilePath, type ClientPathScope } from "./client-path.ts";
 import { sessionMcpServers, type AcpMcpServerLimit } from "./mcp-limit.ts";
 import { failureFields } from "./setup-failure.ts";
+import { acpTokenUsage } from "./usage.ts";
 import { armModeReadback, forgetStaleModeReport, noteModeReport, noteModeUpdate } from "./mode-readback.ts";
 
 /** An agent's error as a provider code: the support's own classifier
@@ -88,24 +93,6 @@ export function classifyAcpError(support: Pick<AcpSupport, "classifyError">, err
   if (code) return code;
   const message = error instanceof Error ? error.message : typeof (error as { message?: unknown })?.message === "string" ? (error as { message: string }).message : "";
   return isCredentialDead(message) ? "invalid_credentials" : undefined;
-}
-
-/** Where a refused model goes: the catalog default first, then whatever the
- * session advertised, then the rest of the catalog. Never the id that was
- * refused, and at most three tries so a dead catalog cannot loop. */
-export function modelFallbackCandidates(
-  requested: string,
-  catalog: ModelCatalog,
-  sessionModels: Array<{ modelId?: string }>,
-): string[] {
-  const ids = [catalog.default, ...sessionModels.map((m) => m.modelId), ...catalog.options.map((o) => o.id)];
-  const out: string[] = [];
-  for (const id of ids) {
-    if (typeof id !== "string" || !id || id === requested || out.includes(id)) continue;
-    out.push(id);
-    if (out.length === 3) break;
-  }
-  return out;
 }
 
 export interface AcpConfig {
@@ -176,6 +163,9 @@ interface AcpSession {
   acp: AcpConnection;
   launch: { command: string; args?: string[] };
   cwd: string;
+  /** what the engine's file tools may reach this turn (client-path.ts);
+   *  refreshed on every turn, because a pooled session outlives its turn */
+  clientScope: ClientPathScope;
   /** the spawn contract — a different one means a fresh process */
   contractKey: string;
   /** the establishment inputs (mcpServers) the live native session was built
@@ -251,6 +241,10 @@ export interface AcpSupport {
    *  CONFIRM the requested model before we prompt: silently running a model
    *  other than the one the picker shows is the failure this guards. */
   selectModel?: { configId: string };
+  /** The models a session's own config options offer this account (null: none listed); the catalog follows them. */
+  modelsFromSession?(configOptions: unknown): ModelCatalog | null;
+  /** The words for an engine that refused every model tried (selectModel): what to do, not just what it said. */
+  describeModelRejection?(requested: string, engineMessage: string): string;
   /** Mutate the child env in place: strip a key, inject a policy. Receives the
    *  instance config so a support can vary with fullAuto. */
   transformEnv?(env: Record<string, string | undefined>, config: AcpConfig, instanceId: string): void;
@@ -296,11 +290,12 @@ export interface AcpSupport {
    *  snapshot share `transformEnv` and must not see a per-turn overlay. */
   applyTurnEnv?(
     env: Record<string, string | undefined>,
-    ctx: { model?: string; requestedModel?: string; fullAuto: boolean },
+    ctx: { model?: string; requestedModel?: string; fullAuto: boolean; engineClass?: SendTurnInput["engineClass"] },
   ): void;
   /** Pick the ACP authenticate methodId from initialize's advertised
-   * authMethods; return null to skip the authenticate step. */
-  pickAuthMethod(authMethods: Array<{ id?: string }>): string | null;
+   * authMethods; return null to skip the authenticate step. `env` is the
+   * environment the agent process was spawned with. */
+  pickAuthMethod(authMethods: Array<{ id?: string }>, env: Record<string, string | undefined>): string | null;
   /** "fail": abort the turn if auth is missing/errors (subscription CLIs).
    *  "continue": proceed anyway (CLIs that work off an ambient login). */
   authFailure: "fail" | "continue";
@@ -718,6 +713,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         env: Record<string, string | undefined>,
         cwd: string,
         contractKey: string,
+        clientScope: ClientPathScope,
       ): AcpSession => {
         const child = spawnCli(launch.command, argv, {
           cwd,
@@ -817,33 +813,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           },
         };
 
-        const resolveClientPath = async (requestPath: unknown): Promise<string> => {
-          if (typeof requestPath !== "string" || !isAbsolute(requestPath)) {
-            throw new Error("ACP file paths must be absolute.");
-          }
-          const workspace = await realpath(cwd).catch(() => resolve(cwd));
-          const requested = resolve(requestPath);
-          const lexical = relative(resolve(cwd), requested);
-          if (lexical === ".." || lexical.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(lexical)) {
-            throw new Error("ACP file path is outside the session workspace.");
-          }
-          const suffix = [basename(requested)];
-          let ancestor = dirname(requested);
-          while (!(await lstat(ancestor).catch(() => null))) {
-            const parent = dirname(ancestor);
-            if (parent === ancestor) throw new Error("ACP file path has no accessible parent.");
-            suffix.unshift(basename(ancestor));
-            ancestor = parent;
-          }
-          const candidate = resolve(await realpath(ancestor), ...suffix);
-          const rel = relative(workspace, candidate);
-          if (rel === ".." || rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(rel)) {
-            throw new Error("ACP file path is outside the session workspace.");
-          }
-          const existing = await lstat(candidate).catch(() => null);
-          if (existing?.isSymbolicLink()) throw new Error("ACP file path cannot be a symbolic link.");
-          return candidate;
-        };
+        // File tools reach what the engine's own shell reaches (client-path.ts):
+        // anywhere on Full access, otherwise the working folder, the folders
+        // linked to the thread and the bot's workspace.
+        const resolveClientPath = (requestPath: unknown): Promise<string> => resolveClientFilePath(requestPath, session.clientScope);
 
         const handleClientFileRequest = async (msg: any): Promise<void> => {
           const fail = (error: unknown) => send({
@@ -1008,6 +981,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             // the driver can honor a session-wide allow either way
             allowSession: !isQuestion && !current.controlsHost ? true : undefined,
             ...(mcpTool ? { mcpTool } : {}),
+            ...(isQuestion ? {} : { stop: acpStop(toolCall, current.turn.cwd) }),
           });
         };
 
@@ -1093,6 +1067,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           launch,
           cwd,
           contractKey,
+          clientScope,
           sessionKey: null,
           sessionId: null,
           sessionConfigResult: null,
@@ -1219,20 +1194,22 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const { threadId } = turn;
         if (turn.approvalMode === "plan" && !supportsApprovalMode(DRIVER_KIND, "plan")) throw new Error("Plan is not available for this engine yet");
         if (active.has(threadId)) throw new Error("a turn is already running on this thread");
-        // Explicit bot modes override legacy instance fullAuto. Otherwise a
-        // legacy Grok bypassPermissions / Cursor --force / Droid auto-high /
-        // Antigravity yolo setting would silently outrank the selector. Calls
-        // that omit approvalMode retain the old adapter-level behavior for
-        // embedders and tests outside the harness.
-        const turnConfig = turn.approvalMode === undefined
-          ? config
-          : { ...config, fullAuto: turn.approvalMode === "full" && supportsApprovalMode(DRIVER_KIND, "full") };
+        // A turn's own mode overrides legacy instance fullAuto, and Atomic
+        // applies Full itself (god-mode-stops.ts), so no engine is handed its
+        // own yolo mode. Calls that omit approvalMode (embedders and tests
+        // outside the harness) keep the old adapter-level behavior.
+        const turnConfig = turn.approvalMode === undefined ? config : { ...config, fullAuto: false };
+        const full = turn.approvalMode === undefined ? config.fullAuto : turn.approvalMode === "full" && supportsApprovalMode(DRIVER_KIND, "full");
         const controlsHost = turn.integrations?.localComputer?.scope === "local-computer";
         if (controlsHost && turnConfig.fullAuto && turn.approvalMode !== "full") {
           throw new Error("local computer control requires interactive provider approvals");
         }
         const turnId = newId();
         const cwd = turn.cwd ?? turnConfig.workspace ?? homedir();
+        const clientScope: ClientPathScope = {
+          roots: [cwd, ...(turn.additionalDirs ?? []), ...(turnConfig.workspace ? [turnConfig.workspace] : [])],
+          unrestricted: full,
+        };
         const env = childEnv(turnConfig);
         if (
           support.requireAuthenticationBeforeSpawn
@@ -1245,7 +1222,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           return { turnId };
         }
         const resolvedModel = support.resolveTurnModel?.(turn.model, env);
-        support.applyTurnEnv?.(env, { model: resolvedModel, requestedModel: turn.model, fullAuto: turnConfig.fullAuto === true });
+        support.applyTurnEnv?.(env, { model: resolvedModel, requestedModel: turn.model, fullAuto: full, engineClass: turn.engineClass });
         // rebinds once if the engine refuses the model and the turn falls back
         let cliTurn =
           resolvedModel !== undefined && resolvedModel !== turn.model
@@ -1287,7 +1264,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         // riding a child spawned under the old env. Hash it so secrets
         // never sit in the key itself.
         const envFingerprint = createHash("sha256").update(JSON.stringify(spawnEnv)).digest("hex").slice(0, 16);
-        const contractKey = JSON.stringify([launch.command, launch.args ?? [], spawnArgs, cwd, turnConfig.fullAuto === true, envFingerprint]);
+        const contractKey = JSON.stringify([launch.command, launch.args ?? [], spawnArgs, cwd, full, envFingerprint]);
         const sessionKey = mcpSessionKey(mcpServers);
 
         if (turn.sessionReset) {
@@ -1300,6 +1277,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           // adoption cancels the idle countdown — a running turn is not quiet
           if (pooled.idleTimer) clearTimeout(pooled.idleTimer);
           pooled.idleTimer = null;
+          pooled.clientScope = clientScope;
           session = pooled;
         } else {
           if (pooled) {
@@ -1308,7 +1286,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             if (pooled.dead) sessions.delete(threadId);
             else closeSession(threadId, "contract");
           }
-          session = openSession(threadId, launch, [...(launch.args ?? []), ...spawnArgs], spawnEnv, cwd, contractKey);
+          session = openSession(threadId, launch, [...(launch.args ?? []), ...spawnArgs], spawnEnv, cwd, contractKey, clientScope);
           sessions.set(threadId, session);
         }
         // `session` rebinds mid-turn: when the establishment retry below
@@ -1428,7 +1406,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 const methods: Array<{ id?: string }> = Array.isArray(session.initResult?.authMethods)
                   ? session.initResult.authMethods
                   : [];
-                const methodId = support.pickAuthMethod(methods);
+                const methodId = support.pickAuthMethod(methods, spawnEnv);
                 if (methodId) {
                   try {
                     await request("authenticate", { methodId }, INIT_TIMEOUT);
@@ -1489,6 +1467,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                         session.sessionKey = sessionKey;
                         noteModeReport(session, result);
                         receiveModelVariants(result);
+                        models = support.modelsFromSession?.(result?.configOptions) ?? models; // what this account is offered, and its own default
                       }
                     },
                   );
@@ -1518,7 +1497,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 // session/new on the replacement child.
                 session.current = null;
                 closeSession(threadId, "reestablish");
-                session = openSession(threadId, launch, [...(launch.args ?? []), ...spawnArgs], spawnEnv, cwd, contractKey);
+                session = openSession(threadId, launch, [...(launch.args ?? []), ...spawnArgs], spawnEnv, cwd, contractKey, clientScope);
                 sessions.set(threadId, session);
                 session.current = current;
                 runtimeAcceptsImages = await handshake();
@@ -1529,6 +1508,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               // one allowed
               sessionAllows.delete(threadId);
               if (cursor) {
+                if (!turn.recoveryText?.trim()) throw new Error(`${support.displayName} session could not be resumed and the turn carries no recovery text to rebuild from`);
                 const recovery = recoveryPromptFor({
                   recoveryText: turn.recoveryText,
                   currentText: turn.text,
@@ -1543,6 +1523,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 session.sessionKey = sessionKey;
                 noteModeReport(session, result);
                 receiveModelVariants(result);
+                models = support.modelsFromSession?.(result?.configOptions) ?? models; // what this account is offered, and its own default
               });
               break;
             }
@@ -1567,20 +1548,29 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               if (support.selectModel) {
                 const { configId } = support.selectModel;
                 selectedModel = modelOf(session.sessionConfigResult);
-                if (cliTurn.model && cliTurn.model !== selectedModel) {
-                  sessionResult = await request(
-                    "session/set_config_option",
-                    { sessionId, configId, value: cliTurn.model },
-                    INIT_TIMEOUT,
-                    receiveModelVariants,
-                  );
-                  selectedModel = modelOf(session.sessionConfigResult);
-                  // an agent that answers OK but keeps its old model is worse than
-                  // one that errors: it burns a paid turn on the wrong thing
-                  if (selectedModel !== cliTurn.model) {
-                    throw new Error(
-                      `${DRIVER_KIND} did not switch to ${cliTurn.model} (still ${selectedModel ?? "unknown"})`,
-                    );
+                const requested = cliTurn.model;
+                if (requested && requested !== selectedModel) {
+                  // An engine that will not run the pinned model (a sign-in that cannot use it, a retired slug) runs the turn on the nearest one it offers, and says so once.
+                  const fell = await pinWithFallback({
+                    requested,
+                    pin: async (model) => {
+                      sessionResult = await request("session/set_config_option", { sessionId, configId, value: model }, INIT_TIMEOUT, receiveModelVariants);
+                      selectedModel = modelOf(session.sessionConfigResult);
+                      // an agent that answers OK but keeps its old model is worse than
+                      // one that errors: it burns a paid turn on the wrong thing
+                      if (selectedModel !== model) throw new Error(`${DRIVER_KIND} did not switch to ${model} (still ${selectedModel ?? "unknown"})`);
+                    },
+                    engineDefault: () => modelOf(session.sessionConfigResult),
+                    candidates: (engineDefault) => modelFallbackCandidates(requested, models, [
+                      ...offeredModelIds(session.sessionConfigResult, configId).map((modelId) => ({ modelId })),
+                      ...(Array.isArray(sessionResult?.models?.availableModels) ? sessionResult.models.availableModels : []),
+                    ], engineDefault),
+                    describe: support.describeModelRejection,
+                  });
+                  if (fell) {
+                    cliTurn = { ...cliTurn, model: fell.model };
+                    selectedModel = fell.model;
+                    emit({ ...base(threadId, turnId), type: "session.model-fallback", requested, model: fell.model, reason: fell.reason });
                   }
                 }
               }
@@ -1689,15 +1679,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             });
             // opencode 1.18.18 reports usage at the result root; grok and
             // gemini put it under _meta. Read both rather than lose the count.
-            const usage = result?.usage ?? result?._meta ?? {};
-            if (typeof usage.inputTokens === "number" || typeof usage.outputTokens === "number") {
-              emit({
-                ...base(threadId, turnId),
-                type: "thread.token-usage.updated",
-                input: usage.inputTokens ?? 0,
-                output: usage.outputTokens ?? 0,
-              });
-            }
+            const usage = acpTokenUsage(result?.usage ?? result?._meta);
+            if (usage) emit({ ...base(threadId, turnId), type: "thread.token-usage.updated", ...usage });
             const reason = result?.stopReason;
             if (reason === "end_turn") {
               if (!state.producedItem && !state.text.trim()) current.emptyReason = await support.explainEmptyTurn?.({ sessionId, since: promptedAt, env });

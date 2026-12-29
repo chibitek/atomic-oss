@@ -36,8 +36,7 @@ describe("Pollinations", () => {
   });
 
   it("comes after every other free model, whatever order the accounts were added in", () => {
-    const choice = resolveLadder([], stored, context([free("pollinations", true), free("groq"), free("cerebras")])).choice;
-    expect(choice?.selection.instanceId).toBe("groq");
+    expect(resolveLadder([], stored, context([free("pollinations", true), free("groq"), free("cerebras")])).choice?.selection.instanceId).toBe("groq");
     expect(resolveLadder([], stored, context([free("pollinations", true)])).choice).toMatchObject({ band: "free", selection: { instanceId: "pollinations" } });
   });
 

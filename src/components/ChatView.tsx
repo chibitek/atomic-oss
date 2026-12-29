@@ -1,4 +1,5 @@
-import { CopyButton } from "./MessageCopyButton";
+import { CopyButton, DownloadReplyButton } from "./MessageCopyButton";
+import { isLongUserMessage, useExpandForSearchHit } from "@/lib/long-messages";
 import { MessageReactions } from "./MessageReactions";
 import { Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -6,22 +7,20 @@ import {
   ArrowDown,
   ChevronLeft,
   ChevronRight,
-  Bug,
-  Crown,
+  PanelRight,
   MessageSquareReply,
-  Monitor,
   Pencil,
   Pin,
   PinOff,
   RefreshCw,
-  Search,
   Square,
   Webhook,
   X,
 } from "lucide-react";
 import { WorkingDots } from "@/components/WorkingIndicator";
+import { Tooltip } from "@/components/Tooltip";
 import { AssistantSenderLabel, assistantSenderName } from "@/components/AssistantSenderLabel";
-import { MessageActions, messageActionClass } from "@/components/MessageActions";
+import { MessageActions, messageActionClass, messageBubbleCapClass } from "@/components/MessageActions";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { useCaptionChrome, useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { cachedInput, cachedKnown, contextChip, contextDetail, contextShare, costCaption, formatTokens, formatUsd, headlineTokens, hasFiniteCost, lastTurnDetail, usageChip, usageDetail } from "@/lib/usage";
@@ -69,7 +68,7 @@ import { ReplyQuote } from "./ReplyQuote";
 import { BotInterviewCard } from "./BotInterview";
 import { MarketplaceCard } from "./MarketplaceCard";
 import { SecretRequestCard } from "./SecretRequestCard";
-import { CheckInCard } from "./CheckInCard";
+import { CheckInCard } from "./CheckInCard"; import { SwarmCard } from "./SwarmCard";
 import { hasRoutineExecutionTask, RoutineRunCard } from "./RoutineRunCard";
 import { AttachmentGallery, collectMessageFiles } from "./AttachmentGallery";
 import { ScreenFrame } from "./ScreenFrame";
@@ -77,16 +76,14 @@ import { CompactionChip, DigestChip, SessionDivider } from "./DigestChip";
 import { RenameTitle } from "./RenameTitle";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { BotActivityPicker, TaskPicker } from "./TaskPicker";
-import { RecentConversations, ThreadHistoryButton } from "./ThreadHistory";
+import { RecentConversations } from "./ThreadHistory";
 import { ChibiHello, chibiHelloDue } from "./setup/ChibiHello";
 import { BotIntroSummary } from "./BotIntroSummary";
 import { ThreadModelControls } from "./ThreadModelControls";
-import { ShareToTeamRoomButton } from "@/components/TeamRoomsPage";
-import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
-import { ThreadReposChip } from "./Repos";
-
+import { ChatMoreOptions } from "./ChatMoreOptions";
 import { SpeakButton } from "./SpeakButton";
 import { CallButton, CallOverlay } from "./CallView";
+import { AtomicLiveButton } from "./AtomicLiveButton";
 import { effectivePlace, toolPlace, type EffectivePlace } from "@/lib/place";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -94,14 +91,13 @@ import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { useFocusMessage } from "@/lib/focus-message";
 import { groupTranscript } from "@/lib/activity-runs";
 import { ActivityRun } from "./ActivityRun";
-import { GoalBar } from "./GoalBar";
 import { GoalRunCard } from "./GoalRunCard";
 import { DaySeparator } from "./DaySeparator";
 import { TurnNarrationRun } from "./TurnNarrationRun";
 import { webhookMessageView } from "@/lib/webhook-message";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { BOTTOM_FOLLOW_THRESHOLD, shouldResumeBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
-import { useComposerDockPad } from "@/lib/composer-dock";
+import { TRANSCRIPT_GAP, useComposerDockPad } from "@/lib/composer-dock";
 import {
   TRANSCRIPT_WINDOW_SIZE,
   expandWindowStart,
@@ -111,10 +107,6 @@ import {
 } from "@/lib/transcript-window";
 import { appendComposerDraft, useReplyDraft } from "@/lib/drafts";
 
-/** Long user messages collapse behind a fade so pasted walls of text don't
- * bury the conversation; bots get full markdown. */
-const USER_COLLAPSE_CHARS = 600;
-const USER_COLLAPSE_LINES = 8;
 const noop = () => {};
 
 /** A failed turn: a real error block with a retry, not a truncated pill.
@@ -298,9 +290,9 @@ function Bubble({
   const webhookView = user ? webhookMessageView(text) : null;
   const attachments = user && !webhookView ? splitTranscriptAttachments(text) : null;
   const visibleText = webhookView?.task ?? attachments?.display ?? text;
-  const hasAttachments = Boolean(attachments && (attachments.images.length || attachments.files.length));
-  const collapsible =
-    user && !webhookView && !expanded && (visibleText.length > USER_COLLAPSE_CHARS || visibleText.split("\n").length > USER_COLLAPSE_LINES);
+  const hasAttachments = Boolean(attachments && (attachments.images.length || attachments.files.length || attachments.pointed));
+  const collapsible = user && !webhookView && !expanded && isLongUserMessage(visibleText);
+  useExpandForSearchHit(state.focusMessage, bot.threadId, message.id, collapsible, setExpanded);
 
   if (user && editing && !webhookView && !hasAttachments) {
     return (
@@ -363,9 +355,9 @@ function Bubble({
             </button>
           </MessageActions>
         )}
-        <div
+        <div data-chat-bubble
           className={cn(
-            "w-fit max-w-[min(42rem,78%)] rounded-2xl text-[15px] leading-relaxed",
+            "w-fit rounded-2xl text-[15px] leading-relaxed", messageBubbleCapClass(user ? "user" : "bot"),
             emerging && "turn-answer",
             user && webhookView
               ? "overflow-hidden border border-accent/25 bg-card text-ink shadow-[0_10px_30px_rgba(0,0,0,0.18)]"
@@ -403,7 +395,7 @@ function Bubble({
             </div>
           ) : user ? (
             <>
-              {attachments && <AttachmentGallery images={attachments.images} files={attachments.files} message={{ threadId: bot.threadId, messageId: message.id }} eager={eagerAttachments} className={!visibleText ? "mb-0" : undefined} />}
+              {attachments && <AttachmentGallery pointed={attachments.pointed} images={attachments.images} files={attachments.files} message={{ threadId: bot.threadId, messageId: message.id }} eager={eagerAttachments} className={!visibleText ? "mb-0" : undefined} />}
               {visibleText && (
                 <div
                   className={cn("chat-text", collapsible && "max-h-40 overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]")}
@@ -440,7 +432,7 @@ function Bubble({
         </div>
         {!user && (
           <MessageActions side="bot" forceOpen={viewRaw || speaking}>
-            {text && <CopyButton text={text} className="opacity-100" />}
+            {text && <CopyButton text={text} className="opacity-100" />}{text.trim() && <DownloadReplyButton text={text} author={peer?.name ?? bot.name} at={message.at} />}
             {text && <RawToggleAction active={viewRaw} onToggle={() => setViewRaw((r) => !r)} className="opacity-100" />}
             {message.kind === "text" && text && !peer && (
               <SpeakButton text={text} botId={bot.id} messageId={message.id} voiceId={bot.voice} className="opacity-100" />
@@ -724,12 +716,12 @@ const MessagesList = memo(function MessagesList({
         const row = (() => {
           // Structured cards retain a plain-text fallback for older clients.
           if (m.checkIn) return <CheckInCard data={m.checkIn} onOpen={(target) => openNotificationTarget(dispatch, target, state)} />;
-          if (m.botInterview) return <BotInterviewCard botId={bot.id} threadId={bot.threadId} message={m} />;
+          if (m.swarm) return <SwarmCard card={m.swarm} />; if (m.botInterview) return <BotInterviewCard botId={bot.id} threadId={bot.threadId} message={m} />;
           switch (m.kind) {
             case "secret":
               return m.secret ? <SecretRequestCard botId={bot.id} threadId={bot.threadId} message={m} /> : null;
             case "marketplace":
-              return m.marketplace ? <MarketplaceCard message={m} /> : null;
+              return m.marketplace ? <MarketplaceCard message={m} botId={bot.id} /> : null;
             case "options": {
               // a live permission ask gets the approval box; a structured
               // ask gets the question box; anything else keeps the list
@@ -1000,7 +992,7 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
   const lastUserMessageHasAttachments = useMemo(() => {
     if (!lastUserMessage?.text) return false;
     const attached = splitTranscriptAttachments(lastUserMessage.text);
-    return attached.images.length > 0 || attached.files.length > 0;
+    return attached.images.length > 0 || attached.files.length > 0 || attached.pointed !== undefined;
   }, [lastUserMessage]);
 
   // Mascot while the turn works. Streaming stays invisible — when the reply
@@ -1197,28 +1189,29 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
       <div
         style={headerDragStyle}
         className={cn(
-          // @container so the chips on the right can fold to icon bubbles
-          // when the column is narrow (side panel open, small window)
-          "@container/chathead flex items-center justify-between px-5 py-3",
+          // @container so the chips on the right can fold to icon bubbles when
+          // narrow; overflow-x-clip keeps an over-wide row off a docked panel.
+          "@container/chathead flex items-center justify-between overflow-x-clip px-5 py-3",
           // Room for the drawer button, which overlays this corner below md.
           "pl-11 md:pl-5",
         )}
       >
         <div className="flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1" style={headerNoDragStyle}>
-          <button
-            onClick={() => dispatch({ type: "toggleSettings", open: true })}
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg hover:bg-raised/50"
-            title={t("chat.openProfile")}
-            aria-label={t("chat.openProfileAria", { name: bot.name })}
-          >
-            <BotAvatar
-              bot={bot}
-              state={stateForBot({ ...bot, messages })}
-              size={28}
-              motion={mascotMotion?.kind ?? "none"}
-              motionKey={mascotMotion?.nonce ?? 0}
-            />
-          </button>
+          <Tooltip label={t("chat.openProfile")} className="shrink-0">
+            <button
+              onClick={() => dispatch({ type: "toggleSettings", open: true })}
+              className="flex size-10 shrink-0 items-center justify-center rounded-lg hover:bg-raised/50"
+              aria-label={t("chat.openProfileAria", { name: bot.name })}
+            >
+              <BotAvatar
+                bot={bot}
+                state={stateForBot({ ...bot, messages })}
+                size={28}
+                motion={mascotMotion?.kind ?? "none"}
+                motionKey={mascotMotion?.nonce ?? 0}
+              />
+            </button>
+          </Tooltip>
           <RenameTitle
             value={bot.name}
             locked={Boolean(bot.builtin)}
@@ -1236,11 +1229,6 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
             className="truncate text-[15px] font-semibold text-ink"
             inputClassName="max-w-[220px] rounded bg-inset px-1.5 py-0.5 text-[15px] font-semibold"
           />
-          {bot.chiefOfStaff && (
-            <span className="flex items-center gap-1 rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">
-              <Crown size={11} /> {t("chat.chiefOfStaff")}
-            </span>
-          )}
           {bot.personal && <PersonalBadge />}
           <TaskPicker bot={bot} />
           {bot.busy && <WorkingDots className="text-ink-secondary" />}
@@ -1253,65 +1241,36 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
           // buttons clear the 26px overlay while the rest of the layout stays.
           style={controlsShiftStyle}
         >
-          <ThreadHistoryButton bot={bot} open={historyOpen} onOpenChange={setHistoryOpen} />
-          <button
-            onClick={() => setFindOpen((open) => !open)}
-            aria-label={t("chat.find")}
-            aria-pressed={findOpen}
-            className={cn(
-              "rounded-md p-1.5 hover:bg-raised",
-              findOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
-            )}
-            title={t("chat.findShortcut")}
-          >
-            <Search size={18} />
-          </button>
-          <ExportTranscriptMenu
-            title={bot.name}
-            messages={messages}
-            botName={bot.name}
-          />
-          <ShareToTeamRoomButton bot={bot} />
           {(bot.busy || bot.waitingForTeammates) && (
-            <button
+            <Tooltip label={t("chat.stopTurn")}><button
               onClick={() => dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId })}
               className={cn(
                 "flex items-center gap-1.5 rounded-full border border-hairline/40 bg-raised/60 px-2.5 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink",
                 COMPACT_BUBBLE,
               )}
-              title={t("chat.stopTurn")}
             >
               <Square size={12} className="fill-current" />
               <span className="@max-4xl/chathead:hidden">{t("chat.stop")}</span>
-            </button>
+            </button></Tooltip>
           )}
-          {!remoteClient && <ThreadReposChip kind="bot" parent={bot} thread={bot.tasks?.find((task) => task.threadId === bot.threadId)} />}
           <UsageChip bot={bot} />
           {!remoteClient && <ThreadModelControls key={bot.threadId} bot={bot} />}
-          <CallButton bot={bot} />
-          <button
-            data-tour="computer"
-            onClick={() => dispatch({ type: "toggleComputer" })}
-            className={cn(
-              "rounded-md p-1.5 hover:bg-raised",
-              state.computerOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
-            )}
-            title={t("chat.computer")}
-          >
-            <Monitor size={18} />
-          </button>
-          {!remoteClient && <button
-            onClick={() => dispatch({ type: "toggleInspector" })}
-            aria-label={t("chat.inspector")}
-            aria-pressed={state.inspectorOpen}
-            className={cn(
-              "rounded-md p-1.5 hover:bg-raised",
-              state.inspectorOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
-            )}
-            title={t("chat.inspectorHint")}
-          >
-            <Bug size={18} />
-          </button>}
+          <ChatMoreOptions bot={bot} messages={messages} remoteClient={remoteClient} historyOpen={historyOpen}
+            onHistoryChange={setHistoryOpen} findOpen={findOpen} onFind={() => setFindOpen(value => !value)} />
+          <CallButton bot={bot} />{!remoteClient && <AtomicLiveButton bot={bot} />}
+          {!remoteClient && (
+            <Tooltip label={t("chat.inspectorHint")} align="end"><button
+              onClick={() => dispatch({ type: "toggleInspector" })}
+              aria-label={t("chat.inspector")}
+              aria-pressed={state.inspectorOpen}
+              className={cn(
+                "rounded-md p-1.5 hover:bg-raised",
+                state.inspectorOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
+              )}
+            >
+              <PanelRight size={18} />
+            </button></Tooltip>
+          )}
         </div>
       </div>
 
@@ -1348,12 +1307,12 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
       />
 
 
-      {/* Messages + composer share one pane so bubbles scroll into the pill
-          instead of dying on a rectangular clip above a black dock. */}
-      <div className="relative min-h-0 flex-1">
+      {/* The dock takes its own space, so its notices and queued messages
+          never overlap the scrolling transcript. No fill around the pill. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={scrollRef}
-        className="h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-5 [overflow-anchor:none]"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-5 [overflow-anchor:none]"
         onPointerDown={(e) => {
           // grabbing the scrollbar is a scroll gesture too — the lane lives
           // past the content box (clientWidth excludes it)
@@ -1387,7 +1346,7 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
         <div
           ref={transcriptRef}
           className="flex w-full flex-col gap-3"
-          style={{ paddingBottom: composerDock.pad }}
+          style={{ paddingBottom: TRANSCRIPT_GAP }}
           role="log"
           aria-live="polite"
           aria-label={t("chat.conversationWith", { name: bot.name })}
@@ -1464,7 +1423,7 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
           onClick={jumpToLatest}
           aria-label={t("chat.jumpToLatestAria")}
           className="animate-pop-in absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-hairline/40 bg-raised px-3 py-1.5 text-[12.5px] text-ink shadow-lg hover:bg-raised-hover"
-          style={{ bottom: composerDock.height }}
+          style={{ bottom: composerDock.height + 8 }}
         >
           <ArrowDown size={13} /> {t("chat.jumpToLatest")}
         </button>
@@ -1474,13 +1433,13 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
           request can restore the old task without spilling into the newly
           selected one. ArrowUp-to-edit stays gated on busy because editing
           rewinds the thread, which a live turn forbids (the server 409s it). */}
-      <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2]">
+      <div ref={composerDockRef} className="relative z-[2] shrink-0">
       {/* The bot's run in this ask as a checklist, once it is worth one (a
           verified step, or more than one command). Save fills this thread's
           composer with the run and the person's request and hands the caret
           over; the person adds context and sends — nothing is sent from
           here. In the dock so its height is measured with the composer's:
-          the transcript pad, the jump pill and bottom-follow all move with
+          the jump pill and bottom-follow move with
           it. */}
       {lastRunStep && showRun(recordedRun) && runDismissed.get(transcriptKey) !== lastRunStep.id && (
         <div className="flex justify-end px-5 pb-2">
@@ -1497,7 +1456,6 @@ export function ChatView({ bot: profile, stage, feed }: { bot: Bot; stage?: Reac
           />
         </div>
       )}
-      {!feed && <GoalBar messages={messages} bot={bot} />}
       <SubscriptionBotNotice bot={bot} />
       <Composer
         key={bot.threadId}
@@ -1545,15 +1503,14 @@ function UsageChip({ bot }: { bot: Bot }) {
   const short = hasFiniteCost(usage.costUsd) ? formatUsd(usage.costUsd) : formatTokens(headlineTokens(usage));
   const ctx = contextChip(usage);
   return (
-    <button
+    <Tooltip label={detail}><button
       onClick={() => dispatch({ type: "toggleSettings", open: true, section: "usage" })}
       className="whitespace-nowrap rounded-full border border-hairline/40 bg-raised/60 px-2.5 py-1 text-[12px] tabular-nums text-ink-secondary hover:bg-raised hover:text-ink @max-4xl/chathead:px-2"
-      title={detail}
       data-testid="usage-chip"
     >
       <span className="@max-4xl/chathead:hidden">{text}</span>
       <span className="hidden @max-4xl/chathead:inline">{short}</span>
       {ctx && <span className={cn("ml-1.5 @max-4xl/chathead:hidden", share?.tone === "danger" ? "text-danger" : share?.tone === "warning" ? "text-warning" : "")} data-testid="usage-context">{ctx}</span>}
-    </button>
+    </button></Tooltip>
   );
 }

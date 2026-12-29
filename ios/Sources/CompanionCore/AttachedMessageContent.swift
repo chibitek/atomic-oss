@@ -68,6 +68,12 @@ public struct AttachedMessageContent: Hashable, Sendable {
             } else if let attachment = attachmentTag(in: line) {
                 attachments.append(attachment)
                 consumedTransportTag = true
+            } else if let label = firstCapture(of: pointedScreenExpression, in: line),
+                      let end = source.range(of: "\n</pointed-screen>", range: lineEnd..<source.endIndex) {
+                // Show and tell's block is for the bot; the person sees what they pointed at.
+                visible.append("[\(label)]")
+                cursor = end.upperBound
+                continue
             } else if let openingHTMLBlock = htmlBlockStarting(in: line) {
                 htmlBlock = openingHTMLBlock
             }
@@ -166,6 +172,9 @@ public struct AttachedMessageContent: Hashable, Sendable {
         "tr", "track", "ul",
     ].joined(separator: "|")
 
+    private static let pointedScreenExpression = try! NSRegularExpression(
+        pattern: #"^<pointed-screen label="([^"<>\r\n]{1,200})">$"#
+    )
     private static let pastedTextStartExpression = try! NSRegularExpression(
         pattern: #"^ {0,3}<pasted-text(?:[\t >]|$)"#,
         options: .caseInsensitive

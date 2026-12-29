@@ -73,8 +73,11 @@ only after the full tool-result batch is appended does a separate image message
 carry labelled screenshots. Image data is not copied into text tool previews.
 Computer-enabled MCP transports accept frames up to 32 MiB for screenshots;
 ordinary text-only transports retain their 2 MiB limit. Each image is bounded to
-20 MiB, with 32 MiB of encoded images retained across the whole turn, including
-user attachments. Exceeding the turn budget stops without replaying an operation.
+20 MiB, with 32 MiB of encoded images retained at once, including user
+attachments. Exceeding the budget stops without replaying an operation. Only the
+three newest screenshot batches stay in the conversation; a note replaces the
+images in older ones. A turn with a computer or browser may make up to 100 model
+calls and 200 tool calls; any other turn stops at 16 and 32.
 Remote image/computer connections require HTTPS; local loopback HTTP is allowed.
 Image-bearing completion requests do not follow redirects. Custom text MCP
 servers retain their 2 MiB transport cap even in computer-enabled sessions.

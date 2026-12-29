@@ -44,12 +44,12 @@
       {
         "bytes": 5218447,
         "file": "assets/page-03-1779243686348-eb642d26-a435-4dff-bb2f-0003b03f70.png",
-        "original_url": "https://wypspaektjjiccarxrgy.supabase.co/storage/v1/object/public/generated-page-media/302e86e0-80d8-4ba5-82e8-004220675655/2026-05-20/1779243686348-eb642d26-a435-4dff-bb2f-0003b03f706d.png"
+        "original_url": "https://storage.example.invalid/storage/v1/object/public/generated-page-media/302e86e0-80d8-4ba5-82e8-004220675655/2026-05-20/1779243686348-eb642d26-a435-4dff-bb2f-0003b03f706d.png"
       },
       {
         "bytes": 4404485,
         "file": "assets/page-04-1779243717410-ddca821f-6595-4a25-8269-cc90ddb2c1.png",
-        "original_url": "https://wypspaektjjiccarxrgy.supabase.co/storage/v1/object/public/generated-page-media/302e86e0-80d8-4ba5-82e8-004220675655/2026-05-20/1779243717410-ddca821f-6595-4a25-8269-cc90ddb2c1af.png"
+        "original_url": "https://storage.example.invalid/storage/v1/object/public/generated-page-media/302e86e0-80d8-4ba5-82e8-004220675655/2026-05-20/1779243717410-ddca821f-6595-4a25-8269-cc90ddb2c1af.png"
       },
       {
         "bytes": 407279,
@@ -83,11 +83,11 @@
     "skipped": [
       {
         "reason": "over-5mb",
-        "url": "https://wypspaektjjiccarxrgy.supabase.co/storage/v1/object/public/generated-page-media/302e86e0-80d8-4ba5-82e8-004220675655/2026-05-20/1779243654120-270ef285-2ef0-482f-9961-90ad2d30603a.png"
+        "url": "https://storage.example.invalid/storage/v1/object/public/generated-page-media/302e86e0-80d8-4ba5-82e8-004220675655/2026-05-20/1779243654120-270ef285-2ef0-482f-9961-90ad2d30603a.png"
       },
       {
         "reason": "over-5mb",
-        "url": "https://wypspaektjjiccarxrgy.supabase.co/storage/v1/object/public/generated-page-media/302e86e0-80d8-4ba5-82e8-004220675655/2026-05-20/1779243884373-c6bdef42-f3eb-47e3-9186-1ff57dd4346e.mp4"
+        "url": "https://storage.example.invalid/storage/v1/object/public/generated-page-media/302e86e0-80d8-4ba5-82e8-004220675655/2026-05-20/1779243884373-c6bdef42-f3eb-47e3-9186-1ff57dd4346e.mp4"
       }
     ]
   }

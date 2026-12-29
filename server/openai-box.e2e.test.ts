@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 
@@ -74,12 +75,16 @@ it("keeps the selected API model for direct, group and scheduled Box turns and p
       if (scenario === "held") await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "take" });
       await api("POST", `/api/threads/${scenario === "group" ? group.threadId : bot.activeTaskId}/respond`, { requestId: card.requestId, behavior: "allow" });
       const settled = await control(["wait", ...destination, "--timeout", "20"]);
-      expect(settled.status).toBe(scenario === "held" ? "failed" : "settled");
+      // A click the person's control blocked is a failed tool row; the model
+      // answered knowing it, so the turn itself is done.
+      expect(settled.status).toBe("settled");
       expect(requests.slice(before)).toHaveLength(2);
       expect(requests.slice(before).every(request => request.model === "chosen-vision-model")).toBe(true);
       const followup = requests[before + 1].messages;
       if (scenario === "held") {
         expect(followup.at(-1).content).toContain("NOT performed");
+        const { bots } = await api("GET", "/api/bots");
+        expect(bots.find((item: { id: string }) => item.id === bot.id).messages.some((message: { tool?: { ok?: boolean } }) => message.tool?.ok === false)).toBe(true);
         await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" });
       } else {
         expect(followup.at(-1).content[1].type).toBe("image_url");
@@ -123,6 +128,13 @@ it("keeps the selected API model for direct, group and scheduled Box turns and p
     await api("PATCH", "/api/config", { openaiCompat: { key: "", url: origin + "/v1", model: "other-default" } });
     await expectBlockedRun(/target bot's model engine is not ready/i);
     await api("PATCH", "/api/config", { openaiCompat: { key: "synthetic-model-key", url: origin + "/v1", model: "other-default" } });
+    await expect.poll(async () => {
+      const described = await api("GET", "/api/instances");
+      const state = described.instances.find((item: { instanceId: string; snapshot?: { state?: string } }) => item.instanceId === "openaiCompat")?.snapshot?.state ?? "missing";
+      if (state === "available") return state;
+      const fleet = readFileSync(fixture.info.logPath, "utf8").split("\n").filter((line) => line.includes("[fleet]")).slice(-4).join(" || ");
+      return `${state} | ${fleet}`;
+    }, { timeout: 15_000 }).toBe("available");
     boxOffline = true;
     await expectBlockedRun(/cloud computer could not be checked/i);
   } finally {

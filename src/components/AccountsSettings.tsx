@@ -41,7 +41,8 @@ const FAMILY_LABEL: Record<AccountToolFamily, LocaleKey> = {
   outlookCalendar: "accounts.family.outlookCalendar",
   onedrive: "accounts.family.onedrive",
   appleCalendar: "accounts.family.appleCalendar",
-  appleReminders: "accounts.family.appleReminders",
+  appleCalendarWrite: "accounts.family.appleCalendarWrite",
+  appleReminders: "accounts.family.appleReminders", appleRemindersWrite: "accounts.family.appleRemindersWrite",
   appleContacts: "accounts.family.appleContacts",
   icloudDrive: "accounts.family.icloudDrive",
 };
@@ -54,22 +55,27 @@ const FAMILY_WHY: Partial<Record<AccountToolFamily, LocaleKey>> = {
   calendar: "accounts.why.calendar",
   drive: "accounts.why.drive",
   appleCalendar: "accounts.why.appleCalendar",
-  appleReminders: "accounts.why.appleReminders",
+  appleCalendarWrite: "accounts.why.appleCalendarWrite",
+  appleReminders: "accounts.why.appleReminders", appleRemindersWrite: "accounts.why.appleRemindersWrite",
   appleContacts: "accounts.why.appleContacts",
   icloudDrive: "accounts.why.icloudDrive",
 };
 
 /** One account's Google features: each is off until the person turns it on,
  * and turning one on opens Google's page asking for that permission alone. */
-export function FamilyList({ account, busy, onTurnOn }: {
+export function FamilyList({ account, busy, onTurnOn, onTurnOnAll }: {
   account: ConnectedAccount;
   busy: boolean;
   onTurnOn: (family: AccountToolFamily) => void;
+  /** Turn on every feature still off with one Google page. */
+  onTurnOnAll?: (families: AccountToolFamily[]) => void;
 }) {
-  const families = incrementalFamilies(account.provider);
+  const families = (account.families ?? account.families ?? incrementalFamilies(account.provider));
   if (!families.length) return null;
   const missing = new Set(account.missing ?? []);
+  const off = families.filter((family) => missing.has(family));
   return (
+    <>
     <ul className="mt-2 flex flex-col gap-1.5" data-account-families>
       {families.map((family) => {
         const on = !missing.has(family);
@@ -92,6 +98,13 @@ export function FamilyList({ account, busy, onTurnOn }: {
         );
       })}
     </ul>
+    {onTurnOnAll && off.length > 1 && (
+      <button type="button" onClick={() => onTurnOnAll(off)} disabled={busy || account.status !== "ok"}
+        className="mt-2 text-[11.5px] text-accent hover:underline disabled:no-underline disabled:opacity-50" data-account-turn-on-all>
+        {t("accounts.turnOnAll")}
+      </button>
+    )}
+    </>
   );
 }
 
@@ -125,12 +138,13 @@ export function ProviderBadge({ provider }: { provider: AccountProviderId }) {
   );
 }
 
-export function AccountRow({ account, busy, onReconnect, onTurnOn, onRemove, personal, onPersonal }: {
+export function AccountRow({ account, busy, onReconnect, onTurnOn, onTurnOnAll, onRemove, personal, onPersonal }: {
   account: ConnectedAccount;
   busy: boolean;
   onReconnect: () => void;
   /** Ask Google for one more family on this account. */
   onTurnOn: (family: AccountToolFamily) => void;
+  onTurnOnAll?: (families: AccountToolFamily[]) => void;
   onRemove: () => void;
   /** Marked Personal (shared/personal-bot.ts): only the Private Bot may use it. */
   personal?: boolean;
@@ -157,7 +171,7 @@ export function AccountRow({ account, busy, onReconnect, onTurnOn, onRemove, per
             {t("accounts.missing", { services: unticked.map((family) => t(FAMILY_LABEL[family])).join(", ") })}
           </div>
         ) : null}
-        {incremental && <FamilyList account={account} busy={busy} onTurnOn={onTurnOn} />}
+        {incremental && <FamilyList account={account} busy={busy} onTurnOn={onTurnOn} onTurnOnAll={onTurnOnAll} />}
       </div>
       <div className="flex shrink-0 items-center gap-2 text-[12px]">
         {onPersonal && (
@@ -227,7 +241,7 @@ export function ProviderCard({ provider, storageReady, onChanged, personalIds, o
   };
 
   /** Sign in, or (with `more`) ask Google for more families on an account. */
-  const connect = async (more?: { families: AccountToolFamily[]; accountId: string }) => {
+  const connect = async (more?: { families?: AccountToolFamily[]; accountId: string }) => {
     if (starting || session) return;
     setStarting(true);
     setError(null);
@@ -278,8 +292,9 @@ export function ProviderCard({ provider, storageReady, onChanged, personalIds, o
             {provider.accounts.length > 0 && (
               <div className="divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">
                 {provider.accounts.map((account) => (
-                  <AccountRow key={account.id} account={account} busy={busy || Boolean(session)} onReconnect={() => void connect()} onRemove={() => setRemoving(account)}
+                  <AccountRow key={account.id} account={account} busy={busy || Boolean(session)} onReconnect={() => void connect({ accountId: account.id })} onRemove={() => setRemoving(account)}
                     onTurnOn={(family) => void connect({ families: [family], accountId: account.id })}
+                    onTurnOnAll={(families) => void connect({ families, accountId: account.id })}
                     personal={personalIds?.includes(account.id)} onPersonal={onPersonal && ((value) => onPersonal(account.id, value))} />
                 ))}
               </div>

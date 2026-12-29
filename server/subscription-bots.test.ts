@@ -174,7 +174,7 @@ describe("making the bots", () => {
     expect(accountLabelRemainder(claude, "Claude Work")).toBe("Work");
     expect(accountLabelRemainder(subscriptionProvider("chatgpt")!, "ChatGPT (Codex)")).toBeUndefined();
     expect(accountLabelRemainder(gemini, "Antigravity")).toBeUndefined();
-    expect(companyFromEmail("erick.grau@example.invalid")).toBe("Chibitek");
+    expect(companyFromEmail("support@example.invalid")).toBe("Example");
     expect(companyFromEmail("someone@gmail.com")).toBeUndefined();
     expect(subscriptionBotName({ provider: claude, owner: "company", siblings: true, organization: "someone@x.com's Organization", email: "me@acme.io" }, [])).toBe("Claude (Acme)");
     expect(subscriptionBotName({ provider: claude, owner: "company", siblings: true }, [])).toBe("Claude (Company)");

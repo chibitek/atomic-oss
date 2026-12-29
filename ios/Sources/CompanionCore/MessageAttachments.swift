@@ -62,7 +62,9 @@ public enum AttachmentPolicy {
     public static let maximumItems = 4
     public static let maximumTotalBytes = 50 * 1_024 * 1_024
     public static let maximumImageBytes = 10 * 1_024 * 1_024
-    public static let maximumFileBytes = 25 * 1_024 * 1_024
+    /// The room storage's own limit for one file in a Team Room or Channel.
+    public static let maximumTeamRoomFileBytes = 25 * 1_024 * 1_024
+    public static let maximumFileBytes = 1_024 * 1_024 * 1_024
 
     public static let imageMIMETypes: Set<String> = [
         "image/png", "image/jpeg", "image/gif", "image/webp",
@@ -150,6 +152,7 @@ public enum AttachmentPolicy {
 public enum LocalMessageLink: Equatable, Sendable {
     case web(URL)
     case thread(ThreadRef)
+    case marketplace(MarketplaceDestination)
     case desktopFile(path: String)
 
     public static func resolve(_ rawValue: String) -> LocalMessageLink? {
@@ -182,6 +185,18 @@ public enum LocalMessageLink: Equatable, Sendable {
                   let scheme = components.scheme?.lowercased()
             else { return nil }
             if scheme == "chibi" {
+                if components.host == "marketplace" {
+                    guard components.user == nil, components.password == nil, components.port == nil,
+                          components.fragment == nil, components.path.isEmpty || components.path == "/" else { return nil }
+                    let items = components.queryItems ?? []
+                    guard items.allSatisfy({ $0.name == "q" || $0.name == "server" }),
+                          Set(items.map(\.name)).count == items.count,
+                          items.allSatisfy({ $0.value != nil && !$0.value!.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) })
+                    else { return nil }
+                    let query = items.first(where: { $0.name == "q" })?.value ?? ""
+                    guard query.count <= 300 else { return nil }
+                    return .marketplace(MarketplaceDestination(query: query))
+                }
                 guard components.host == "thread", components.user == nil,
                       components.password == nil, components.port == nil,
                       components.fragment == nil,

@@ -8,7 +8,7 @@ import { StikiSignInView, stikiSignedInLine } from "./StikiSignInSettings";
 const view = (state: Parameters<typeof StikiSignInView>[0]["state"]) =>
   renderToStaticMarkup(createElement(StikiSignInView, { state, busy: false, onSignIn: () => {}, onCancel: () => {}, onSignOut: () => {} }));
 
-describe("Sign in with Chibitek", () => {
+describe("Sign in with chieOS", () => {
   it("offers Google and Microsoft when signed out", () => {
     const markup = view({ status: "signedOut", provider: null, error: null });
     expect(markup).toContain(en["settings.stiki.title"]);
@@ -22,11 +22,13 @@ describe("Sign in with Chibitek", () => {
     const markup = view({ status: "signedIn", provider: "google", error: null, name: "Mike Smith", orgName: "Chibitek" });
     expect(markup).toContain("Signed in as Mike Smith, Chibitek");
     expect(markup).toContain(en["settings.stiki.signOut"]);
+    expect(markup).toContain("chieOS apps, including Nexus and Mochii");
+    expect(markup).not.toContain("Subscribe to chieOS?");
   });
 
   it("explains an unverified company in plain words", () => {
     const markup = view({ status: "signedOut", provider: null, error: "unverifiedIdentity" });
     expect(markup).toContain("verify this account");
-    expect(en["settings.stiki.error.unverifiedIdentity"]).toBe("Chibitek couldn't verify this account's company. Use your work account.");
+    expect(en["settings.stiki.error.unverifiedIdentity"]).toBe("chieOS couldn't verify this account's company. Use your work account.");
   });
 });

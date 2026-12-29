@@ -44,6 +44,7 @@ beforeAll(async () => {
   fixture = await launchVerificationServer();
   data = fixture.info.dataDir;
   base = fixture.info.url;
+  expect((await fetch(base + "/api/config", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ features: { allBotCollaboration: true } }) })).ok).toBe(true);
 }, 30_000);
 
 afterAll(async () => {

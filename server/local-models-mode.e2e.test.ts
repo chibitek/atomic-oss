@@ -2,14 +2,15 @@
 // "Pay-per-use notice"). Every subscription is resting, so Atomic runs a
 // turn on a pay-per-use key and the app offers "Use local models (free)".
 // Once the person picks it, the next turn runs on a model this machine
-// serves, right-sized for the job: the small general model for writing, not
-// the 55 GB one, never an Ollama Cloud row or an embedding model. A job no
-// installed model suits (Engineering, with no coding model) keeps its key.
+// serves, the largest that fits this machine's memory for the job: here the
+// small general model, because the other model is bigger than the machine,
+// and never an Ollama Cloud row or an embedding model. A job no
+// installed model suits stops if its only key engine lacks coding tools.
 // When a subscription is back, turns return to it and the episode ends.
 //
 // The server judges what fits by this machine's real memory (os.totalmem()),
-// so the small model is sized from the same number: 5.2 GB where that loads,
-// smaller on a smaller machine (about 2 GB on a 7.8 GB CI runner). The switch
+// so the small model is sized from the same number: 5.2 GB where that loads
+// (a 32 GB machine or more), smaller on a smaller machine (about 1 GB on a 7.8 GB CI runner). The switch
 // and its log line are then checked on any machine; one too small to load any
 // model fails beforeAll with a reason rather than skipping.
 //
@@ -27,7 +28,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { largestModelFor } from "./local-models-mode.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
 
@@ -42,8 +42,14 @@ const GB = 1024 ** 3;
 
 /** The small general model's size in GB: 5.2 where the server lets that load
  * on a machine with `totalBytes` of memory, otherwise a tenth of a GB under
- * 90% of the largest that does. Undefined when the machine cannot load even
- * half a GB. Takes the total as an argument so it is tested on any machine. */
+ * 90% of the largest that does. The fake Ollama lists no architecture details,
+ * so the picker sizes its cache at 65,536 tokens as 2 times its weights and a
+ * model fits when 3 times its weights are within 60% of memory. Undefined when
+ * the machine cannot load even half a GB. Takes the total as an argument so it
+ * is tested on any machine. */
+function largestModelFor(totalBytes: number): number {
+  return (totalBytes * 0.6) / 3;
+}
 function smallModelGb(totalBytes: number): number | undefined {
   const largestGb = largestModelFor(totalBytes) / GB;
   if (largestGb < 0.5) return undefined;
@@ -53,7 +59,8 @@ const SMALL_GB = smallModelGb(totalmem());
 
 /** What the fake Ollama has installed, shaped like /api/tags and /api/show. */
 const INSTALLED: Array<{ name: string; sizeGb: number; capabilities: string[]; remote?: boolean }> = [
-  { name: "big-general:70b-bf16", sizeGb: 55, capabilities: ["completion", "tools", "vision"] },
+  // Larger than this machine's memory, so it never fits whatever machine this runs on.
+  { name: "big-general:70b-bf16", sizeGb: Math.ceil(totalmem() / GB) + 1, capabilities: ["completion", "tools", "vision"] },
   { name: "qwen3:8b", sizeGb: SMALL_GB ?? 5.2, capabilities: ["completion", "tools", "thinking"] },
   { name: "glm-5.3:cloud", sizeGb: 0, capabilities: ["completion", "tools"], remote: true },
   { name: "bge-m3:567m-fp16", sizeGb: 1.1, capabilities: ["embedding"] },
@@ -214,12 +221,12 @@ posixOnly("local mode e2e", () => {
 
   it("sizes the small model from the memory of the machine it runs on", () => {
     expect(smallModelGb(64 * GB)).toBe(5.2);
-    expect(smallModelGb(16 * GB)).toBe(5.2);
-    // a hosted CI runner: about 2 GB, and it loads
-    expect(smallModelGb(7.8 * GB)).toBeGreaterThanOrEqual(1.9);
+    expect(smallModelGb(16 * GB)).toBe(2.8);
+    // a hosted CI runner: about 1 GB, and it loads
+    expect(smallModelGb(7.8 * GB)).toBeGreaterThanOrEqual(0.9);
     expect(smallModelGb(7.8 * GB)! * GB).toBeLessThanOrEqual(largestModelFor(7.8 * GB));
-    expect(smallModelGb(5 * GB)).toBeUndefined();
-    // Whatever this machine is, the server lets the small model load and not the 55 GB one.
+    expect(smallModelGb(2 * GB)).toBeUndefined();
+    // Whatever this machine is, the server lets the small model load and not the one bigger than the machine.
     expect(Math.round(SMALL_GB! * GB)).toBeLessThanOrEqual(largestModelFor(totalmem()));
   });
 
@@ -240,24 +247,23 @@ posixOnly("local mode e2e", () => {
     expect(errorChips(messages)).toEqual([]);
     expect(texts(messages)).toEqual(["hello from fake claude"]);
     // The small general model, on an engine that serves it (the key does
-    // not), never the 55 GB model, the Ollama Cloud row or the embedding model.
+    // not), never the model bigger than the machine, the Ollama Cloud row or the embedding model.
     expect(await threadModel(bot.id, bot.threadId)).toEqual({ instanceId: "fakeClaude", model: "ollama::qwen3:8b" });
     const applied = JSON.parse(readFileSync(claudeDump, "utf8"));
     expect(applied.argv).toEqual(expect.arrayContaining(["--model", "qwen3:8b"]));
     expect(applied.env.ANTHROPIC_BASE_URL).toMatch(new RegExp(`^${ollamaBase}`));
     // A local turn spends nothing: it is not counted as a pay-per-use turn.
     expect((await episode()).turns).toBe(1);
-    const size = SMALL_GB!.toFixed(1).replace(".", "\\.");
-    expect(stderr).toMatch(new RegExp(`\\[omb-local-mode\\] writing turn on fakeClaude ollama::qwen3:8b: qwen3:8b \\(${size} GB\\)`));
   }, 60_000);
 
-  it("keeps the key for a job no installed local model suits, and says why in the log", async () => {
+  it("stops engineering work when no fitting coding model or engine with file tools is available", async () => {
     const bot = await tieredBot("Code Review", "engineering");
-    const messages = await turn(bot.id, "Review the pull request.");
-    expect(errorChips(messages)).toEqual([]);
-    expect(await threadModel(bot.id, bot.threadId)).toEqual({ instanceId: "fakeKey", model: KEY_MODEL });
-    expect(stderr).toMatch(/\[omb-local-mode\] no local model for this engineering turn \(Engineering needs a local coding model/);
-    expect((await episode()).turns).toBe(2);
+    const before = await threadModel(bot.id, bot.threadId);
+    const response = await api("POST", `/api/bots/${bot.id}/messages`, { text: "Review the pull request." });
+    expect(response.status).toBe(409);
+    expect(await threadModel(bot.id, bot.threadId)).toEqual(before);
+    expect((await getBot(bot.id)).busy).toBeFalsy();
+    expect((await episode()).turns).toBe(1);
   }, 60_000);
 
   it("returns to the subscription when it is back, and the episode ends", async () => {

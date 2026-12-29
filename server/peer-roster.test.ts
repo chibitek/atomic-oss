@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { setCollaborationReader } from "./peer-roster.ts";
+import { beforeEach, afterEach, describe, expect, it } from "vitest";
 
 import {
   canAccessTeam,
@@ -519,3 +520,7 @@ describe("Chibi reaches every company bot", () => {
     expect(PEER_ACCESS_HELP).toContain("Chibi, the Primary Bot, can reach every company bot");
   });
 });
+
+// These fixtures exercise opted-in collaboration and its existing access boundaries.
+beforeEach(() => setCollaborationReader(() => true));
+afterEach(() => setCollaborationReader(() => false));

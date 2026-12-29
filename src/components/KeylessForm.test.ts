@@ -1,5 +1,4 @@
-// The add form for a provider with no key: a privacy warning first, no key
-// field, and Add stays off until the person accepts that prompts may be stored.
+// The add form for a free provider: the one warning, no checkbox, Add stays available.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -7,12 +6,11 @@ import { describe, expect, it } from "vitest";
 import { KeylessForm } from "./KeylessForm";
 
 describe("KeylessForm", () => {
-  it("warns that prompts may be stored, asks for no key, and keeps Add off until accepted", () => {
+  it("shows the one free warning, asks for no key, and does not block Add", () => {
     const html = renderToStaticMarkup(createElement(KeylessForm, { provider: { id: "pollinationsFree", label: "Pollinations (no sign-up)", billing: "free" }, onDone: async () => {}, onCancel: () => {} }));
-    expect(html).toContain("Your prompts may be stored");
-    expect(html).toContain("gpt-oss-20b");
+    expect(html).toContain("Using free may cause data from that session to be trained on by a vendor.");
     expect(html).not.toContain('type="password"');
-    expect(html).toMatch(/<input type="checkbox"(?![^>]*checked)/);
-    expect(html).toMatch(/<button type="submit" disabled=""/);
+    expect(html).not.toContain('type="checkbox"');
+    expect(html).not.toMatch(/<button type="submit" disabled=""/);
   });
 });

@@ -14,7 +14,7 @@
 // that runs Electron as Node. It sits at the END of the engines' PATH: a
 // node the person installed themselves always wins.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { ensureBundledNpm } from "./bundled-npm.ts";
 import { DATA_DIR } from "./config.ts";
 import { findCliCandidates, registerFallbackPathDir } from "./env-path.ts";
@@ -148,16 +148,17 @@ try {
 }
 `;
 
-/** The shim's text for this platform. Quoted paths; no user input. */
-export function nodeShimScript(execPath: string, clearScript: string, platform: NodeJS.Platform = process.platform): string {
+/** The shim's text for this platform, optionally always running `script`.
+ * Quoted paths; no user input. */
+export function nodeShimScript(execPath: string, clearScript: string, platform: NodeJS.Platform = process.platform, script?: string): string {
   if (platform === "win32") {
-    return `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${execPath}" --require "${clearScript}" %*\r\n`;
+    return `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${execPath}" --require "${clearScript}"${script ? ` "${script}"` : ""} %*\r\n`;
   }
   const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
   return [
     "#!/bin/sh",
     "# Atomic's own Node.js: the app's runtime, used only when no other node is on PATH.",
-    `ELECTRON_RUN_AS_NODE=1 exec ${quote(execPath)} --require ${quote(clearScript)} "$@"`,
+    `ELECTRON_RUN_AS_NODE=1 exec ${quote(execPath)} --require ${quote(clearScript)}${script ? ` ${quote(script)}` : ""} "$@"`,
     "",
   ].join("\n");
 }
@@ -188,6 +189,26 @@ export function ensureNodeShim(host: RuntimeHost = {}): string | null {
   // ELECTRON_RUN_AS_NODE out of whatever they start.
   registerElectronNodeRequire(clear);
   return dir;
+}
+
+/** `npx` beside the `node` shim, from the npm Atomic ships, so an MCP server
+ * published on npm starts on a computer with no Node.js of its own. Last on
+ * PATH like the shim, so the person's own npx always wins. */
+export function ensureNpxShim(host: RuntimeHost = {}): string | null {
+  const cli = bundledNpmCli(host);
+  if (!cli || !(host.electron ?? isElectron())) return null;
+  const platform = host.platform ?? process.platform;
+  const dir = nodeShimDir(host.baseDir);
+  const npx = join(dirname(cli), "npx-cli.js");
+  const shim = join(dir, platform === "win32" ? "npx.cmd" : "npx");
+  const text = nodeShimScript(host.execPath ?? process.execPath, join(dir, "clear-run-as-node.cjs"), platform, npx);
+  try {
+    mkdirSync(dir, { recursive: true });
+    if (readIf(shim) !== text) writeFileSync(shim, text, { mode: 0o755 });
+  } catch {
+    return null;
+  }
+  return shim;
 }
 
 function readIf(path: string): string | null {

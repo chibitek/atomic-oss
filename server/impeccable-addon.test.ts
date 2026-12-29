@@ -50,16 +50,16 @@ describe("Impeccable add-on", () => {
 });
 
 describe("Impeccable runner", () => {
-  it("pins impeccable 4.7.0 and engine 0.1.16 by integrity, with no install scripts", () => {
+  it("pins impeccable 4.13.20 and engine 0.1.55 by integrity, with no install scripts", () => {
     expect(() => checkLock(LOCK)).not.toThrow();
     const pkg = JSON.parse(readFileSync(join(RUNNER_TEMPLATE, "package.json"), "utf8")) as { dependencies: Record<string, string> };
-    expect(pkg.dependencies).toEqual({ impeccable: "4.7.0" });
+    expect(pkg.dependencies).toEqual({ impeccable: "4.13.20" });
     const lock = JSON.parse(LOCK) as { packages: Record<string, { version?: string; integrity?: string; hasInstallScript?: boolean; resolved?: string }> };
     const tamper = (name: string, change: object) => JSON.stringify({ ...lock, packages: { ...lock.packages, [name]: { ...lock.packages[name], ...change } } });
     expect(() => checkLock(tamper("node_modules/impeccable", { version: "4.8.0" }))).toThrow(RunnerError);
     expect(() => checkLock(tamper("node_modules/impeccable", { integrity: "sha512-x" }))).toThrow(/reviewed integrity/);
     expect(() => checkLock(tamper("node_modules/@impeccable/cli-darwin-arm64", { hasInstallScript: true }))).toThrow(/install script/);
-    expect(() => checkLock(tamper("node_modules/@impeccable/cli-linux-x64", { version: "0.1.17" }))).toThrow(/not 0\.1\.16/);
+    expect(() => checkLock(tamper("node_modules/@impeccable/cli-linux-x64", { version: "0.1.17" }))).toThrow(/not 0\.1\.55/);
     expect(() => checkLock(tamper("node_modules/@impeccable/cli-linux-x64", { resolved: "https://evil.example/x.tgz" }))).toThrow(/unpinned/);
   });
 
@@ -74,15 +74,15 @@ describe("Impeccable runner", () => {
   });
 
   it("gives the engine an allowlisted environment with usage data and update checks off", () => {
-    const env = scrubbedEnv({ PATH: "/usr/bin", HOME: "/Users/erick", OPENAI_API_KEY: "sk-x", ANTHROPIC_API_KEY: "a", GITHUB_TOKEN: "g", IMPECCABLE_BIN: "/tmp/evil", DO_NOT_TRACK: "0" }, "/data/addons/impeccable/4.7.0");
+    const env = scrubbedEnv({ PATH: "/usr/bin", HOME: "/Users/user", OPENAI_API_KEY: "sk-x", ANTHROPIC_API_KEY: "a", GITHUB_TOKEN: "g", IMPECCABLE_BIN: "/tmp/evil", DO_NOT_TRACK: "0" }, "/data/addons/impeccable/4.13.20");
     expect(env).toMatchObject({ PATH: "/usr/bin", DO_NOT_TRACK: "1", IMPECCABLE_NO_TELEMETRY: "1", IMPECCABLE_NO_UPDATE_CHECK: "1" });
-    expect(env.HOME).toBe(join("/data/addons/impeccable/4.7.0", "home"));
-    expect(env.IMPECCABLE_HOME).toBe(join("/data/addons/impeccable/4.7.0", "home", ".impeccable"));
+    expect(env.HOME).toBe(join("/data/addons/impeccable/4.13.20", "home"));
+    expect(env.IMPECCABLE_HOME).toBe(join("/data/addons/impeccable/4.13.20", "home", ".impeccable"));
     for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GITHUB_TOKEN", "IMPECCABLE_BIN"]) expect(env, key).not.toHaveProperty(key);
   });
 
   it("installs into Atomic's data folder, never a global location", () => {
-    expect(installDir({ OMB_DATA_DIR: "/data" })).toBe(join("/data", "addons", "impeccable", "4.7.0"));
+    expect(installDir({ OMB_DATA_DIR: "/data" })).toBe(join("/data", "addons", "impeccable", "4.13.20"));
     expect(installDir({ ATOMIC_IMPECCABLE_DIR: "/tmp/x" })).toBe("/tmp/x");
     expect(enginePath("/d", "darwin", "arm64")).toBe(join("/d", "node_modules", "@impeccable", "cli-darwin-arm64", "bin", "impeccable"));
     expect(enginePath("/d", "win32", "x64")).toBe(join("/d", "node_modules", "@impeccable", "cli-windows-x64", "bin", "impeccable.exe"));

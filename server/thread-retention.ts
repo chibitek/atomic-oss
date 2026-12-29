@@ -24,6 +24,8 @@ export interface ThreadLogRetentionCandidate {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** An id names a file: anything but letters, digits, `_` and `-` could step outside the folder it is joined to. */
+const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** The newest close/archive stamp decides: a thread picked back up and
  * closed again must wait out the full window from its newest stamp. */
@@ -43,6 +45,7 @@ export function sweepThreadEventLogs(
   const cutoff = now - retentionDays * DAY_MS;
   let swept = 0;
   for (const candidate of candidates) {
+    if (!ID.test(candidate.threadId)) continue;
     if (candidate.unread || candidate.busy || candidate.openDirectHandoff) continue;
     const since = idleSince(candidate);
     if (since === null || since >= cutoff) continue;

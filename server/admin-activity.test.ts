@@ -8,6 +8,7 @@ import {
   activityEntries,
   adminActivityFileFor,
   appendAdminAction,
+  auditExportRow,
   auditValues,
   botAuditSnapshot,
   botChangeRows,
@@ -202,5 +203,42 @@ describe("the Activity view", () => {
     expect(lines[0]).toBe("time,type,who,what,action,target,changed,before,after,bot,tool,summary,thread");
     expect(lines[1]).toContain("visibility.update,Payroll,visibility");
     expect(csv).toContain(",'=cmd|' /C calc'!A0,");
+  });
+});
+
+describe("audit exports", () => {
+  it("an export is one audit.exported row naming the log, format, range, filters, row count and truncation", () => {
+    const row = auditExportRow({
+      log: "activity", format: "json", from: "2026-11-01T00:00:00.000Z", to: "2026-11-15T23:59:59.999Z",
+      filters: { what: "all", who: "ada", limit: 5_000 }, rows: 5_000, truncated: true,
+    });
+    expect(row).toEqual({
+      category: "audit",
+      action: "audit.exported",
+      target: { kind: "log", id: "activity", name: "activity.json" },
+      after: {
+        log: "activity", format: "json", from: "2026-11-01T00:00:00.000Z", to: "2026-11-15T23:59:59.999Z",
+        "filter.what": "all", "filter.who": "ada", "filter.limit": 5_000, rows: 5_000, truncated: true,
+      },
+    });
+    expect(auditExportRow({ log: "decisions", format: "csv", rows: 0, truncated: false }).after).toEqual({ log: "decisions", format: "csv", rows: 0, truncated: false });
+  });
+
+  it("is its own Activity category, shown under all and audit, and in the CSV", async () => {
+    const data = mkdtempSync(join(tmpdir(), "omb-audit-export-"));
+    appendAdminAction(data, { ...auditExportRow({ log: "decisions", format: "csv", from: "2026-11-01T00:00:00.000Z", to: "2026-11-02T00:00:00.000Z", rows: 12, truncated: false }), actor: { kind: "loopback" } });
+    appendAdminAction(data, { category: "config", action: "config.update", target: { kind: "settings" }, changed: ["language"], before: { language: "en" }, after: { language: "de" }, actor: { kind: "loopback" } });
+    await flushAdminActivity(data);
+    const rows = readAdminActivityRange(data, { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) });
+    expect(parseActivityWhat("audit")).toBe("audit");
+    expect(activityEntries([], rows, { what: "all" })).toHaveLength(2);
+    const audit = activityEntries([], rows, { what: "audit" });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ type: "admin", who: "This computer", what: "audit", action: "audit.exported", target: { name: "decisions.csv" } });
+    const csv = activityCsv(audit);
+    expect(csv).toContain(",admin,This computer,audit,audit.exported,decisions.csv,,,");
+    expect(csv).toContain('""rows"":12');
+    expect(csv).toContain('""truncated"":false');
+    await removeTempDir(data);
   });
 });

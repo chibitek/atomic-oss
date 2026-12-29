@@ -83,6 +83,7 @@ export const PLATFORM_PARITY: ParityFeature[] = [
       "POST /api/team-rooms/:id/archive",
       "POST /api/team-rooms/:id/leave",
       "GET /api/team-rooms/:id/invites",
+      "GET /api/team-rooms/:id/files/:id",
       "POST /api/team-rooms/:id/invites",
       "DELETE /api/team-rooms/invites/:id",
       "POST /api/team-rooms/:id/bots",
@@ -115,6 +116,7 @@ export const PLATFORM_PARITY: ParityFeature[] = [
       "GET /api/bots/:id/model-classes",
       "GET /api/model-levels",
       "GET /api/engine-tiers",
+      "PUT /api/engine-tiers/include-free",
       "POST /api/engine-tiers/pay-per-use/local",
       "POST /api/engine-tiers/pay-per-use/pause",
     ],
@@ -145,7 +147,15 @@ export const PLATFORM_PARITY: ParityFeature[] = [
   },
   {
     feature: "Connected tools",
-    routes: ["GET /api/mcp/defaults", "POST /api/mcp/registry/add", "GET /api/nexus-memory/import-offer", "POST /api/nexus-memory/import-offer"],
+    routes: [
+      "GET /api/mcp/defaults",
+      "POST /api/mcp/registry/add",
+      "GET /api/nexus-memory/import-offer",
+      "POST /api/nexus-memory/import-offer",
+      "GET /api/marketplace/catalog",
+      "PATCH /api/marketplace/preferences",
+      "PATCH /api/marketplace/servers/:id",
+    ],
     terminal: null,
   },
   {
@@ -153,6 +163,19 @@ export const PLATFORM_PARITY: ParityFeature[] = [
     routes: ["GET /api/tts/voices", "POST /api/tts/speak"],
     terminal: null,
     notInTerminal: "spoken replies need the app's audio player",
+  },
+  {
+    feature: "Live voice conversation",
+    routes: [
+      "GET /api/gemini-live/status",
+      "POST /api/gemini-live/session",
+      "POST /api/gemini-live/session/revoke",
+      "POST /api/gemini-live/control",
+      "POST /api/gemini-live/delegate",
+      "GET /api/gemini-live/delegations/:id",
+    ],
+    terminal: null,
+    notInTerminal: "live full-duplex voice needs the app's microphone and audio session",
   },
   {
     feature: "Watch and control a bot's computer",

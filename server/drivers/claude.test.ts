@@ -25,11 +25,11 @@ import {
   ClaudeDriver,
   createPermissionBroker,
   hookTokenFile,
-  parseClaudeCliVersion,
   permissionSocketPath,
   readClaudeAuthSettings,
   type ClaudeConfig,
 } from "./claude.ts";
+import { parseClaudeCliVersion } from "./claude-cli-version.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { ephemeralWorkspaceTokenPath } from "../workspace-backup-policy.ts";
 import * as procs from "../procs.ts";
@@ -535,7 +535,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
       const seen = JSON.parse(readFileSync(dump, "utf8"));
       expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe(model);
       expect(seen.argv[seen.argv.indexOf("--permission-mode") + 1]).toBe(nativeMode);
-      expect(seen.argv.includes("--permission-prompt-tool")).toBe(approvalMode !== "full");
+      expect(seen.argv).toContain("--permission-prompt-tool");
       expect(seen.argv).toContain("--resume");
     }
   });
@@ -2281,7 +2281,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     // a program that was never there is not launched again
     expect(recorder.events.some((e) => e.type === "turn.retrying")).toBe(false);
 
-    expect(await instance.snapshot()).toMatchObject({ state: "unavailable" });
+    expect(await instance.snapshot()).toMatchObject({ state: "unavailable", reason: expect.stringMatching(/Claude Code.* was not found/) });
   });
 
   it.skipIf(process.platform === "win32")("launches again when a program that was there fails to start, then reports it in words", async () => {
@@ -2986,10 +2986,10 @@ describe("ClaudeDriver snapshot auth (fake CLI)", () => {
     await instance?.dispose();
   });
 
-  it("reports authenticated when `auth status` says loggedIn", async () => {
+  it("reports authenticated when `auth status` says loggedIn, and where the CLI was found", async () => {
     process.env.FAKE_CLAUDE_AUTH = "in";
     await create();
-    expect(await instance.snapshot()).toMatchObject({ state: "available", authenticated: true });
+    expect(await instance.snapshot()).toMatchObject({ state: "available", authenticated: true, location: FAKE_CLI });
   });
 
   it("reports signed out when `auth status` says loggedIn:false", async () => {

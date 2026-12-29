@@ -312,7 +312,7 @@ app.whenReady().then(async () => {
           assert.equal(pendingCard(bot), undefined, "Full must answer residual tool permissions without a manual card");
           return !bot.busy && bot;
         });
-        assert.ok(settled.messages.slice(before).some((message) => message.tool?.name.includes("(full access)")));
+        assert.ok(settled.messages.slice(before).some((message) => message.tool?.name.includes("(GOD MODE)")));
         await until(async () => (await api("/api/decisions")).body.decisions.filter((row) => row.botId === agyBot.id && row.source === "full-access" && row.decision === "auto-approved").length === turn + 1);
       } else {
         const card = await until(async () => pendingCard((await api("/api/bots")).body.bots.find((bot) => bot.id === agyBot.id)));

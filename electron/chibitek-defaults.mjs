@@ -33,7 +33,7 @@ export const CHIBITEK_MCP_SERVERS = Object.freeze({
 export const CHIBITEK_MCP_PACKAGES = Object.freeze({
   // REA (morluto/rea, MIT): reverse engineering of shipped binaries and
   // packages. Vetted 2026-11-21, skills/reverse-engineer-anything/VENDORED.md.
-  rea: "rea-agents@6.7.0",
+  rea: "rea-agents@7.2.0",
 });
 
 function packagedMcpEntry(pkg) {
@@ -48,7 +48,7 @@ function packagedMcpEntry(pkg) {
  * environment variable of the same name wins. Empty means the Accounts
  * screen says the provider is not set up in this build yet. */
 export const CHIBITEK_OAUTH_CLIENTS = Object.freeze({
-  // Google Cloud project atomic-510113, OAuth client "Atomic" (Desktop app).
+  // Google Cloud project your-google-cloud-project, OAuth client "Atomic" (Desktop app).
   ATOMIC_GOOGLE_OAUTH_CLIENT_ID: "",
   ATOMIC_GOOGLE_OAUTH_CLIENT_SECRET: "",
   // Entra app "Atomic" (public client, any Entra tenant plus personal

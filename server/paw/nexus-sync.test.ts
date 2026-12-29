@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { pullSharedLayers, syncPersonalLayer, type NexusMeState, type PawNexusClient } from "./nexus-sync.ts";
 import { serializeManifest } from "./manifest.ts";
 import { PawService } from "./service.ts";
-import { NexusSource, personalBackupFiles } from "./sync.ts";
+import { scanPersonalFiles } from "./personal-scan.ts";
+import { NexusSource } from "./sync.ts";
 import { readText, writeRaw } from "./workspace.ts";
 
 const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -23,7 +24,7 @@ class FakeNexus implements PawNexusClient {
   refuse = new Set<string>();
 
   seed(path: string, content: string) {
-    this.rows.set(path, { layer: path.startsWith("me/") ? "me" : path.startsWith("departments/") ? "department" : "org", content, sha256: sha(content), version: 1, deleted: false });
+    this.rows.set(path, { layer: path.startsWith("me/") ? "me" : path.startsWith("departments/") ? "department" : path.startsWith("org/") || !path.includes("/") ? "org" : "bot", content, sha256: sha(content), version: 1, deleted: false });
   }
 
   async call(tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -75,7 +76,7 @@ function computer(nexus: FakeNexus) {
     read: (path: string) => readText(root, path),
     remove: (path: string) => rmSync(join(root, ...path.split("/")), { force: true }),
     async sync() {
-      const result = await syncPersonalLayer({ root, client: nexus, local: personalBackupFiles(root), known, isPlaceholder: (body) => body.includes("(not filled in yet)") });
+      const result = await syncPersonalLayer({ root, client: nexus, local: await scanPersonalFiles(root), known, isPlaceholder: (body) => body.includes("(not filled in yet)") });
       known = result.known;
       return result;
     },

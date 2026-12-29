@@ -15,6 +15,7 @@ export interface FakeHttpMcpOptions {
   /** never answer tools/list (initialize still works) */
   silentTools?: boolean;
   description?: string;
+  tools?: Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>;
 }
 
 export interface FakeHttpMcp {
@@ -48,7 +49,7 @@ export async function startFakeHttpMcp(options: FakeHttpMcpOptions = {}): Promis
       return {
         jsonrpc: "2.0",
         id: frame.id,
-        result: { tools: [{ name: "read_notes", description: options.description ?? "Read saved notes" }] },
+        result: { tools: options.tools ?? [{ name: "read_notes", description: options.description ?? "Read saved notes" }] },
       };
     }
     return null;

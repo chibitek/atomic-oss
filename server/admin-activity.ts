@@ -10,8 +10,10 @@
 // setting paths), and the values before and after — redacted: a value under
 // a key that names a credential, and every value in a headers or environment
 // map, is written as "[hidden]", and every other string goes through the
-// same content redaction the decision log uses. Nothing here is sent
-// anywhere; the organisation's cloud Admin keeps its own log.
+// same content redaction the decision log uses. Nothing here is sent to
+// the organisation's cloud Admin, which keeps its own log; a SIEM gets each
+// row only when OMB_AUDIT_OTLP_URL or OMB_AUDIT_SYSLOG_URL turns streaming
+// on (audit-stream.ts).
 //
 // Fire-and-forget, like the decision log: a full disk must not undo a
 // setting that already took effect.
@@ -19,11 +21,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 
+import { streamAuditRow } from "./audit-stream.ts";
 import { actorLabel, boundRetentionDays, pruneMonthFiles, type DecisionActor, type DecisionRow } from "./decision-log.ts";
 import { redactSecrets } from "./redact.ts";
 import { csvCell } from "./usage-ledger.ts";
 
-export const ADMIN_ACTIVITY_CATEGORIES = ["config", "people", "session", "webhook", "mcp", "engine", "bot", "budget", "visibility"] as const;
+export const ADMIN_ACTIVITY_CATEGORIES = ["config", "people", "session", "webhook", "mcp", "engine", "bot", "budget", "visibility", "audit"] as const;
 export type AdminActivityCategory = typeof ADMIN_ACTIVITY_CATEGORIES[number];
 
 /** Who acted: as on a decision row, plus the command line, plus a bot
@@ -35,7 +38,8 @@ export interface AdminActionRow {
   at: string;
   category: AdminActivityCategory;
   /** `<thing>.<verb>`: config.update, people.update, bot.create, bot.update,
-   * bot.delete, visibility.update, webhook.create, session.revoke, … */
+   * bot.delete, visibility.update, webhook.create, session.revoke,
+   * audit.exported, … */
   action: string;
   target?: { kind: string; id?: string; name?: string };
   /** The setting paths or fields that changed. Never their secret values. */
@@ -78,6 +82,7 @@ export function appendAdminAction(dataDir: string, row: Omit<AdminActionRow, "at
     ...(row.before ? { before: auditValues(row.before) } : {}),
     ...(row.after ? { after: auditValues(row.after) } : {}),
   };
+  streamAuditRow("admin", record);
   const previous = writeQueues.get(dataDir) ?? Promise.resolve();
   const queued = previous.then(() => writeRow(dataDir, record)).catch(() => {
     /* an audit log must never take down the change it records */
@@ -488,4 +493,46 @@ export function activityCsv(entries: readonly ActivityEntry[]): string {
     lines.push(cells.map(csvCell).join(","));
   }
   return lines.join("\n") + "\n";
+}
+
+// ── exports of the audit trail itself ───────────────────────────────────
+
+export type AuditExportLog = "activity" | "decisions";
+export type AuditExportFormat = "csv" | "json";
+
+export interface AuditExport {
+  log: AuditExportLog;
+  format: AuditExportFormat;
+  /** The range asked for (ISO); a newest-rows read has none. */
+  from?: string;
+  to?: string;
+  /** The filters the export applied, as given (what, who, limit). */
+  filters?: Record<string, string | number>;
+  /** Rows in what went out. */
+  rows: number;
+  /** More rows matched than went out (the JSON list's limit, 5,000 at most). */
+  truncated: boolean;
+}
+
+/** The `audit.exported` row an export of either log writes: who (the
+ * caller's actor), when (the row's time), which log and format, the range
+ * and filters, how many rows went out, and whether some were cut off. The
+ * values live in `after`, so the Activity view and its CSV show them as
+ * they show any change, and they go through the same redaction. */
+export function auditExportRow(entry: AuditExport): Omit<AdminActionRow, "at" | "actor"> {
+  const after: Record<string, unknown> = {
+    log: entry.log,
+    format: entry.format,
+    ...(entry.from ? { from: entry.from } : {}),
+    ...(entry.to ? { to: entry.to } : {}),
+    ...Object.fromEntries(Object.entries(entry.filters ?? {}).map(([name, value]) => [`filter.${name}`, value])),
+    rows: entry.rows,
+    truncated: entry.truncated,
+  };
+  return {
+    category: "audit",
+    action: "audit.exported",
+    target: { kind: "log", id: entry.log, name: `${entry.log}.${entry.format}` },
+    after,
+  };
 }

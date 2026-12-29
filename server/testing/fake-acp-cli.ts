@@ -1,97 +1,58 @@
 #!/usr/bin/env node
-// Fake of an ACP (Agent Client Protocol) CLI's stdio surface, for driver
-// tests of acp/core.ts + its harness shims (grok, gemini). Speaks JSON-RPC
-// 2.0 over stdin/stdout: answers initialize / authenticate / session/new /
-// session/prompt, and streams session/update notifications for a scripted
-// turn. Failure modes mirror how real ACP agents misbehave:
+// Fake of an ACP (Agent Client Protocol) CLI's stdio surface, for driver tests of acp/core.ts + its harness shims (grok, gemini). Speaks
+// JSON-RPC 2.0 over stdin/stdout: answers initialize / authenticate / session/new / session/prompt, and streams session/update
+// notifications for a scripted turn. Failure modes mirror how real ACP agents misbehave:
 //
-//   FAKE_ACP_LOAD_NULL  return null for session/load so the resume cursor is
-//                       ignored and the driver falls through to session/new
-//   FAKE_ACP_REJECT_LIVE_LOAD_FILE  while this file exists, session/load and
-//                       session/resume answer an error when the requested
-//                       session is already live in THIS process — the
-//                       real-agent shape that forces the driver's one-shot
-//                       re-spawn fallback. A fresh process holds no live
-//                       session, so its load succeeds.
+//   FAKE_ACP_LOAD_NULL  return null for session/load so the resume cursor is ignored and the driver falls through to session/new
+//   FAKE_ACP_REJECT_LIVE_LOAD_FILE  while this file exists, session/load and session/resume answer an error when the requested session is
+//                       already live in THIS process — the real-agent shape that forces the driver's one-shot re-spawn fallback. A fresh
+//                       process holds no live session, so its load succeeds.
 //   FAKE_ACP_MODE   happy (default) | image | empty-reply | reasoning-only | exit-early | fail-after-text | hang | hang-initialize | stall-after-text | stderr-401 | quiet-tool | no-auth | auth-required | permission | question
 //                   | select (a choice sent as a permission request, no interaction_ id)
 //                   | interleave (message → tool → message → tool → message)
-//                   | no-session-config (reject session/set_mode + set_model
-//                     with -32601, i.e. an agent predating those methods)
-//                   | ask-peer (spawn the injected "agents" MCP server from
-//                     session/new's mcpServers, call list_bots + ask_bot on a
-//                     peer, and reply with what the peer said — the comms e2e)
-//                   | delegate-peer (same as ask-peer but uses delegate_bot —
-//                     returns immediately, the peer runs after our turn)
-//                   | chief-delegate (delegates only for an ASSIGN_TO_PEER
-//                     prompt; ordinary follow-ups stay responsive)
-//                   | create-peer (a Chief creates a specialist, then delegates
-//                     work to it through the returned id)
-//                   | echo-gated (reply by echoing the full prompt, and when
-//                     FAKE_ACP_GATE_FILE is set hold the turn open until that
-//                     file exists — a deterministic busy window for the
-//                     steer-queue e2e, with the echo pinning exactly what a
-//                     drained turn was sent)
-//                   | safe-agent-reads (simulate a native Auto reviewer around
-//                     the real injected agents MCP; not a real classifier test)
-//                   | stall-after-text (stream one message chunk, then go
-//                     fully silent forever — a wedged agent mid-answer; the
-//                     driver's prompt idle guard must fail the turn on its own)
-//   FAKE_ACP_MODE_FILE  when this file exists, its trimmed contents choose how
-//                   each session/prompt ends, read fresh, so one server can
-//                   switch a fake engine between turns: usage-limit (the
-//                   xAI credits error a Grok agent relays, as a JSON-RPC
-//                   error) | unauthorized (a 401 "Incorrect API key") |
-//                   hang (never answer, fully silent) | stderr-401 (log a
-//                   provider 401 to stderr, then never answer) |
-//                   billing-reply (the Hermes shape: its provider's HTTP 402
-//                   streamed as the reply, and the turn ended end_turn) |
-//                   quota-retry-info (Gemini's RESOURCE_EXHAUSTED as a JSON-RPC
-//                   error whose only reset is RetryInfo's retryDelay in the
-//                   data, FAKE_ACP_RETRY_DELAY or "3600s") |
-//                   grok-free-usage (what Grok said on 2026-10-02: a tool
-//                   call runs, a sentence streams, then the subscription's
-//                   free usage runs out, worded as a rate limit; text after a
-//                   space replaces "Usage resets over a rolling 24-hour
-//                   window", e.g. "grok-free-usage Usage resets at <ISO>") |
-//                   opencode-key-expired (OpenCode on 2026-10-19: JSON-RPC
-//                   -32603 "Internal error: This API key has expired ...") |
+//                   | no-session-config (reject session/set_mode + set_model with -32601, i.e. an agent predating those methods)
+//                   | ask-peer (spawn the injected "agents" MCP server from session/new's mcpServers, call list_bots + ask_bot on a peer,
+//                     and reply with what the peer said — the comms e2e)
+//                   | delegate-peer (same as ask-peer but uses delegate_bot — returns immediately, the peer runs after our turn)
+//                   | chief-delegate (delegates only for an ASSIGN_TO_PEER prompt; ordinary follow-ups stay responsive)
+//                   | create-peer (a Chief creates a specialist, then delegates work to it through the returned id)
+//                   | echo-gated (reply by echoing the full prompt, and when FAKE_ACP_GATE_FILE is set hold the turn open until that file
+//                     exists — a deterministic busy window for the steer-queue e2e, with the echo pinning exactly what a drained turn was
+//                     sent)
+//                   | safe-agent-reads (simulate a native Auto reviewer around the real injected agents MCP; not a real classifier test)
+//                   | stall-after-text (stream one message chunk, then go fully silent forever — a wedged agent mid-answer; the driver's
+//                     prompt idle guard must fail the turn on its own)
+//   FAKE_ACP_MODE_FILE  when this file exists, its trimmed contents choose how each session/prompt ends, read fresh, so one server can
+//                   switch a fake engine between turns: usage-limit (the xAI credits error a Grok agent relays, as a JSON-RPC error) |
+//                   unauthorized (a 401 "Incorrect API key") | hang (never answer, fully silent) | stderr-401 (log a provider 401 to
+//                   stderr, then never answer) | billing-reply (the Hermes shape: its provider's HTTP 402 streamed as the reply, and the
+//                   turn ended end_turn) | quota-retry-info (Gemini's RESOURCE_EXHAUSTED as a JSON-RPC error whose only reset is
+//                   RetryInfo's retryDelay in the data, FAKE_ACP_RETRY_DELAY or "3600s") | grok-free-usage (what Grok said on 2026-10-02: a
+//                   tool call runs, a sentence streams, then the subscription's free usage runs out, worded as a rate limit; text after a
+//                   space replaces "Usage resets over a rolling 24-hour window", e.g. "grok-free-usage Usage resets at <ISO>") |
+//                   opencode-key-expired (OpenCode on 2026-10-19: JSON-RPC -32603 "Internal error: This API key has expired ...") |
 //                   anything else plays the turn as FAKE_ACP_MODE says
-//   FAKE_ACP_PROMPT_LOG  append each session/prompt's text to this file, one
-//                   JSON string per line, so a test can count real turns
-//   FAKE_ACP_MCP_TRANSPORTS  comma list of remote MCP transports the agent
-//                       advertises in initialize (mcpCapabilities), e.g. "http,sse"
-//   FAKE_ACP_DUMP   path to write {argv, env} as JSON, so a test can assert
-//                   argv shape (agent/stdio flags) and env hygiene
-//   FAKE_ACP_LAUNCH_COUNT_FILE  read-increment-write a process counter at
-//                       startup, so a test can tell a reused pooled session
-//                       (one launch) from a fresh child per turn (many)
-//   FAKE_ACP_RPC_DUMP   rewrite, after every request, this process's full
-//                       method list as a JSON array — per process, so a
-//                       pooled child keeps one dump and a replacement child
-//                       starts its own
-//   FAKE_ACP_RPC_APPEND_FILE  append one {"pid","method"} JSON line per
-//                       request, so a test can count RPCs across a pooled
-//                       child and its replacement together
-//   FAKE_ACP_RPC_FAILURE_FILE  read a JSON-RPC error object on session/prompt;
-//                       once read this process stays poisoned even if the
-//                       file is removed. A replacement process can recover.
+//   FAKE_ACP_PROMPT_LOG  append each session/prompt's text to this file, one JSON string per line, so a test can count real turns
+//   FAKE_ACP_MCP_TRANSPORTS  comma list of remote MCP transports the agent advertises in initialize (mcpCapabilities), e.g. "http,sse"
+//   FAKE_ACP_DUMP   path to write {argv, env} as JSON, so a test can assert argv shape (agent/stdio flags) and env hygiene
+//   FAKE_ACP_LAUNCH_COUNT_FILE  read-increment-write a process counter at startup, so a test can tell a reused pooled session (one launch)
+//                       from a fresh child per turn (many)
+//   FAKE_ACP_RPC_DUMP   rewrite, after every request, this process's full method list as a JSON array — per process, so a pooled child
+//                       keeps one dump and a replacement child starts its own
+//   FAKE_ACP_RPC_APPEND_FILE  append one {"pid","method"} JSON line per request, so a test can count RPCs across a pooled child and its
+//                       replacement together
+//   FAKE_ACP_RPC_FAILURE_FILE  read a JSON-RPC error object on session/prompt; once read this process stays poisoned even if the file is
+//                       removed. A replacement process can recover.
 //   FAKE_ACP_RPC_FAILURE_METHOD  session/new or session/prompt (default).
 //   FAKE_ACP_RPC_FAILURE_AFTER_OUTPUT  emit text + a tool result before failing.
 //   FAKE_ACP_LOAD_ERROR  JSON-RPC error object returned by session/load.
-//   FAKE_ACP_MODELS      comma-separated model ids. Enables the opencode-shaped
-//                        surface: session/new and session/load return
-//                        configOptions, and session/set_config_option switches
-//                        the model (rejecting an unadvertised one with -32602).
-//   FAKE_ACP_MODEL_STICKS  session/set_config_option succeeds but leaves the
-//                        model where it was, so the confirmation guard in
-//                        core.ts has something to catch
-//   FAKE_ACP_VARIANTS JSON map of model -> {id?, currentValue?, options} using
-//                        ACP select values/groups; never contacts a provider.
-//   FAKE_ACP_CONFIG_UPDATES JSON array of {after, sessionId?, configOptions,
-//                        replay?}, emitted after the named RPC response.
-//   FAKE_ACP_USAGE_ROOT  put the prompt result's usage at the root instead of
-//                        under _meta (what opencode 1.18.18 actually does)
+//   FAKE_ACP_MODELS      comma-separated model ids. Enables the opencode-shaped surface: session/new and session/load return configOptions,
+//                        and session/set_config_option switches the model (rejecting an unadvertised one with -32602).
+//   FAKE_ACP_MODEL_STICKS  session/set_config_option succeeds but leaves the model where it was, so the confirmation guard in core.ts has
+//                        something to catch
+//   FAKE_ACP_VARIANTS JSON map of model -> {id?, currentValue?, options} using ACP select values/groups; never contacts a provider.
+//   FAKE_ACP_CONFIG_UPDATES JSON array of {after, sessionId?, configOptions, replay?}, emitted after the named RPC response.
+//   FAKE_ACP_USAGE_ROOT  put the prompt result's usage at the root instead of under _meta (what opencode 1.18.18 actually does)
 // Keep this file dependency-free — it runs as a bare `node` subprocess, and tests copy it out of the repo.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -224,7 +185,7 @@ const dumpEnv = Object.fromEntries(
     "KIMI_MODEL_PROVIDER_TYPE",
     "KIMI_MODEL_DISPLAY_NAME",
     "HERMES_YOLO_MODE",
-    "TEST_TURN_MODEL",
+    "TEST_TURN_MODEL", "ATOMIC_ENGINE_ACCOUNTS",
     "MY_AGENT_TOKEN",
     "GEMINI_HOME",
     "AGY_ACP_FORCE_FILE_STORAGE",
@@ -665,12 +626,12 @@ function handle(msg: any) {
         result(msg.id, process.env.FAKE_ACP_EMPTY_MODE_ACK ? {} : { configOptions: configOptions() });
         break;
       }
-      if (configId !== "model" || !models.includes(value)) {
-        out({
-          jsonrpc: "2.0",
-          id: msg.id,
-          error: { code: -32602, message: `Invalid params: model not found: ${value}`, data: { modelId: value } },
-        });
+      // Antigravity refuses a model its sign-in cannot use right here (FAKE_ACP_REJECT_MODEL: ids or "*"; {id} in FAKE_ACP_REJECT_MESSAGE is the refused one)
+      const refused = configId === "model" && ["*", String(value)].some((id) => (process.env.FAKE_ACP_REJECT_MODEL ?? "").split(",").includes(id));
+      if (configId !== "model" || !models.includes(value) || refused) {
+        if (refused) { configCalls.push({ method: msg.method, params: msg.params, rejected: true }); if (process.env.FAKE_ACP_DUMP) writeFileSync(`${process.env.FAKE_ACP_DUMP}.config.json`, JSON.stringify(configCalls, null, 2)); }
+        const wording = process.env.FAKE_ACP_REJECT_MESSAGE ?? "Model '{id}' is not available for the current authentication method.";
+        out({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: refused ? wording.replace("{id}", String(value)) : `Invalid params: model not found: ${value}`, data: { modelId: value } } });
         break;
       }
       // FAKE_ACP_MODEL_STICKS: answer OK and keep the old model anyway. Nothing
@@ -740,18 +701,7 @@ function handle(msg: any) {
         } } } });
         return;
       }
-      if (fileMode === "billing-reply" || fileMode === "login-expired-reply" || fileMode === "checkpoint-reply" || fileMode.startsWith("one-chunk-reply ")) {
-        // What Hermes (and Atomic Engine) answered on 2026-09-30 when DeepInfra had no balance: the error as ordinary
-        // reply text, in chunks, then a normal end_turn. "one-chunk-reply <text>": a whole reply in one chunk (Hermes, 2026-10-17).
-        const reply = fileMode.startsWith("one-chunk-reply ") ? fileMode.slice("one-chunk-reply ".length) : fileMode === "checkpoint-reply" ? "Agent execution error: could not find doneCh for checkpoint" : fileMode === "login-expired-reply" ? "Login expired · Run /login to sign in again, or re-authenticate your Anthropic profile" : "Billing or credits exhausted: HTTP 402: You need positive balance to do inference. Please add balance manually or setup top-up\n\n" +
-          "Deepinfra reported that billing, credits, or account entitlement is exhausted for XiaomiMiMo/MiMo-V2.6-Pro. Add credits or update billing " +
-          "with that provider, then retry. You can switch providers temporarily with /model <model> --provider <provider>.";
-        for (const text of fileMode.startsWith("one-chunk-reply ") ? [reply] : [reply.slice(0, 12), reply.slice(12, 60), reply.slice(60)]) {
-          out({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { text } } } });
-        }
-        result(msg.id, { stopReason: "end_turn" });
-        return;
-      }
+      if (playAcpReplyTurn(fileMode, out)) { result(msg.id, { stopReason: "end_turn" }); return; }
       if (fileMode === "unauthorized") {
         recordMethod("session/prompt.error");
         out({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "Authentication required",
@@ -1164,4 +1114,32 @@ function handle(msg: any) {
     default:
       if (msg.id !== undefined) out({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "method not found" } });
   }
+}
+
+// Failure-as-reply turns, inline because tests copy this file out of the repo (fakes-self-contained.test.ts): Hermes/DeepInfra 402 as reply
+// text (2026-09-30), one-chunk-reply (2026-10-17), and a quota page as the reply (2026-10-26, 2026-12-16): plain, markdown head, or after a tool.
+function playAcpReplyTurn(mode: string, out: (message: unknown) => void): boolean {
+  const update = (update: object) => out({ jsonrpc: "2.0", method: "session/update", params: { update } });
+  const chunk = (text: string) => update({ sessionUpdate: "agent_message_chunk", content: { text } });
+  if (mode === "quota-page-reply" || mode === "quota-page-markdown" || mode === "quota-page-after-tool") {
+    const page = (mode === "quota-page-markdown" ? "**Usage Limit Reached**" : "Usage Limit Reached") +
+      "\n\nYou have reached your current quota for this period. Your limit will reset in 5 days, 12 hours.";
+    if (mode === "quota-page-after-tool") {
+      chunk("Let me look that up.");
+      update({ sessionUpdate: "tool_call", toolCallId: "tc-quota", title: "web_search", status: "in_progress" });
+      update({ sessionUpdate: "tool_call_update", toolCallId: "tc-quota", status: "completed", content: [{ type: "content", content: { type: "text", text: "3 results" } }] });
+    }
+    for (const text of [page.slice(0, 9), page.slice(9, 50), page.slice(50)]) chunk(text);
+    return true;
+  }
+  const oneChunk = mode.startsWith("one-chunk-reply ");
+  if (mode !== "billing-reply" && mode !== "login-expired-reply" && mode !== "checkpoint-reply" && !oneChunk) return false;
+  const reply = oneChunk ? mode.slice("one-chunk-reply ".length)
+    : mode === "checkpoint-reply" ? "Agent execution error: could not find doneCh for checkpoint"
+    : mode === "login-expired-reply" ? "Login expired · Run /login to sign in again, or re-authenticate your Anthropic profile"
+    : "Billing or credits exhausted: HTTP 402: You need positive balance to do inference. Please add balance manually or setup top-up\n\n" +
+      "Deepinfra reported that billing, credits, or account entitlement is exhausted for XiaomiMiMo/MiMo-V2.6-Pro. Add credits or update billing " +
+      "with that provider, then retry. You can switch providers temporarily with /model <model> --provider <provider>.";
+  for (const text of oneChunk ? [reply] : [reply.slice(0, 12), reply.slice(12, 60), reply.slice(60)]) chunk(text);
+  return true;
 }

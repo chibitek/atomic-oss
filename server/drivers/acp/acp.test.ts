@@ -790,7 +790,7 @@ describe("ACP turns (fake CLI)", () => {
     await recorder.until((e) => e.type === "turn.completed");
   });
 
-  it("maps Auto-accept edits to Grok's native acceptEdits", async () => {
+  it("maps Accept edits to Grok's native acceptEdits", async () => {
     await create(GrokAgentDriver);
     const dump = join(scratch, "grok-edits.json");
     process.env.FAKE_ACP_DUMP = dump;
@@ -931,7 +931,7 @@ describe("ACP turns (fake CLI)", () => {
 
   it.each([
     ["ask", true, "default"],
-    ["full", true, "bypassPermissions"],
+    ["full", true, "default"],
     ["custom", true, "default"],
     ["auto", false, "auto"],
   ] as const)("Grok %s with agents mounted=%s overrides a legacy full-auto setting", async (approvalMode, mounted, nativeMode) => {
@@ -1204,17 +1204,16 @@ describe("ACP turns (fake CLI)", () => {
     expect(done).toMatchObject({ ok: true });
   });
 
-  it("a model the session does not advertise fails the turn instead of running another", async () => {
+  it("a model the session does not advertise runs on the engine's own model and says so once", async () => {
     process.env.FAKE_ACP_MODELS = "m-one,m-two";
     await create(SelectModelDriver);
-    await instance.adapter.sendTurn({ threadId: "t-bad-model", text: "go", model: "m-nope" });
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-bad-model", text: "go", model: "m-nope" });
 
-    const done = await recorder.until((e) => e.type === "turn.completed");
-    expect(done).toMatchObject({ ok: false });
-    const err = recorder.events.find((e) => e.type === "runtime.error")!;
-    expect(err.message).toMatch(/model not found/);
-    // nothing was generated: the prompt is never sent
-    expect(recorder.events.some((e) => e.type === "content.delta")).toBe(false);
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId)).toMatchObject({ ok: true });
+    expect(recorder.events.filter((e) => e.type === "session.model-fallback")).toEqual([
+      expect.objectContaining({ requested: "m-nope", model: "m-one", reason: expect.stringMatching(/model not found/) }),
+    ]);
+    expect(recorder.events.some((e) => e.type === "runtime.error")).toBe(false);
   });
 
   // The unadvertised-model test above rides the fake's -32602, so it settles in
@@ -1270,8 +1269,9 @@ describe("ACP turns (fake CLI)", () => {
     expect(done).toMatchObject({ ok: true });
   });
 
-  it("falls through to session/new when session/load returns null", async () => {
+  it("fails a resumed turn with no recovery text when session/load returns null", async () => {
     process.env.FAKE_ACP_LOAD_NULL = "1";
+    const rpcFile = process.env.FAKE_ACP_RPC_DUMP = join(scratch, "null-load-no-recovery.json");
     await create(GrokAgentDriver);
     await instance.adapter.sendTurn({
       threadId: "t-resume-null",
@@ -1279,10 +1279,10 @@ describe("ACP turns (fake CLI)", () => {
       resumeCursor: "gone-cursor",
     });
 
-    const started = await recorder.until((e) => e.type === "session.started");
-    expect(started).toMatchObject({ sessionId: "fake-acp-session" });
-    const done = await recorder.until((e) => e.type === "turn.completed");
-    expect(done).toMatchObject({ ok: true });
+    expect(await recorder.until((e) => e.type === "turn.completed")).toMatchObject({ ok: false });
+    expect(recorder.events.some((e) => e.type === "session.started")).toBe(false);
+    const methods = JSON.parse(readFileSync(rpcFile, "utf8"));
+    expect(methods.filter((method: string) => /^session\/(load|new|prompt)$/.test(method))).toEqual(["session/load"]);
   });
 
   it.each(["null", "opencode-not-found"])("rebuilds a missing native session from the canonical recovery text once (%s)", async (failure) => {
@@ -1319,9 +1319,7 @@ describe("ACP turns (fake CLI)", () => {
     await instance.adapter.sendTurn(turn);
     expect(await recorder.until((e) => e.type === "turn.completed")).toMatchObject({ ok: false, stopReason });
     const methods = JSON.parse(readFileSync(rpcFile, "utf8"));
-    expect(methods).toContain("session/load");
-    expect(methods).not.toContain("session/new");
-    expect(methods).not.toContain("session/prompt");
+    expect(methods.filter((method: string) => /^session\/(load|new|prompt)$/.test(method))).toEqual(["session/load"]);
     const retry = await instance.adapter.sendTurn(turn);
     expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === retry.turnId)).toMatchObject({ ok: false, stopReason });
     expect(Number(readFileSync(countFile, "utf8"))).toBe(1);

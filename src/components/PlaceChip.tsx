@@ -1,7 +1,8 @@
-import { Check } from "lucide-react";
+import { CalendarClock, Check, Globe, Monitor, Terminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { browserAvailable, builtInBrowserEnabled } from "@/lib/feature-flags";
+import { readComputerPanelView, requestComputerPanelView, type ComputerPanelView } from "@/lib/computer-panel-view";
+import { browserAvailable, builtInBrowserEnabled, terminalEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { instanceSupportsLocalComputer, localComputerSelectable } from "@/lib/local-computer";
 import { effectivePlace, PLACES, placeLabelKey, type Place } from "@/lib/place";
@@ -33,6 +34,64 @@ const DESCRIPTION: Record<Place, "computer.dest.cloudDesc" | "computer.dest.vmDe
   cloud: "computer.dest.cloudDesc", vm: "computer.dest.vmDesc", local: "computer.dest.localDesc", browser: "computer.dest.browserDesc",
 };
 
+type PanelTab = Extract<ComputerPanelView, "computer" | "routines" | "browser" | "terminal">;
+const PANEL_TABS: { view: PanelTab; icon: typeof Monitor; label: "computer.tab.computer" | "computer.tab.routines" | "computer.tab.browser" | "computer.tab.terminal" }[] = [
+  { view: "computer", icon: Monitor, label: "computer.tab.computer" },
+  { view: "routines", icon: CalendarClock, label: "computer.tab.routines" },
+  { view: "browser", icon: Globe, label: "computer.tab.browser" },
+  { view: "terminal", icon: Terminal, label: "computer.tab.terminal" },
+];
+
+/** Bot's computer section under the place choices: one row that opens or
+ * hides the panel, plus shortcuts straight to each of its tabs, so the
+ * composer's computer icon governs both where the bot works and the panel. */
+export function PlaceChipPanelSection({ bot, panelOpen, savedView, onOpen, onHide }: {
+  bot: Bot;
+  panelOpen: boolean;
+  savedView: ComputerPanelView;
+  onOpen: (view?: PanelTab) => void;
+  onHide: () => void;
+}) {
+  const { state } = useStore();
+  const browserShown = builtInBrowserEnabled(state.config) && bot.browser !== false
+    && (browserAvailable(state.config) || state.config?.browserEngine?.installable === true);
+  const shown = PANEL_TABS.filter(({ view }) => (view !== "browser" || browserShown) && (view !== "terminal" || terminalEnabled(state.config)));
+  return (
+    <div className="border-t border-hairline/20 px-2 py-1.5" data-testid="place-chip-panel">
+      <button
+        type="button"
+        role="menuitem"
+        aria-pressed={panelOpen}
+        data-testid="place-chip-panel-toggle"
+        onClick={() => (panelOpen ? onHide() : onOpen())}
+        className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-control/60"
+      >
+        <Monitor size={14} className="shrink-0 opacity-70" aria-hidden="true" />
+        <span className="min-w-0 flex-1 text-[13px] text-ink">{panelOpen ? t("place.hidePanel") : t("chat.computer")}</span>
+      </button>
+      <div role="group" aria-label={t("place.panelViews")} className="grid grid-cols-2 gap-1 px-1 pb-1 pt-0.5">
+        {shown.map(({ view, icon: Icon, label }) => {
+          const current = panelOpen && savedView === view;
+          return (
+            <button
+              key={view}
+              type="button"
+              role="menuitem"
+              aria-pressed={current}
+              data-testid={`place-chip-panel-${view}`}
+              onClick={() => onOpen(view)}
+              className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px]", current ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/60 hover:text-ink")}
+            >
+              <Icon size={13} className="shrink-0" aria-hidden="true" />
+              <span className="truncate">{t(label)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Where this conversation works, always visible beside the send button.
  * Shows the effective place (the conversation's pin, else the bot's Works
  * on), pulses while a turn is acting there, and pins another place for this
@@ -53,6 +112,8 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
   const label = t(placeLabelKey(effective));
   const showLive = live && effective !== "off" && effective !== "auto";
   const title = off ? t("place.offHint") : disabled ? t("place.busy") : pinned ? t("place.pinnedHere") : t("place.fromBot");
+  const placesLocked = disabled || off;
+  const { state, dispatch } = useStore();
 
   useEffect(() => {
     if (!open) return;
@@ -73,14 +134,13 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t("place.chipAria", { place: label })}
-        disabled={disabled || off}
-        title={off || disabled ? title : `${label} — ${title}`}
+        title={placesLocked ? `${title}. ${t("chat.computer")}` : `${label} — ${title}`}
+        data-locked={placesLocked || undefined}
         data-testid="place-chip"
         onClick={() => setOpen((value) => !value)}
         className={cn(
           "relative flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-control hover:text-ink",
           pinned && "text-accent hover:text-accent",
-          (disabled || off) && "cursor-not-allowed opacity-45 hover:bg-transparent",
         )}
       >
         <PlaceIcon place={effective} size={16} className="shrink-0 opacity-80" aria-hidden="true" />
@@ -94,8 +154,9 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
               type="button"
               role="menuitemradio"
               aria-checked={!pinned}
+              disabled={placesLocked}
               onClick={() => choose(null)}
-              className={cn("flex items-start gap-3 px-4 py-2 text-left hover:bg-control/60", !pinned && "bg-control/40")}
+              className={cn("flex w-full items-start gap-3 px-4 py-2 text-left", placesLocked ? "cursor-not-allowed opacity-45" : "hover:bg-control/60", !pinned && "bg-control/40")}
             >
               <PlaceIcon place={botDefault} size={14} className="mt-0.5 shrink-0 opacity-70" aria-hidden="true" />
               <span className="min-w-0 flex-1">
@@ -113,10 +174,10 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
                   type="button"
                   role="menuitemradio"
                   aria-checked={selected}
-                  disabled={!reachable}
-                  title={reachable ? undefined : t("place.unavailable")}
+                  disabled={placesLocked || !reachable}
+                  title={placesLocked ? title : reachable ? undefined : t("place.unavailable")}
                   onClick={() => choose(place)}
-                  className={cn("flex items-start gap-3 px-4 py-2 text-left", reachable ? "hover:bg-control/60" : "cursor-not-allowed opacity-45", selected && "bg-control/40")}
+                  className={cn("flex w-full items-start gap-3 px-4 py-2 text-left", reachable && !placesLocked ? "hover:bg-control/60" : "cursor-not-allowed opacity-45", selected && "bg-control/40")}
                 >
                   <PlaceIcon place={place} size={14} className="mt-0.5 shrink-0 opacity-70" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
@@ -128,6 +189,17 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
               );
             })}
           </div>
+          <PlaceChipPanelSection
+            bot={bot}
+            panelOpen={state.computerOpen}
+            savedView={readComputerPanelView(bot.id)}
+            onOpen={(view) => {
+              setOpen(false);
+              if (view) requestComputerPanelView(bot.id, view);
+              dispatch({ type: "toggleComputer", open: true });
+            }}
+            onHide={() => { setOpen(false); dispatch({ type: "toggleComputer", open: false }); }}
+          />
         </div>
       )}
     </div>

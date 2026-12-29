@@ -31,6 +31,13 @@ export interface ClassPick {
  * engine talks to ollama.com directly, where the model has no tag. */
 const engineModelId = (provider: string, model: string) => provider === "ollama-cloud" ? model.replace(/:cloud$/i, "") : model;
 
+/** A ChatGPT (Codex) sign-in can only run OpenAI's own models. A Codex run
+ * graded under an Ollama ':cloud' tag ('codex --oss' against an Ollama
+ * daemon, e.g. kimi-k3:cloud) is not one of them: ChatGPT rejects it with
+ * "model is not supported when using Codex with a ChatGPT account". */
+export const isOllamaCloudTag = (model: string) => /:cloud$/i.test(model.trim());
+export const runnableOnProvider = (provider: string, model: string) => provider !== "openai-codex" || !isOllamaCloudTag(model);
+
 /** The account's model in the first class of `order` that has one for its
  * provider, from `models` in ladder order (best first in each class). */
 export function classPick(provider: string, models: readonly ClassedModel[], order: readonly ModelClass[]): ClassPick | undefined {
@@ -39,7 +46,7 @@ export function classPick(provider: string, models: readonly ClassedModel[], ord
   for (const modelClass of order) {
     for (const graded of models) {
       if (graded.modelClass !== modelClass) continue;
-      const run = graded.runs.find((candidate) => candidate.driverKind === driverKind);
+      const run = graded.runs.find((candidate) => candidate.driverKind === driverKind && runnableOnProvider(provider, candidate.model));
       if (run) return { model: engineModelId(provider, run.model), modelClass };
     }
   }

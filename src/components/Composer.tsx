@@ -1,5 +1,6 @@
+import { ComposerSpeechNotice } from "./ComposerSpeechNotice";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { ArrowUp, BookOpen, Clock, Mic, Paperclip, Target, Users, X } from "lucide-react";
+import { ArrowUp, Clock, Mic, Paperclip, Target, X } from "lucide-react";
 import { useStore, visibleMessages, currentTaskBot, type Bot, type Group, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { dictationEndNotice, startComposerSpeechSession } from "@/lib/composer-speech";
@@ -7,75 +8,37 @@ import { finishComposerDictation, formatShortcut, registerDictationTarget, useDi
 import { activeLocale, t } from "@/lib/i18n";
 import { api } from "@/lib/api-client";
 import { ComposerTurnControls } from "./ComposerTurnControls";
-import {
-  draftRevision,
-  appendDraftAttachments,
-  changeDraftAttachmentPending,
-  forgetFailedComposerSend,
-  markDraftEdited,
-  recoverFailedComposerSend,
-  rememberFailedComposerSend,
-  restoredSendId,
-  useComposerDraft,
-  useComposerChannelMode,
-  useDraftAttachmentPending,
-  useFailedComposerSends,
-  type ComposerSendSnapshot,
-  type FailedComposerSend,
-} from "@/lib/drafts";
-import { BotAvatar } from "./Avatar";
+import { ComposerBusySendMode } from "./ComposerBusySendMode";
+import { composerSendButtonTitle, composerSubmitIntent, type ComposerSubmitIntent } from "./composer-shortcuts";
+import { isMacPlatform } from "@/lib/keyboard-shortcuts";
+import { useSteeringTimeout } from "@/lib/steering-timeout";
+import { botKeepsScreenOut, usePointedComposer } from "@/lib/show-and-tell";
+import { draftRevision, appendDraftAttachments, changeDraftAttachmentPending, forgetFailedComposerSend, markDraftEdited, recoverFailedComposerSend, rememberFailedComposerSend, restoredSendId, useComposerDraft, useComposerChannelMode, useDraftAttachmentPending, useFailedComposerSends, type ComposerSendSnapshot, type FailedComposerSend, } from "@/lib/drafts";
 import { MentionTextarea } from "./MentionTextarea";
 import { ComposerAttachments, pathForFile } from "./ComposerAttachments";
+import { ComposerCommandPicker, ComposerMentionPicker, type MentionChoice } from "./ComposerPickers";
+import { channelDraftId, channelMentionChoices, type ComposerChannel } from "@/lib/composer-channel";
 import { CompanyDocumentDialog } from "./CompanyDocumentDialog";
 import { checkCompanyDocument, companyCheckItems, type CompanyCheckVerdict } from "@/lib/company-document";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { PlaceChip } from "./PlaceChip";
 import { FullAccessWarning } from "./FullAccessWarning";
-import { ApprovalModeSelector } from "./ApprovalModeSelector";
+import { ComposerSessionControls } from "./ComposerSessionControls";
 import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode";
-import {
-  appendPastedText,
-  clipboardHasImages,
-  clipboardImageFiles,
-  composeMessage,
-  composerShouldRefocus,
-  intakeFiles,
-  isLongPaste,
-  pasteAttachment,
-  releaseAttachmentImagePreview,
-  type Attachment,
-  type PasteAttachment,
-} from "@/lib/composer-attachments";
-import {
-  createComposerImageUploader,
-  imageAttachmentCount,
-  IMAGE_MAX_COUNT,
-  tooManyImagesMessage,
-} from "@/lib/composer-image-upload";
-import { normalizeState } from "@/lib/mascot";
+import { appendPastedText, clipboardHasImages, clipboardImageFiles, composeMessage, composerShouldRefocus, intakeFiles, isLongPaste, pasteAttachment, releaseAttachmentImagePreview, type Attachment, type PasteAttachment, } from "@/lib/composer-attachments";
+import { createComposerImageUploader, imageAttachmentCount, IMAGE_MAX_COUNT, tooManyImagesMessage, } from "@/lib/composer-image-upload";
+import { goalGlow, openGoalRun } from "@/lib/composer-goal";
 import { goalCoordinatorForComposer, groupComposerHint, roomRespondersForComposer } from "@/lib/group-routing";
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { ReplyQuote } from "./ReplyQuote";
 import { useThreadRefs } from "./ThreadRefs";
-import {
-  QueuedComposerMessages,
-  composerCanSteerQueuedMessages,
-  doubleEnterSteerWindowExpiresAt,
-  doubleEnterSteersQueue,
-} from "./ComposerQueuedMessages";
-import { godModeEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
+import { QueuedComposerMessages, composerCanSteerQueuedMessages, doubleEnterSteerWindowExpiresAt, doubleEnterSteersQueue, } from "./ComposerQueuedMessages";
+import { skillAuthoringEnabled } from "@/lib/feature-flags";
 import { WatchAlongOffer } from "./watch/WatchAlongOffer";
 import { mentionChoicesForQuery } from "@/lib/mentions";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
-import {
-  composerSlashTrigger,
-  skillComposerCommands,
-  filterComposerCommands,
-  goalTextFromComposer,
-  replaceComposerSlashTrigger,
-  type ComposerSlashCommand,
-} from "@/lib/composer-commands";
+import { composerSlashTrigger, skillComposerCommands, filterComposerCommands, goalTextFromComposer, replaceComposerSlashTrigger, type ComposerSlashCommand, } from "@/lib/composer-commands";
 
 /** The active @mention query at the caret: the text between an `@` that
  * starts a word and the caret. null = no mention being typed. */
@@ -85,11 +48,9 @@ function mentionQueryAt(text: string, caret: number): { start: number; query: st
   if (at === -1) return null;
   if (at > 0 && !/\s/.test(upto[at - 1])) return null; // user@host, not a tag
   const query = upto.slice(at + 1);
-  if (query.length > 24 || query.includes("@") || query.includes("\n")) return null;
+  if (query.length > 60 || query.includes("@") || query.includes("\n")) return null;
   return { start: at, query };
 }
-
-type MentionChoice = { id: string; name: string; bot?: Bot };
 
 interface ComposerDraftSnapshot extends ComposerSendSnapshot {
   reply: Message | null;
@@ -114,6 +75,7 @@ export function Composer({
   onRestoreReply,
   locked: setupLocked = false,
   watch,
+  channel,
 }: {
   bot?: Bot;
   group?: Group;
@@ -128,6 +90,9 @@ export function Composer({
   /** Watch-Along: typing pauses the video, Esc clears and resumes, and a
    * send goes to pause and ask instead of the ordinary chat send. */
   watch?: ComposerWatch;
+  /** A Channel or Team Room: people and Chibis from several computers. The
+   * room delivers the message, so nothing here is busy or queued. */
+  channel?: ComposerChannel;
 }) {
   const bot = profile ? currentTaskBot(profile) : undefined;
   const locked = setupLocked || Boolean(bot?.awaitingThreadSnapshot);
@@ -144,11 +109,10 @@ export function Composer({
   const canSteer =
     state.instances.find((i) => i.instanceId === steerInstanceId)?.capabilities?.queueing === true;
   // a pending approval blocks the prompt until it is answered
-  const threadId = group?.threadId ?? bot?.threadId ?? "";
+  const threadId = channel?.id ?? group?.threadId ?? bot?.threadId ?? "";
   // The conversation's own place, when pinned; the chip reads it next to the bot default.
   const composerTask = profile?.tasks?.find((task) => task.threadId === threadId);
-  // the VISIBLE branch only — an approval left on a branch you edited away
-  // from must not keep blocking the composer
+  // Only approvals on the visible branch may block the composer.
   const approvals = pendingApprovals(group ? group.messages : bot ? visibleMessages(bot) : []);
   const approval = approvals[0];
   const approvalBot = group
@@ -161,7 +125,7 @@ export function Composer({
     : (bot?.name ?? t("composer.busy.theBot"));
   // Per-thread draft: switching bots unmounts this component, so both the
   // text and its attachment chips have to outlive it (see lib/drafts).
-  const draftId = group
+  const draftId = channel ? channelDraftId(channel.id) : group
     ? `group:${group.id}:${group.threadId}`
     : `bot:${bot?.id ?? ""}:${bot?.threadId ?? ""}`;
   const [text, setText, attachments, setAttachments] = useComposerDraft(
@@ -169,6 +133,8 @@ export function Composer({
     !group && bot ? `bot:${bot.id}` : undefined,
   );
   const attachmentPending = useDraftAttachmentPending(draftId);
+  const onChannelText = channel?.onText;
+  useEffect(() => onChannelText?.(text), [onChannelText, text]);
   const failedSends = useFailedComposerSends(draftId);
   // Goal mode is opt-in and one-shot so the next ordinary channel message
   // cannot accidentally start another multi-turn team run.
@@ -261,7 +227,7 @@ export function Composer({
         state.instances.find((i) => i.instanceId === candidate.modelSelection.instanceId)?.capabilities?.images,
     );
   const imageTargetsSupport = (message: string, mode: "chat" | "goal") => {
-    if (!group) return botSupportsImages(bot);
+    if (!group) return Boolean(channel) || botSupportsImages(bot);
     if (mode === "goal") {
       return botSupportsImages(goalCoordinatorForComposer(message, members ?? [], group) ?? undefined);
     }
@@ -271,13 +237,21 @@ export function Composer({
   const typedGoalText = group && !group.dm ? goalTextFromComposer(text) : null;
   const effectiveText = typedGoalText ?? text;
   const effectiveChannelMode = typedGoalText !== null ? "goal" : channelMode;
+  // A set goal gets a gold glow on the message box, so it reads at a glance.
+  const activeGoalRun = channel ? channel.goalRun : group ? openGoalRun(group.messages) : bot ? openGoalRun(visibleMessages(bot)) : undefined;
+  const goalActive = goalGlow(activeGoalRun, effectiveChannelMode);
   const engineSupportsImages = imageTargetsSupport(effectiveText, effectiveChannelMode);
+  usePointedComposer({
+    draftId, images: engineSupportsImages,
+    open: !locked && !watch && !channel && !(group ? members ?? [] : [bot]).some((each) => botKeepsScreenOut(each)),
+    onError: (message) => dispatch({ type: "error", message }),
+  });
 
   // ── Slash commands and @mentions ─────────────────────────────────────
   const slash = composerSlashTrigger(text, caret);
   const locale = activeLocale();
   const commandCandidates = useMemo(() => {
-    if (!slash || slash.start === dismissedSlashAt) return [];
+    if (channel || !slash || slash.start === dismissedSlashAt) return [];
     const supportsAgents = (candidate?: Bot) =>
       Boolean(
         candidate &&
@@ -307,16 +281,16 @@ export function Composer({
       id: "setup",
       label: "/setup",
       description: t("composer.command.setupDesc"),
-    });
+    }, { id: "swarm", label: "/swarm", description: t("composer.command.swarmDesc") });
     return filterComposerCommands(available, slash.query);
-  }, [slash, dismissedSlashAt, group, members, bot, state.config, state.instances, locale]);
+  }, [slash, dismissedSlashAt, group, members, bot, state.config, state.instances, locale, channel]);
   const commandPickerOpen = commandCandidates.length > 0;
 
   // Tag another bot; the agent reaches it via ask_bot.
   const mention = mentionQueryAt(text, caret);
   const candidates = useMemo(() => {
     if (!mention || mention.start === dismissedAt) return [];
-    const pool: MentionChoice[] = group
+    const pool: MentionChoice[] = channel ? channelMentionChoices(channel) : group
       ? [
           ...(!group.dm ? [{ id: "__everyone__", name: "everyone" }] : []),
           ...(members ?? []).map((member) => ({ id: member.id, name: member.name, bot: member })),
@@ -325,7 +299,7 @@ export function Composer({
           .filter((member) => member.id !== bot?.id && !member.hidden)
           .map((member) => ({ id: member.id, name: member.name, bot: member }));
     return mentionChoicesForQuery(pool, mention.query);
-  }, [mention, dismissedAt, state.bots, bot?.id, group, members]);
+  }, [mention, dismissedAt, state.bots, bot?.id, group, members, channel]);
   const mentionPickerOpen = candidates.length > 0;
 
   useEffect(
@@ -403,18 +377,13 @@ export function Composer({
       // through the server; it never interrupts the turn to do it.
       dispatch({ type: "steerGroupQueued", groupId: group.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
     } else if (group) {
-      // A room whose running engine cannot steer keeps the old behavior:
-      // Steer ends the running turn so the next queued message starts.
-      dispatch({ type: "interruptGroup", groupId: group.id, threadId, onError: settle });
+      settle(); // incapable room: keep the queue; Steer never stops the turn
     } else if (bot && canSteer) {
       // A steer-capable engine folds the queued words into the running turn
       // through the server; it never interrupts the turn to do it.
       dispatch({ type: "steerQueued", botId: bot.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
     } else if (bot) {
-    // Unlike the general Stop control, Steer belongs to this exact queue.
-    // Scoping prevents a 1:1 queue from interrupting the same bot in a room
-    // (or a routine) whose work is unrelated to the words shown here.
-      dispatch({ type: "interrupt", botId: bot.id, threadId, onError: settle });
+      settle(); // incapable engine: keep the queue; Steer is never a Stop
     }
   };
   useEffect(() => setSteering(false), [threadId, queueHeadId]);
@@ -429,20 +398,16 @@ export function Composer({
       canSteer,
     );
     if (expiresAt !== null) steerAgainUntilRef.current = expiresAt;
+    // A room queues every busy send, so a Steer shortcut queues the draft and
+    // folds it into the running turn once its chip is the queue head.
+    if (steerRoomDraft.current && pendingCount > prevPendingCountRef.current) {
+      steerRoomDraft.current = false;
+      if (canSteer && pendingCount === 1) steerQueued();
+    }
+    if (!busy) steerRoomDraft.current = false;
     prevPendingCountRef.current = pendingCount;
   }, [pendingCount, busy, canSteer]);
-  // Most engines acknowledge interruption quickly, but a lost response must
-  // not leave a control claiming to steer forever. Queue drain or turn end
-  // clears it immediately; twenty seconds is the final recovery floor.
-  useEffect(() => {
-    if (!busy || pendingCount === 0) {
-      setSteering(false);
-      return;
-    }
-    if (!steering) return;
-    const timeout = window.setTimeout(() => setSteering(false), 20_000);
-    return () => window.clearTimeout(timeout);
-  }, [busy, pendingCount, steering]);
+  useSteeringTimeout(busy, pendingCount, steering, setSteering);
   const fileInput = useRef<HTMLInputElement>(null);
   const [approvalWarning, setApprovalWarning] = useState<{
     mode: "auto" | "full";
@@ -451,7 +416,7 @@ export function Composer({
   } | null>(null);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   // Approval mode belongs to one bot; a room has several, each with its own.
-  const modeBot = group ? undefined : bot;
+  const modeBot = group ? undefined : channel ? channel.mine : bot;
   const approvalEngine = modeBot
     ? state.instances.find((instance) => instance.instanceId === modeBot.modelSelection.instanceId)
     : undefined;
@@ -477,7 +442,7 @@ export function Composer({
     refocusInput();
   };
   const setApprovalMode = (mode: ApprovalMode) => {
-    if (!modeBot || modeBot.busy || mode === approvalModeFor(modeBot)) return;
+    if (!modeBot || modeBot.busy || (mode === approvalModeFor(modeBot) && !modeBot.workModeWorkspaceOverride)) return;
     if (approvalModeFor(modeBot) === "plan" && !window.confirm(t("approvalMode.plan.confirmExit"))) return;
     if ((mode === "full" || mode === "custom") && !trustedThreadAccess) return;
     if (mode === "full") {
@@ -515,7 +480,9 @@ export function Composer({
         });
       },
     };
-    if (group) {
+    if (channel) {
+      channel.send(failed.requestText, failed.sendId, retry.onError);
+    } else if (group) {
       dispatch({ type: "sendGroup", groupId: group.id, mode: failedMode, ...retry });
     } else if (bot) {
       dispatch({ type: "send", botId: bot.id, ...retry });
@@ -525,7 +492,11 @@ export function Composer({
   // that carries one is sent (src/lib/company-document.ts).
   const [companyCheck, setCompanyCheck] = useState<CompanyCheckVerdict | null>(null);
   const checkingCompany = useRef(false);
-  const send = () => {
+  const followUpIntent = useRef<ComposerSubmitIntent>("send");
+  const [busySendMode, setBusySendMode] = useState<"queue" | "steer">("queue");
+  const steerRoomDraft = useRef(false);
+  const send = (intent: ComposerSubmitIntent = "send") => {
+    followUpIntent.current = intent;
     if (locked || attachmentPending || checkingCompany.current) return;
     if (bot?.personal) {
       const items = companyCheckItems(effectiveText, attachments);
@@ -555,6 +526,9 @@ export function Composer({
   };
   const sendNow = () => {
     if (locked || attachmentPending) return;
+    const requested = followUpIntent.current;
+    followUpIntent.current = "send";
+    const intent: ComposerSubmitIntent = requested === "send" && busy ? busySendMode : requested;
     // A draft persisted before the intake cap can hold more images than the
     // server admits. Say why Send stops instead of composing a message that
     // would only come back as a 413.
@@ -572,7 +546,7 @@ export function Composer({
     // named `body`, not `t` — that name belongs to the catalog lookup now
     // resolvable "#Title" runs leave as canonical links, so the thread id
     // stays machine-readable in the stored send and the model's context
-    const body = composeMessage(serializeThreadRefs(effectiveText, threads, currentBotId), attachments);
+    const body = composeMessage(channel ? effectiveText : serializeThreadRefs(effectiveText, threads, currentBotId), attachments);
     if (!body) return;
     stopDictation.current();
     setRecording(false);
@@ -597,8 +571,11 @@ export function Composer({
         replyToId: replyTo?.id,
         threadId,
         mode: effectiveChannelMode,
-        onError: () => restoreDraft(sentDraft),
+        onError: () => { steerRoomDraft.current = false; restoreDraft(sentDraft); },
       });
+      steerRoomDraft.current = intent === "steer" && busy && canSteer && pendingCount === 0;
+    } else if (channel) {
+      channel.send(body, sentDraft.sendId, () => restoreDraft(sentDraft));
     } else if (bot && watch) {
       watch.send(body, () => restoreDraft(sentDraft));
     } else if (bot) {
@@ -609,6 +586,7 @@ export function Composer({
         sendId: sentDraft.sendId,
         replyToId: replyTo?.id,
         threadId,
+        followUp: busy ? (intent === "steer" ? "steer" : "queue") : undefined,
         onError: () => restoreDraft(sentDraft),
       });
     }
@@ -667,7 +645,7 @@ export function Composer({
     // a pasted thread reference — canonical link, its markdown shape, or a
     // raw UUID — becomes the token the composer holds when it names a
     // thread the person can see; anything else stays ordinary text
-    const reference = threadTokenFromPaste(pasted, threads, currentBotId);
+    const reference = channel ? null : threadTokenFromPaste(pasted, threads, currentBotId);
     if (reference) {
       e.preventDefault();
       const start = e.currentTarget.selectionStart ?? text.length;
@@ -686,7 +664,7 @@ export function Composer({
       return;
     }
     // a wall of text becomes a chip instead of burying the input
-    if (!isLongPaste(pasted)) return;
+    if (channel || !isLongPaste(pasted)) return;
     e.preventDefault();
     // Preserve native paste replacement semantics: if text was
     // selected, the attachment replaces that selection.
@@ -778,22 +756,8 @@ export function Composer({
           onCancel={() => setCompanyCheck(null)}
         />
       )}
-      {/* No fill or hairline on this wrapper — those were the black frame
-          in the pill's top corners. The dock overlays the transcript. */}
-      {speechError && (
-        <div className="pointer-events-auto mb-2 w-full rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
-          {speechError}
-          {speechPane && window.ogb?.permOpenSettings && (
-            <button
-              type="button"
-              onClick={() => void window.ogb?.permOpenSettings(speechPane)}
-              className="ml-2 underline underline-offset-2 hover:text-ink"
-            >
-              {t("composer.dictation.openSettings")}
-            </button>
-          )}
-        </div>
-      )}
+      {speechError && <ComposerSpeechNotice text={speechError} pane={speechPane}
+        onDismiss={() => { setSpeechError(null); setSpeechPane(null); }} />}
       <div className="pointer-events-auto relative w-full">
         {failedSends.map((failed) => (
           <div
@@ -823,85 +787,8 @@ export function Composer({
             </button>
           </div>
         ))}
-        {commandPickerOpen && (
-          <div
-            role="listbox"
-            aria-label={t("composer.commands.aria")}
-            className="absolute bottom-full left-2 z-20 mb-2 w-80 overflow-hidden rounded-xl border border-hairline/40 bg-raised shadow-lg"
-          >
-            <div className="border-b border-hairline/20 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
-              {t("composer.commands.title")}
-            </div>
-            {commandCandidates.map((command, index) => (
-              <button
-                key={command.id}
-                type="button"
-                role="option"
-                aria-selected={index === highlight}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => pickCommand(command)}
-                onMouseEnter={() => setHighlight(index)}
-                className={cn(
-                  "flex w-full items-center gap-3 px-3 py-2.5 text-left",
-                  index === highlight ? "bg-raised-hover" : "",
-                )}
-              >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
-                  {command.id === "goal" ? (
-                    <Target size={15} aria-hidden="true" />
-                  ) : (
-                    <BookOpen size={15} aria-hidden="true" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-medium text-accent">{command.label}</span>
-                  <span className="block truncate text-xs text-ink-secondary">
-                    {command.description}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-        {mentionPickerOpen && (
-          <div
-            ref={mentionListRef}
-            role="listbox"
-            aria-label={t("composer.mention.aria")}
-            className="absolute bottom-full left-2 z-20 mb-2 max-h-72 w-72 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-hairline/40 bg-raised shadow-lg"
-          >
-            {candidates.map((peer, i) => (
-              <button
-                key={peer.id}
-                data-mention-index={i}
-                role="option"
-                aria-selected={i === highlight}
-                onClick={() => pickMention(peer)}
-                onMouseEnter={() => setHighlight(i)}
-                className={cn(
-                  "flex w-full items-center gap-2.5 px-3 py-2 text-left",
-                  i === highlight ? "bg-raised-hover" : "",
-                )}
-              >
-                {peer.bot ? (
-                  <BotAvatar
-                    bot={peer.bot}
-                    state={normalizeState(peer.bot.mascotExpression) ?? "happy"}
-                    size={24}
-                  />
-                ) : (
-                  <span className="flex size-6 items-center justify-center rounded-full bg-raised text-ink-secondary">
-                    <Users size={14} aria-hidden="true" />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{peer.name}</span>
-                <span className="shrink-0 text-xs text-ink-secondary">
-                  {peer.bot ? t("composer.mention.agent") : t("composer.mention.channel")}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
+        {commandPickerOpen && <ComposerCommandPicker commands={commandCandidates} highlight={highlight} onHighlight={setHighlight} onPick={pickCommand} />}
+        {mentionPickerOpen && <ComposerMentionPicker choices={candidates} highlight={highlight} onHighlight={setHighlight} onPick={pickMention} listRef={mentionListRef} />}
         {/* Answer the approval before typing again, so a waiting bot is visible. */}
         {turnHeld && busy && (
           <div className="mb-2 px-1 text-[12px] text-warning">
@@ -929,7 +816,7 @@ export function Composer({
             />
           </div>
         )}
-        {composerTask?.kind !== "watch" && <WatchAlongOffer draft={text} onStarted={() => editText("")} />}
+        {!channel && composerTask?.kind !== "watch" && <WatchAlongOffer draft={text} onStarted={() => editText("")} />}
         {replyTo && (
           <div className="mb-2 px-1">
             <ReplyQuote
@@ -953,7 +840,7 @@ export function Composer({
         <QueuedComposerMessages
           items={queuedMessages}
           onSteer={canSteerQueued ? steerQueued : undefined}
-          steerInterrupts={!canSteer}
+          steerInterrupts={false}
           steerMode={group ? "next" : "all"}
           steering={steering}
           onCancel={(queueId) => {
@@ -962,9 +849,8 @@ export function Composer({
           }}
         />
         <div className="relative">
-          {/* App-ground from the pill midline down, full-bleed. Bubbles may
-              tuck into the top half of the radius; they must not show below
-              center. End at the dock's pb-3 padding: a viewport-height
+          {/* App-ground from the pill midline down, full-bleed. Keep the
+              rounded top clear of a rectangular wrapper fill. End at the dock's pb-3 padding: a viewport-height
               backdrop extends the document and lets focus scroll the header
               away. Only the decoration is bounded; upward menus stay free. */}
           <div
@@ -972,8 +858,8 @@ export function Composer({
             data-composer-backdrop
             className="pointer-events-none absolute -left-5 -right-5 -bottom-3 top-1/2 bg-app"
           />
-        <div data-tour="composer" className="relative z-[1] rounded-3xl bg-composer px-2 py-1.5 ring-1 ring-composer-ring">
-        <div className="flex items-end gap-1">
+        <div data-tour="composer" data-goal-active={goalActive || undefined} className={cn("@container/composer relative z-[1] rounded-3xl bg-composer px-2 py-1.5 ring-1 transition-shadow", goalActive ? "shadow-[0_0_20px_-4px_rgba(255,170,0,0.55)] ring-warning/60" : "ring-composer-ring")}>
+        <div className="flex flex-wrap items-end gap-1">
           <input
             ref={fileInput}
             type="file"
@@ -986,7 +872,7 @@ export function Composer({
             }}
           />
           {!locked && (
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
@@ -1001,7 +887,7 @@ export function Composer({
                   type="button"
                   aria-pressed={effectiveChannelMode === "goal"}
                   aria-label={t("composer.goal.aria")}
-                  title={t("composer.goal.title")}
+                  title={effectiveChannelMode === "goal" ? `Goal mode: Active. ${effectiveText.trim() || "Enter the goal to work on."}` : t("composer.goal.title")}
                   onClick={() => {
                     markDraftEdited(draftId);
                     if (typedGoalText !== null) {
@@ -1025,22 +911,14 @@ export function Composer({
                   )}
                 >
                   <Target size={14} aria-hidden="true" />
-                  {effectiveChannelMode === "goal" ? "/goal" : t("composer.goal.chip")}
+                  {effectiveChannelMode === "goal" ? "Goal mode: Active" : t("composer.goal.chip")}
                 </button>
               )}
-              {modeBot && approvalEngine && !remoteClient && (
-                <ApprovalModeSelector showLabel
-                  approvalMode={modeBot.approvalMode}
-                  autoApprove={modeBot.autoApprove}
-                  providerName={approvalEngine.displayName}
-                  driverKind={approvalEngine.driverKind}
-                  onSelect={setApprovalMode}
-                  disabled={Boolean(modeBot.busy)}
-                  trustedModesAvailable={trustedThreadAccess}
-                  godMode={modeBot.workMode ? modeBot.workMode === "full" : godModeEnabled(state.config)}
-                />
+              {modeBot && (
+                <ComposerSessionControls bot={modeBot} goalRun={activeGoalRun} goals={!watch} sendGoal={channel?.send} engine={remoteClient ? undefined : approvalEngine}
+                  draftText={text} onDraftText={editText} onSelectMode={setApprovalMode} trustedModesAvailable={trustedThreadAccess} />
               )}
-              {modeBot && !remoteClient && (
+              {modeBot && !channel && !remoteClient && (
                 <PlaceChip
                   bot={modeBot}
                   task={composerTask}
@@ -1053,7 +931,7 @@ export function Composer({
           )}
           <MentionTextarea
           inputRef={inputRef}
-          peers={group ? members ?? [] : state.bots.filter((member) => member.id !== bot?.id)}
+          peers={channel ? channelMentionChoices(channel) : group ? members ?? [] : state.bots.filter((member) => member.id !== bot?.id)}
           everyone={Boolean(group && !group.dm)}
           // the message is composed in the writer's language, not the UI's
           dir="auto"
@@ -1114,13 +992,16 @@ export function Composer({
               onEditLast();
               return;
             }
-            // Shift+Enter inserts a newline; plain Enter sends
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // Shift+Enter inserts a newline; plain Enter sends. While a turn
+            // runs, Cmd/Ctrl+Enter steers and Option/Alt+Enter queues.
+            const intent = composerSubmitIntent(e, { busy, pickerOpen: commandPickerOpen || mentionPickerOpen });
+            if (intent) {
               e.preventDefault();
               // The second Enter of the gesture: the chip above is waiting,
               // the composer is empty, and the window is open — steer the
               // queue into the running turn instead of waiting it out.
               if (
+                intent === "send" &&
                 canSteer &&
                 doubleEnterSteersQueue(steerAgainUntilRef.current, Date.now(), pendingCount, hasContent)
               ) {
@@ -1128,7 +1009,7 @@ export function Composer({
                 steerQueued();
                 return;
               }
-              send();
+              send(intent);
             }
             if (e.key === "Escape" && recording) setRecording(false);
             if (e.key === "Escape" && watch && !recording) {
@@ -1148,7 +1029,7 @@ export function Composer({
               ? t("composer.placeholder.attaching")
               : recording
               ? t("composer.placeholder.listening")
-              : busy && canSteer
+              : busy && canSteer && busySendMode === "steer"
                 ? pendingCount > 0
                   ? t("composer.placeholder.steerQueued", { name: busyName })
                   : t("composer.placeholder.steer", { name: busyName })
@@ -1156,6 +1037,8 @@ export function Composer({
                 ? group
                   ? t("composer.placeholder.queueGroup", { name: busyName })
                   : t("composer.placeholder.queue", { name: busyName })
+                : channel
+                  ? channel.placeholder
                 : group
                   ? channelMode === "goal"
                     ? t("composer.placeholder.goal", { name: group.name })
@@ -1165,10 +1048,11 @@ export function Composer({
                       })
                   : t("composer.placeholder.bot", { name: bot?.name ?? "" })
           }
-          aria-label={t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") })}
+          aria-label={t("composer.placeholder.bot", { name: channel?.name ?? group?.name ?? bot?.name ?? "" })}
             className="block max-h-[9rem] min-h-6 w-full resize-none overflow-y-auto bg-transparent px-1 py-1 text-[15px] leading-6 placeholder:text-ink-secondary focus:outline-none"
           />
-          <div className="flex items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+          <ComposerBusySendMode visible={busy && !locked && !group && Boolean(bot)} mode={busySendMode} canSteer={canSteer} onChange={setBusySendMode} />
           <ComposerTurnControls
             busy={busy}
             locked={locked}
@@ -1201,22 +1085,19 @@ export function Composer({
         )}
         {hasContent && !locked && (
           <button
-            onClick={send}
+            onClick={() => send()}
             disabled={attachmentPending}
             aria-label={
-              busy && canSteer
+              busy && canSteer && busySendMode === "steer"
                   ? t("composer.send.steer")
                   : busy
                     ? t("composer.send.queue")
                     : t("composer.send.message")
             }
-            title={
-              busy && canSteer
-                  ? t("composer.send.steer")
-                  : busy
-                    ? t("composer.send.queueHint")
-                    : t("chat.send")
-            }
+            title={composerSendButtonTitle({ busy, canSteer, isMac: isMacPlatform(), labels: {
+              steer: t("composer.send.steer"), queue: t("composer.send.queue"),
+              queueHint: t("composer.send.queueHint"), send: t("chat.send"),
+            } })}
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-full text-white",
               busy && !canSteer

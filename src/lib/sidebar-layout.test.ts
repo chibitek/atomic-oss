@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BOT_CHATS_SECTION_ID,
-  BOTS_SECTION_ID,
+  GENERAL_SECTION_ID,
   CHANNELS_SECTION_ID,
   PINNED_SECTION_ID,
   comparePinOrder,
@@ -23,14 +23,15 @@ import {
 
 describe("sidebar virtual sections", () => {
   it("keeps reserved labels separate from identically named user sections", () => {
-    for (const name of ["Pinned", "pinned", "channels", "bots", "bot-chats", "Bot Chats"]) {
+    for (const name of ["Pinned", "pinned", "channels", "general", "General", "bot-chats", "Bot Chats"]) {
       const id = userSectionId(name);
-      expect([PINNED_SECTION_ID, CHANNELS_SECTION_ID, BOT_CHATS_SECTION_ID, BOTS_SECTION_ID]).not.toContain(id);
+      expect([PINNED_SECTION_ID, CHANNELS_SECTION_ID, BOT_CHATS_SECTION_ID, GENERAL_SECTION_ID]).not.toContain(id);
       expect(userSectionName(id)).toBe(name);
       expect(sidebarSectionLabel(id)).toBe(name);
     }
     expect(sidebarSectionLabel(CHANNELS_SECTION_ID)).toBe("Group chats");
     expect(sidebarSectionLabel(BOT_CHATS_SECTION_ID)).toBe("Bot threads");
+    expect(sidebarSectionLabel(GENERAL_SECTION_ID)).toBe("General");
   });
 
   it("round-trips every valid section name without URI encoding", () => {
@@ -164,7 +165,7 @@ describe("sidebar section ordering", () => {
     PINNED_SECTION_ID,
     CHANNELS_SECTION_ID,
     BOT_CHATS_SECTION_ID,
-    BOTS_SECTION_ID,
+    GENERAL_SECTION_ID,
     userSectionId("Work"),
   ];
 
@@ -174,14 +175,14 @@ describe("sidebar section ordering", () => {
 
   it("preserves a user move and inserts a newly visible bucket naturally", () => {
     const withoutBotChats = natural.filter((id) => id !== BOT_CHATS_SECTION_ID);
-    const saved = [userSectionId("Work"), PINNED_SECTION_ID, CHANNELS_SECTION_ID, BOTS_SECTION_ID];
+    const saved = [userSectionId("Work"), PINNED_SECTION_ID, CHANNELS_SECTION_ID, GENERAL_SECTION_ID];
     expect(orderedSidebarSections(withoutBotChats, saved)).toEqual(saved);
     expect(orderedSidebarSections(natural, saved)).toEqual([
       userSectionId("Work"),
       PINNED_SECTION_ID,
       CHANNELS_SECTION_ID,
       BOT_CHATS_SECTION_ID,
-      BOTS_SECTION_ID,
+      GENERAL_SECTION_ID,
     ]);
   });
 
@@ -190,12 +191,12 @@ describe("sidebar section ordering", () => {
       CHANNELS_SECTION_ID,
       PINNED_SECTION_ID,
       BOT_CHATS_SECTION_ID,
-      BOTS_SECTION_ID,
+      GENERAL_SECTION_ID,
       userSectionId("Work"),
     ]);
     expect(moveSection(natural, PINNED_SECTION_ID, -1)).toBe(natural);
-    expect(placeSection(natural, BOTS_SECTION_ID, PINNED_SECTION_ID, "before")).toEqual([
-      BOTS_SECTION_ID,
+    expect(placeSection(natural, GENERAL_SECTION_ID, PINNED_SECTION_ID, "before")).toEqual([
+      GENERAL_SECTION_ID,
       PINNED_SECTION_ID,
       CHANNELS_SECTION_ID,
       BOT_CHATS_SECTION_ID,

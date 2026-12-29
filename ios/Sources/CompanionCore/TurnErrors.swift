@@ -50,6 +50,19 @@ public enum TurnErrorPresentation {
     }
 }
 
+extension Message {
+    /// Older computers followed a finished answer with this line whenever one
+    /// tool call in it had failed or been denied. The call already says so,
+    /// so a chat that saved the line leaves it out.
+    var isRetiredFailure: Bool {
+        guard kind == .activity, let name = tool?.name,
+              let start = name.range(of: "One or more tool operations ") else { return false }
+        let before = name[..<start.lowerBound], after = name[start.upperBound...]
+        return (before == "error: " || (before.hasPrefix("Incident: ") && before.hasSuffix("\"")))
+            && (after.hasPrefix("were denied") || after.hasPrefix("failed or were denied"))
+    }
+}
+
 /// The computer answered an HTTP request with an error and said what kind
 /// of failure it was. It answered, so this is never a reachability problem
 /// unless the category itself says `connectivity`.

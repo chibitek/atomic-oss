@@ -19,6 +19,7 @@ export const GATE_STEPS = [
   { name: "locales", command: ["pnpm", "i18n:check"] },
   { name: "contrast", command: ["pnpm", "check:contrast"] },
   { name: "build", command: ["pnpm", "exec", "vite", "build"] },
+  { name: "mcp-bridge-build", command: ["pnpm", "build:mcp-remote"] },
   { name: "electron-tests", command: ["pnpm", "test:electron"] },
   { name: "unit-tests", command: ["pnpm", "exec", "vitest", "run"] },
 ];

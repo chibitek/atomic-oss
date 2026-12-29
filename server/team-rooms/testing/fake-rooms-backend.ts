@@ -2,12 +2,12 @@
 // rooms-api routes Atomic calls and just enough PostgREST (eq, neq, in, is,
 // gt filters; order by seq). It applies the same membership rule RLS does
 // (a person sees rows of rooms they are an active member of) and the same
-// dispatch rule the database trigger does (only a human mention of an active
-// bot queues a turn). The real rules are tested against the real project by
+// dispatch rule the database trigger does (a human mention of an active bot
+// queues a turn; a Chibi's mention does in a staff-only Channel). The real rules are tested against the real project by
 // supabase/atomic-rooms/tests/.
 import { randomUUID } from "node:crypto";
 
-import { canAddBot, defaultSharePolicy, isCrossCompany, roomBotLabel, turnsToStart } from "../../../shared/team-rooms.ts";
+import { canAddBot, channelReply, defaultSharePolicy, isChannel, isCrossCompany, isStaffOnly, roomBotLabel, turnsToStart } from "../../../shared/team-rooms.ts";
 
 type Row = Record<string, unknown>;
 
@@ -17,6 +17,9 @@ export class FakeRoomsBackend {
   readonly tables: Record<string, Row[]> = {
     rooms: [], room_members: [], room_bots: [], room_messages: [], room_turns: [], room_approvals: [], room_presence: [], room_invites: [],
   };
+  /** Storage, by object name. The same rules as the room-files policies: read
+   * through a message you can see, remove only your own unposted upload. */
+  readonly files = new Map<string, Uint8Array>();
   readonly calls: { route: string; user: string; body: Row }[] = [];
   private readonly sessions = new Map<string, FakePerson>();
   private seq = new Map<string, number>();
@@ -62,6 +65,11 @@ export class FakeRoomsBackend {
     return this.insertMessage({ room_id: roomId, author_kind: "human", author_user_id: author.id, body, mentions, client_msg_id: randomUUID() });
   }
 
+  private staffChannel(roomId: string): boolean {
+    return isChannel(this.tables.rooms!.find((row) => row.id === roomId)?.source)
+      && isStaffOnly(this.active("room_members", roomId).map((m) => ({ realm: m.realm as string })));
+  }
+
   private crossCompany(roomId: string): boolean {
     return isCrossCompany(this.active("room_members", roomId).map((m) => ({ realm: m.realm as string, realmName: m.realm_name as string })));
   }
@@ -89,8 +97,10 @@ export class FakeRoomsBackend {
       author_name: authorName,
     };
     this.tables.room_messages!.push(message);
-    for (const botId of turnsToStart({ authorKind: message.author_kind as "human", mentions: message.mentions as string[] }, activeBots.map((b) => b.id as string))) {
-      this.tables.room_turns!.push({ id: randomUUID(), room_id: roomId, bot_id: botId, trigger_message_id: message.id, requested_by: message.author_user_id, status: "queued", claimed_by_install: null, usage: null, created_at: new Date().toISOString() });
+    const source = this.tables.room_turns!.find((turn) => turn.id === message.turn_id);
+    const reply = source && this.staffChannel(roomId) ? { botId: String(message.author_bot_id), depth: Number(source.depth) } : undefined;
+    for (const botId of turnsToStart({ authorKind: message.author_kind as "human" | "bot", mentions: message.mentions as string[], ...(reply ? { staffChannelReply: reply } : {}) }, activeBots.map((b) => b.id as string))) {
+      this.tables.room_turns!.push({ id: randomUUID(), room_id: roomId, bot_id: botId, trigger_message_id: message.id, requested_by: source?.requested_by ?? message.author_user_id, depth: reply ? reply.depth + 1 : 0, staff_sharing: false, status: "queued", claimed_by_install: null, usage: null, created_at: new Date().toISOString() });
     }
     return message;
   }
@@ -102,7 +112,7 @@ export class FakeRoomsBackend {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const method = init?.method ?? "GET";
     const headers = new Headers(init?.headers);
-    const body = init?.body ? JSON.parse(String(init.body)) as Row : {};
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) as Row : {};
     const auth = headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
     const reply = (status: number, data: unknown) => new Response(data === undefined ? null : JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
     const path = url.pathname;
@@ -115,6 +125,23 @@ export class FakeRoomsBackend {
     const me = this.sessions.get(auth);
     if (!me) return reply(401, { error: "Your Team Rooms session expired. Sign in again.", code: "expired" });
 
+    const object = /^\/storage\/v1\/object\/(?:authenticated\/)?room-files\/(([^/]+)\/([^/]+)\/([^/]+))$/.exec(path);
+    if (object) {
+      const [, name, roomId, uploader, fileId] = object as unknown as [string, string, string, string, string];
+      const posted = this.tables.room_messages!.some((m) => m.room_id === roomId && m.author_user_id === uploader && !m.deleted_at && ((m.attachments ?? []) as Row[]).some((file) => file.id === fileId));
+      const mine = uploader === me.id && Boolean(this.member(roomId, me.id));
+      if (method === "POST") {
+        if (!mine) return reply(403, { message: "new row violates row-level security policy" });
+        this.files.set(name, init!.body as Uint8Array);
+        return reply(200, { Key: name });
+      }
+      const bytes = this.files.get(name);
+      if (!bytes || !(mine || (posted && this.member(roomId, me.id)))) return reply(400, { statusCode: "404", message: "Object not found" });
+      if (method === "GET") return new Response(new Uint8Array(bytes), { status: 200 });
+      if (posted || !mine) return reply(400, { message: "Object not found" });
+      this.files.delete(name);
+      return reply(200, { message: "Successfully deleted" });
+    }
     if (path.startsWith("/functions/v1/rooms-api/")) {
       const route = path.slice("/functions/v1/rooms-api/".length);
       this.calls.push({ route, user: me.id, body });
@@ -126,6 +153,8 @@ export class FakeRoomsBackend {
       if (method === "GET") return reply(200, this.query(table, url.searchParams, me));
       if (method === "POST" && table === "room_messages") {
         if (body.author_kind !== "human" || body.author_user_id !== me.id || !this.member(String(body.room_id), me.id)) return reply(403, { message: "new row violates row-level security policy", code: "42501" });
+        const attachments = (body.attachments ?? []) as Row[];
+        if (!attachments.every((file) => this.files.has(`${String(body.room_id)}/${me.id}/${String(file.id)}`))) return reply(400, { message: "attachments are not valid", code: "22023" });
         return reply(201, [this.insertMessage(body)]);
       }
       if (method === "POST" && table === "room_presence") {
@@ -208,9 +237,10 @@ export class FakeRoomsBackend {
         const bot = turn && bots.find((b) => b.id === turn.bot_id);
         if (!turn || !bot || bot.owner_user_id !== me.id || bot.host_install_id !== body.install_id) return reply(403, { error: "Only the bot owner's Atomic can answer for this bot.", code: "not_bot_owner" });
         if (turn.status !== "queued") return reply(200, { claimed: false });
-        Object.assign(turn, { status: "claimed", claimed_by_install: body.install_id });
+        const staff = this.staffChannel(String(turn.room_id));
+        Object.assign(turn, { status: "claimed", claimed_by_install: body.install_id, staff_sharing: staff });
         const requester = this.member(String(turn.room_id), String(turn.requested_by));
-        return reply(200, { claimed: true, turn, bot, requested_by_name: requester?.display_name ?? null, cross_company: this.crossCompany(String(turn.room_id)) });
+        return reply(200, { claimed: true, turn, bot, requested_by_name: requester?.display_name ?? null, cross_company: this.crossCompany(String(turn.room_id)), staff_channel: staff });
       }
       case "turns/status": {
         const turn = turns.find((t) => t.id === body.turn_id);
@@ -221,7 +251,11 @@ export class FakeRoomsBackend {
         const turn = turns.find((t) => t.id === body.turn_id);
         if (!turn || turn.claimed_by_install !== body.install_id) return reply(409, { error: "not running here", code: "not_bot_owner" });
         if (typeof body.body === "string" && body.body) {
-          this.insertMessage({ room_id: turn.room_id, author_kind: "bot", author_user_id: me.id, author_bot_id: turn.bot_id, turn_id: turn.id, body: body.body, mentions: [], reply_to: turn.trigger_message_id, client_msg_id: `turn:${String(turn.id)}` });
+          const posted = channelReply({
+            reply: body.body, ok: body.status !== "failed", staffSharing: turn.staff_sharing === true, staffNow: this.staffChannel(String(turn.room_id)), botId: String(turn.bot_id),
+            bots: this.active("room_bots", String(turn.room_id)).map((bot) => ({ id: String(bot.id), displayName: String(bot.display_name) })),
+          });
+          this.insertMessage({ room_id: turn.room_id, author_kind: "bot", author_user_id: me.id, author_bot_id: turn.bot_id, turn_id: turn.id, body: posted.body, mentions: posted.mentions, reply_to: turn.trigger_message_id, client_msg_id: `turn:${String(turn.id)}` });
         }
         Object.assign(turn, { status: body.status === "failed" ? "failed" : "done", usage: body.usage ?? null });
         return reply(200, { ok: true });

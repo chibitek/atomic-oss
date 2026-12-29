@@ -29,6 +29,14 @@ final class WalkieMic: @unchecked Sendable {
     private var observers: [NSObjectProtocol] = []
     // removeTap on a node with no tap is an exception, not a no-op.
     private var tapped = false
+    /// Smoothed input loudness, 0...1, for the voice mode animation.
+    private var smoothedLevel: Float = 0
+
+    /// How loud the mic is right now, 0...1. Safe from any thread.
+    var level: Float {
+        lock.lock(); defer { lock.unlock() }
+        return smoothedLevel
+    }
 
     /// Set up the session and start the engine. Safe to call again.
     func warm() async throws {
@@ -172,10 +180,26 @@ final class WalkieMic: @unchecked Sendable {
     }
 
     private func feed(_ buffer: AVAudioPCMBuffer) {
+        let loudness = Self.loudness(of: buffer)
         lock.lock()
         let request = self.request
+        // Rise fast, fall slowly, so the animation follows speech smoothly.
+        smoothedLevel = loudness > smoothedLevel ? loudness : smoothedLevel * 0.85 + loudness * 0.15
         lock.unlock()
         request?.append(buffer)
+    }
+
+    /// RMS of the first channel mapped from roughly -50...-10 dBFS to 0...1.
+    private static func loudness(of buffer: AVAudioPCMBuffer) -> Float {
+        guard let data = buffer.floatChannelData, buffer.frameLength > 0 else { return 0 }
+        let samples = data[0]
+        let count = Int(buffer.frameLength)
+        var sum: Float = 0
+        for i in 0..<count { sum += samples[i] * samples[i] }
+        let rms = (sum / Float(count)).squareRoot()
+        guard rms > 0 else { return 0 }
+        let db = 20 * log10(rms)
+        return min(1, max(0, (db + 50) / 40))
     }
 }
 

@@ -17,16 +17,17 @@
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-import { currentAtomicEngineAccounts, writeAtomicEngineAccountsFile } from "../../atomic-engine-accounts.ts";
+import { currentAtomicEngineAccounts, listAccountsForClass, writeAtomicEngineAccountsFile } from "../../atomic-engine-accounts.ts";
 import { rememberLocalModels } from "../../atomic-engine-local.ts";
+import { LocalModelInventory } from "../../local-models-mode.ts";
 import { ATOMIC_AUTO_MODEL } from "../../../shared/atomic-auto.ts";
 import { atomicEngineAsset } from "../../atomic-engine-release.ts";
-import { ATOMIC_ENGINE_MODULE_ARGS, installAtomicEngine, managedAtomicEngine, type ManagedAtomicEngine } from "../../atomic-engine-runtime.ts";
+import { ATOMIC_ENGINE_MODULE_ARGS, bundledAtomicEngine, installAtomicEngine, managedAtomicEngine, type ManagedAtomicEngine } from "../../atomic-engine-runtime.ts";
 import type { EngineInstall, ModelCatalog, ProviderSnapshot } from "../../contracts.ts";
 import { findCliCandidates } from "../../env-path.ts";
 import { execCli } from "../../procs.ts";
 import { withoutUnderSizedLocalModels } from "../hermes-context-floor.ts";
-import { decodeInjectId, mergeLocalInject } from "../local-inject.ts";
+import { decodeInjectId, encodeInjectId, mergeLocalInject } from "../local-inject.ts";
 import { createAcpDriver, versionFromProbe, type AcpSupport } from "./core.ts";
 import { lockHermesMemory } from "./hermes-memory-lock.ts";
 import { ensureHermesInjectProvider, hermesAcpModelId } from "./hermes.ts";
@@ -74,6 +75,8 @@ export function atomicEngineLaunch(
 ): { command: string; args: string[] } | null {
   if (!isAtomicEngine(instanceId, cli) || (cli ?? "").trim() !== DEFAULT_ATOMIC_ENGINE_CLI) return null;
   if ((deps.onPath ?? (() => findCliCandidates("atomic").length > 0))()) return null;
+  const bundled = bundledAtomicEngine();
+  if (bundled) return { command: bundled.python, args: [...ATOMIC_ENGINE_MODULE_ARGS] };
   const managed = (deps.managed ?? (() => managedAtomicEngine()))();
   return managed ? { command: managed.python, args: [...ATOMIC_ENGINE_MODULE_ARGS] } : null;
 }
@@ -110,6 +113,10 @@ export function applyAtomicEngineAccounts(
   if (!current) return;
   Object.assign(env, current.env);
   writeAtomicEngineAccountsFile(atomicEngineHome(env), current.accounts);
+  // The engine reads the window cap from the host's provider block (LOCAL_CONTEXT_CAP), so register each local rung's host.
+  for (const account of current.accounts) {
+    if (account.kind === "local" && account.model) try { ensureHermesInjectProvider(encodeInjectId(account.id.replace(/^local-/, ""), account.model), env, atomicEngineHome(env)); } catch { /* the rung still works at the server's own window */ }
+  }
 }
 
 /** Atomic Engine is Hermes under the hood: its memory is Atomic's too (see
@@ -133,7 +140,9 @@ export async function customAcpModels(
   const own = { default: ATOMIC_AUTO_MODEL, options: [{ id: ATOMIC_AUTO_MODEL, label: "Atomic Engine (Auto)", custom: true }] };
   // Hermes underneath refuses a model under 64k context (drivers/hermes-context-floor.ts).
   const catalog = await withoutUnderSizedLocalModels(await mergeLocalInject(own, env, fetchImpl), env, fetchImpl);
-  rememberLocalModels(catalog.options); // the engine's local fallbacks (server/atomic-engine-local.ts)
+  // The engine's local fallbacks (server/atomic-engine-local.ts): only models its catalog lists, so one Hermes would refuse is never picked.
+  const listed = new Set(catalog.options.map((option) => option.id));
+  rememberLocalModels((await new LocalModelInventory(fetchImpl).refresh()).filter((model) => listed.has(model.id)));
   return catalog;
 }
 
@@ -183,6 +192,11 @@ const support: AcpSupport = {
     lockAtomicEngineMemory(env, instanceId, config.cli);
     // Atomic owns session mounts; ambient discovery must not race the same names.
     if (isAtomicEngine(instanceId, config.cli)) env.HERMES_ACP_SKIP_CONFIGURED_MCP = "1";
+  },
+  // Atomic Engine (Auto) picks the model, so it is told the class this turn
+  // asks for: transformEnv, shared with the catalog refresh, knows no turn.
+  applyTurnEnv: (env, { engineClass }) => {
+    if (engineClass) listAccountsForClass(env, engineClass);
   },
   pickAuthMethod: () => null,
   authFailure: "continue",

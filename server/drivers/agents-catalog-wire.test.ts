@@ -72,6 +72,11 @@ function profiles(): Record<string, Profile> {
       }
     }
   }
+  // A room of several bots also mounts its shared plan.
+  all["room+own-thread+skills+shared+plan"] = {
+    family: "room",
+    env: { ...all["room+own-thread+skills+shared"]!.env, OMB_ROOM_PLAN: "1" },
+  };
   // A bot the GitHub threat review add-on is switched off for.
   all["direct-no-threat-scan"] = {
     family: "direct",
@@ -97,7 +102,7 @@ const PROFILES = profiles();
 /** The profile of each family that mounts the most: checked in whole, as
  * readable JSON. Every other profile is a by-name subset of one of these and
  * is pinned by tool names, byte count and sha256 in profiles.json. */
-const FULL = { direct: "direct+skills+shared", room: "room+own-thread+skills+shared", external: "external" } as const;
+const FULL = { direct: "direct+skills+shared", room: "room+own-thread+skills+shared+plan", external: "external" } as const;
 
 /** Bytes measured when the budget was last set. A profile may not exceed this
  * by more than 2%, and may not undercut it by more than 2% either: a smaller
@@ -115,6 +120,8 @@ const BUDGET_BASELINE: Record<string, number> = {
   // schema, so a bot can ask for any HTTPS MCP service's key (9aedd5bb).
   // vault_request (+835 bytes) joined every non-external profile: a bot
   // uses an API key from the Vault through Atomic without ever seeing it.
+  // swarm (+970 bytes) joined the profiles that may open threads of their own:
+  // a person's own request in a bot's chat can propose parallel work.
   "direct": 27_839,
   "direct+shared": 29_584,
   "direct+skills": 29_765,
@@ -123,10 +130,12 @@ const BUDGET_BASELINE: Record<string, number> = {
   "room+shared": 26_768,
   "room+skills": 26_949,
   "room+skills+shared": 28_694,
-  "room+own-thread": 26_802,
-  "room+own-thread+shared": 28_547,
-  "room+own-thread+skills": 28_728,
-  "room+own-thread+skills+shared": 30_473,
+  "room+own-thread": 28_236,
+  "room+own-thread+shared": 29_981,
+  "room+own-thread+skills": 30_162,
+  "room+own-thread+skills+shared": 31_907,
+  // room_plan: only a room of several bots mounts it.
+  "room+own-thread+skills+shared+plan": 33_134,
   "direct-no-threat-scan": 27_238,
   "external": 3_190,
   "external+everything": 3_190,

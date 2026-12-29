@@ -32,4 +32,16 @@ describe("Settings > Voice", () => {
     bots.list = [];
     expect(renderToStaticMarkup(createElement(AppVoiceSettings))).toContain(en["settings.voice.noBots"]);
   });
+
+  it("renders Gemini Live Cloud Voice opt-in toggle default OFF with privacy notice", () => {
+    bots.list = [{ id: "chibi", name: "Chibi", builtin: PRIMARY_BOT_BUILTIN }];
+    const markup = renderToStaticMarkup(createElement(AppVoiceSettings));
+    expect(markup).toContain("data-gemini-live-section");
+    expect(markup).toContain("data-gemini-live-toggle");
+    expect(markup).not.toContain('data-gemini-live-toggle="" checked=""');
+    expect(markup).toContain(en["settings.voice.geminiLive.badge"]);
+    expect(markup.replaceAll("&#x27;", "'")).toContain(en["settings.voice.geminiLive.privacy"]);
+    expect(markup).toContain("data-gemini-live-model");
+    expect(markup).toContain("disabled");
+  });
 });

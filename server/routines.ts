@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MAX_WEBHOOK_RECEIPTS, WEBHOOK_RETRY_WINDOW_MS, webhookRunReceiptSchema, type WebhookRunReceipt } from "./webhook-run-receipt.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import { nextDailyOccurrence } from "./routine-daily-schedule.ts";
 import { escapeAttachmentPath, fenceCarriedReport } from "./routine-prompt-escape.ts";
 import { bounded, ROUTINE_INTERRUPT_BOUND_MS, ROUTINE_START_BOUND_MS, ROUTINE_START_TIMED_OUT } from "./routine-tick-guard.ts";
 import { RoutineToolProblems } from "./routine-tool-problems.ts";
+import { settleDeletedRoutineRuns, turnFailureText } from "./routine-run-settle.ts";
 
 export interface RoutineIntervalWindow {
   start: string;
@@ -233,15 +235,6 @@ interface RoutineFile {
   webhookRunReceipts?: WebhookRunReceipt[];
 }
 
-const webhookRunReceiptSchema = z.object({
-  webhookId: z.string().min(1).max(200),
-  deliveryId: z.string().min(1).max(200),
-  runId: z.string().min(1),
-  acceptedAt: z.number().finite().nonnegative(),
-});
-type WebhookRunReceipt = z.infer<typeof webhookRunReceiptSchema>;
-const WEBHOOK_RETRY_WINDOW_MS = 7 * 24 * 60 * 60_000;
-const MAX_WEBHOOK_RECEIPTS = 20_000;
 
 export type RoutineRequestOwner = Pick<RoutineRequestReceipt, "requestId" | "messageId" | "botId" | "threadId">;
 
@@ -258,6 +251,8 @@ export interface RoutineManagerOptions {
    * is what lets the server number and replay them. */
   emit?: (payload: Record<string, unknown>) => void;
   botState: (botId: string) => "ready" | "busy" | "missing";
+  /** Paused by the person: a recurring occurrence is skipped, and any other run waits until the bot is resumed. */
+  held?: (botId: string) => boolean;
   goalState?: (groupId: string, coordinatorBotId: string) => "ready" | "busy" | "missing";
   createTask: (botId: string, title: string, activate?: boolean) => { threadId: string } | null;
   createGoalTask?: (groupId: string, title: string) => { threadId: string } | null;
@@ -734,6 +729,8 @@ export class RoutineManager {
   private readonly now: () => number;
   private readonly options: RoutineManagerOptions;
   private routines: Routine[] = [];
+  /** Rows whose schedule no longer loads: hidden, never run, but written back unchanged so they stay repairable. */
+  private unloadedRoutines: Routine[] = [];
   private runs: RoutineRun[] = [];
   private readonly toolProblems = new RoutineToolProblems();
   private routineRequestReceipts: RoutineRequestReceipt[] = [];
@@ -751,7 +748,11 @@ export class RoutineManager {
       this.routines = Array.isArray(disk.routines)
         ? disk.routines.flatMap((routine) => {
             const schedule = loadSchedule(routine.schedule, this.now());
-            if (!schedule) return [];
+            if (!schedule) {
+              console.warn(`routines: keeping ${String(routine.id)} on disk unscheduled; its schedule could not load`);
+              this.unloadedRoutines.push(routine);
+              return [];
+            }
             const target = loadTarget(routine.target);
             const loaded: Routine = {
               ...routine,
@@ -820,6 +821,7 @@ export class RoutineManager {
       }
     } catch {
       this.routines = [];
+      this.unloadedRoutines = [];
       this.runs = [];
       this.routineRequestReceipts = [];
       this.webhookRunReceipts = [];
@@ -1078,25 +1080,17 @@ export class RoutineManager {
   remove(id: string, request?: RoutineRequestCommitFor<"delete">): boolean {
     if (request) {
       const receipt = this.matchingRoutineRequestReceipt(request);
-      if (receipt) {
-        return true;
-      }
+      if (receipt) return true;
     }
     const at = this.routines.findIndex((r) => r.id === id);
     if (at === -1) return false;
-    const cancelledRuns: RoutineRun[] = [];
+    let changedRuns: RoutineRun[] = [];
     this.commitMutation(() => {
       this.routines.splice(at, 1);
-      for (const run of this.runs) {
-        if (run.routineId !== id || run.status !== "queued") continue;
-        run.status = "cancelled";
-        run.attention = undefined;
-        run.finishedAt = this.now();
-        cancelledRuns.push(run);
-      }
+      changedRuns = settleDeletedRoutineRuns(this.runs, id, this.now());
       if (request) this.rememberRoutineRequest(request, id, this.now());
     });
-    for (const run of cancelledRuns) this.emitRun(run);
+    for (const run of changedRuns) this.emitRun(run);
     this.options.emit?.({ kind: "routine.deleted", routineId: id });
     return true;
   }
@@ -1415,7 +1409,8 @@ export class RoutineManager {
             );
             const scheduledQueued = this.runs.some(run => run.routineId === routine.id && run.status === "queued" &&
               (run.triggerSource ?? (run.manual ? "manual" : "schedule")) === "schedule");
-            if (!overlapping || (routine.overlap === "queue" && !scheduledQueued)) {
+            const held = routine.schedule.type !== "once" && this.options.held?.(routine.botId) === true;
+            if (!held && (!overlapping || (routine.overlap === "queue" && !scheduledQueued))) {
               const run = this.newRun(routine, scheduledFor, false, allocations);
               if (late > CATCH_UP_MS) {
                 run.status = "missed";
@@ -1490,6 +1485,7 @@ export class RoutineManager {
         // a teammate. Queue means after THIS run, not merely a free bot slot.
         const sameRoutineWorking = triggerSource === "schedule" && this.runs.some(other =>
           other.id !== run.id && other.routineId === run.routineId && ["running", "waiting"].includes(other.status));
+        if (this.options.held?.(run.botId)) continue;
         const state = sameRoutineWorking ? "busy" : this.targetState(run);
         if (state === "busy") {
           // A queued run behind a busy target is deferred, not silent. Stamp
@@ -1609,7 +1605,7 @@ export class RoutineManager {
       if (event.cost != null) run.cost = (run.cost ?? 0) + event.cost;
       if (event.denials?.length) run.denials = [...new Set([...(run.denials ?? []), ...event.denials])];
       if (!event.ok) {
-        this.failRun(run, event.stopReason ?? run.error ?? "The bot did not complete this run");
+        this.failRun(run, turnFailureText(event.stopReason, run.error));
         queueMicrotask(() => void this.tick());
         return cloneRun(run);
       }
@@ -1631,9 +1627,9 @@ export class RoutineManager {
   }
 
   /** A tool this thread's running routine needed failed (mcp-turn.ts). */
-  noteToolProblem(threadId: string, detail: string): void {
+  noteToolProblem(threadId: string, detail: string, toolCallFailed = false): void {
     const run = this.runs.find((r) => r.threadId === threadId && ["running", "waiting"].includes(r.status));
-    if (run) this.toolProblems.note(run.id, detail);
+    if (run && toolCallFailed) this.toolProblems.note(run.id, detail);
   }
 
   failThread(threadId: string, message: string) {
@@ -1891,7 +1887,7 @@ export class RoutineManager {
     mkdirSync(dirname(this.file), { recursive: true });
     writeFileAtomic(this.file, JSON.stringify({
       version: 1,
-      routines: this.routines,
+      routines: [...this.routines, ...this.unloadedRoutines],
       runs: this.runs,
       routineRequestReceipts: this.routineRequestReceipts,
       webhookRunReceipts: this.webhookRunReceipts,

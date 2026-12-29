@@ -34,3 +34,17 @@ that Remote access reports the MagicDNS name, then switch the phone from Wi-Fi
 to cellular with Tailscale connected on both devices. Keep public tunnel/DNS
 failures separate: a hosted URL returning a deployment 404 is not repaired by
 successful MagicDNS discovery.
+
+## Explicit Tailscale QR contract
+
+Run `pnpm exec vitest run src/lib/companion-pairing.test.ts` to verify that
+choosing Tailscale keeps only tailnet endpoints even when hosted HTTPS is
+also advertised. The iOS companion strictly decodes the QR endpoint list
+and does not accept the hosted kind; including it rejects the whole invite
+before dialing the valid MagicDNS route. The shared selector serves the
+phone setup flow, Settings and pairing-route pinning.
+
+For physical acceptance, enable hosted access and Tailscale together on a
+disposable pairing, explicitly choose Tailscale, then scan the QR with the
+iPhone and connect from cellular with Tailscale on. A unit check does not
+prove VPN routing, DNS, firewall rules or connectivity on the phone.

@@ -4,13 +4,14 @@ import Foundation
 /// account credentials or conversation content from reaching another server.
 public final class SubscriptionChatClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     public enum Failure: LocalizedError {
-        case invalidInput, tooLarge, signIn, limit, unavailable, invalidResponse
+        case invalidInput, tooLarge, signIn, limit, unavailable, invalidResponse, refused
         public var errorDescription: String? {
             switch self {
             case .invalidInput: return "Choose a model and enter your Ollama account key."
             case .tooLarge: return "This conversation is too long. Shorten your message or start a new conversation."
             case .signIn: return "Ollama rejected this account key. Check it in your account settings."
             case .limit: return "Your Ollama account has reached a usage or request limit."
+            case .refused: return "Ollama refused this request. Choose another model and try again."
             case .unavailable: return "Ollama is unavailable. Try again later."
             case .invalidResponse: return "Ollama returned an unreadable response."
             }
@@ -33,6 +34,12 @@ public final class SubscriptionChatClient: NSObject, URLSessionTaskDelegate, @un
         var content: String
         var tool_calls: [ToolCall]? = nil
         var tool_name: String? = nil
+        /// Base64, the way Ollama takes pictures.
+        var images: [String]? = nil
+        init(_ message: LocalChatMessage) {
+            self.init(role: message.role.rawValue, content: message.modelText)
+            if let pictures = message.extras?.pictures, !pictures.isEmpty { images = pictures.map { $0.base64EncodedString() } }
+        }
         init(role: String, content: String, tool_calls: [ToolCall]? = nil, tool_name: String? = nil) {
             self.role = role; self.content = content; self.tool_calls = tool_calls; self.tool_name = tool_name
         }
@@ -45,7 +52,7 @@ public final class SubscriptionChatClient: NSObject, URLSessionTaskDelegate, @un
         }
     }
 
-    public enum JSONValue: Codable, Sendable {
+    public enum JSONValue: Equatable, Codable, Sendable {
         case string(String), number(Double), bool(Bool), null
         case array([JSONValue]), object([String: JSONValue])
         public init(from decoder: Decoder) throws {
@@ -88,16 +95,16 @@ public final class SubscriptionChatClient: NSObject, URLSessionTaskDelegate, @un
     }
 
     public static func request(model: String, key: String, messages: [LocalChatMessage]) throws -> URLRequest {
-        try request(model: model, key: key, wire: messages.map { WireMessage(role: $0.role.rawValue, content: $0.text) })
+        try request(model: model, key: key, wire: messages.map(WireMessage.init), allowance: PhoneAPIClient.allowance(messages))
     }
 
-    static func request(model: String, key: String, wire: [WireMessage]) throws -> URLRequest {
+    static func request(model: String, key: String, wire: [WireMessage], allowance: Int = 0) throws -> URLRequest {
         guard !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               model.utf8.count <= 256, !wire.isEmpty else { throw Failure.invalidInput }
         struct Body: Encodable { let model: String; let messages: [WireMessage]; let tools: [[String: JSONValue]]; let stream = true }
         var request = try authorized("https://ollama.com/api/chat", key: key)
         request.httpBody = try JSONEncoder().encode(Body(model: model, messages: wire, tools: webTools))
-        guard (request.httpBody?.count ?? 0) <= 128 * 1024 else { throw Failure.tooLarge }
+        guard (request.httpBody?.count ?? 0) <= 128 * 1024 + allowance else { throw Failure.tooLarge }
         return request
     }
 
@@ -117,6 +124,7 @@ public final class SubscriptionChatClient: NSObject, URLSessionTaskDelegate, @un
         case 200: break
         case 401, 403: throw Failure.signIn
         case 402, 429: throw Failure.limit
+        case 400, 413, 415, 422: throw Failure.refused
         default: throw Failure.unavailable
         }
     }
@@ -140,13 +148,14 @@ public final class SubscriptionChatClient: NSObject, URLSessionTaskDelegate, @un
     public func reply(model: String, key: String, messages: [LocalChatMessage],
                       onText: (@MainActor (String) -> Void)? = nil) async throws -> String {
         struct Chunk: Decodable { let message: WireMessage? }
-        var wire = messages.map { WireMessage(role: $0.role.rawValue, content: $0.text) }
+        var wire = messages.map(WireMessage.init)
+        let allowance = PhoneAPIClient.allowance(messages)
         // ponytail: fixed tool-round cap; make it a setting if models need deeper research.
         for _ in 0..<6 {
             var reply = WireMessage(role: "assistant", content: "")
             var calls: [WireMessage.ToolCall] = []
             // One JSON object per line; the last one carries done=true.
-            _ = try await fetch(Self.request(model: model, key: key, wire: wire)) { line in
+            _ = try await fetch(Self.request(model: model, key: key, wire: wire, allowance: allowance)) { line in
                 guard let chunk = try? JSONDecoder().decode(Chunk.self, from: line) else { throw Failure.invalidResponse }
                 guard let message = chunk.message else { return }
                 reply.content += message.content

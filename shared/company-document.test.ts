@@ -2,19 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { companyDocumentVerdict, companyMessageVerdict, type CompanyContext } from "./company-document.ts";
 
-const chibitek: CompanyContext = { orgNames: ["Chibitek"], orgDomains: ["example.invalid"], hipaa: false, workspaceDirs: ["/Users/erick/workspace/PAW"] };
+const chibitek: CompanyContext = { orgNames: ["Chibitek"], orgDomains: ["example.invalid"], hipaa: false, workspaceDirs: ["/Users/user/workspace/PAW"] };
 
 describe("companyDocumentVerdict", () => {
   it("leaves an ordinary personal document alone", () => {
-    expect(companyDocumentVerdict({ name: "grocery list.txt", path: "/Users/erick/Documents/grocery list.txt", text: "eggs, milk, rice" }, chibitek))
+    expect(companyDocumentVerdict({ name: "grocery list.txt", path: "/Users/user/Documents/grocery list.txt", text: "eggs, milk, rice" }, chibitek))
       .toEqual({ company: false, reasons: [] });
-    expect(companyDocumentVerdict({ name: "vacation.jpg", path: "/Users/erick/Pictures/vacation.jpg" }, chibitek).company).toBe(false);
+    expect(companyDocumentVerdict({ name: "vacation.jpg", path: "/Users/user/Pictures/vacation.jpg" }, chibitek).company).toBe(false);
   });
 
   it("asks about files from company drives and shared folders", () => {
-    expect(companyDocumentVerdict({ path: "/Users/erick/Library/CloudStorage/GoogleDrive-erick@example.invalid/Shared drives/Sales/Q4.xlsx" }, chibitek).reasons)
+    expect(companyDocumentVerdict({ path: "/Users/user/Library/CloudStorage/GoogleDrive-user@example.invalid/Shared drives/Sales/Q4.xlsx" }, chibitek).reasons)
       .toEqual(expect.arrayContaining(["company_drive"]));
-    expect(companyDocumentVerdict({ path: "/Users/erick/Library/CloudStorage/GoogleDrive-erick@example.invalid/My Drive/plan.docx" }, chibitek).reasons)
+    expect(companyDocumentVerdict({ path: "/Users/user/Library/CloudStorage/GoogleDrive-user@example.invalid/My Drive/plan.docx" }, chibitek).reasons)
       .toContain("company_drive");
     expect(companyDocumentVerdict({ path: "C:\\Users\\erick\\OneDrive - Chibitek\\Board\\deck.pptx" }, chibitek).reasons).toContain("company_drive");
     expect(companyDocumentVerdict({ path: "\\\\fileserver\\finance\\budget.xlsx" }, chibitek).reasons).toContain("shared_folder");
@@ -22,19 +22,19 @@ describe("companyDocumentVerdict", () => {
   });
 
   it("does not treat a personal Google Drive or OneDrive as a company drive", () => {
-    expect(companyDocumentVerdict({ path: "/Users/erick/Library/CloudStorage/GoogleDrive-erick@gmail.com/My Drive/recipes.txt" }, chibitek).company).toBe(false);
-    expect(companyDocumentVerdict({ path: "/Users/erick/Library/CloudStorage/OneDrive-Personal/photos/cat.png" }, chibitek).company).toBe(false);
+    expect(companyDocumentVerdict({ path: "/Users/user/Library/CloudStorage/GoogleDrive-user@gmail.com/My Drive/recipes.txt" }, chibitek).company).toBe(false);
+    expect(companyDocumentVerdict({ path: "/Users/user/Library/CloudStorage/OneDrive-Personal/photos/cat.png" }, chibitek).company).toBe(false);
   });
 
   it("asks about Mochii, Nexus and PAW items", () => {
     expect(companyDocumentVerdict({ origin: "mochii://task/123" }, chibitek).reasons).toContain("company_origin");
     expect(companyDocumentVerdict({ origin: "https://mochii.example.invalid/tasks?task=1" }, chibitek).reasons).toContain("company_origin");
-    expect(companyDocumentVerdict({ path: "/Users/erick/workspace/PAW/clients/acme.md" }, chibitek).reasons).toEqual(expect.arrayContaining(["company_workspace", "client_file"]));
+    expect(companyDocumentVerdict({ path: "/Users/user/workspace/PAW/clients/acme.md" }, chibitek).reasons).toEqual(expect.arrayContaining(["company_workspace", "client_file"]));
   });
 
   it("leaves the person's own PAW folder (me/personal) alone", () => {
-    const own = { ...chibitek, privateDirs: ["/Users/erick/workspace/PAW/me/personal"] };
-    expect(companyDocumentVerdict({ path: "/Users/erick/workspace/PAW/me/personal/journal.md", text: "my week" }, own).company).toBe(false);
+    const own = { ...chibitek, privateDirs: ["/Users/user/workspace/PAW/me/personal"] };
+    expect(companyDocumentVerdict({ path: "/Users/user/workspace/PAW/me/personal/journal.md", text: "my week" }, own).company).toBe(false);
   });
 
   it("reads the letterhead: company name, domain and confidentiality markings", () => {
@@ -65,8 +65,8 @@ describe("companyDocumentVerdict", () => {
 describe("companyMessageVerdict", () => {
   it("flags the message when any attachment looks like a company document, and names it", () => {
     const verdict = companyMessageVerdict([
-      { name: "cat.png", path: "/Users/erick/Pictures/cat.png" },
-      { name: "Q4.xlsx", path: "/Users/erick/Library/CloudStorage/GoogleDrive-erick@example.invalid/Shared drives/Sales/Q4.xlsx" },
+      { name: "cat.png", path: "/Users/user/Pictures/cat.png" },
+      { name: "Q4.xlsx", path: "/Users/user/Library/CloudStorage/GoogleDrive-user@example.invalid/Shared drives/Sales/Q4.xlsx" },
     ], chibitek);
     expect(verdict.company).toBe(true);
     expect(verdict.items).toEqual(["Q4.xlsx"]);

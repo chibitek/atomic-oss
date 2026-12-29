@@ -3,7 +3,7 @@
 // "Model classes").
 //
 // 1. On each source, a model's percentile is its standing among the models
-//    Atomic can run that appear on that source: the share of the others it
+//    in Atomic's own catalog that appear on that source: the share of the others it
 //    scores above, from 0 (last) to 1 (first). A lone model is 1.
 // 2. A capability's percentile is the weighted mean of its sources'
 //    percentiles (CAPABILITY_WEIGHTS), rescaled over the sources the model is
@@ -46,18 +46,22 @@ export function classWithInterval(percentile: number, upperPercentile: number): 
   return { modelClass: MODEL_CLASSES[MODEL_CLASSES.indexOf(point) - 1]!, promoted: true };
 }
 
-/** Percentile and upper percentile of every entry on one source. */
-export function sourcePercentiles(entries: ReadonlyArray<{ id: string; row: LeaderboardRow }>): Map<string, { percentile: number; upperPercentile: number }> {
+/** Percentile and upper percentile of every entry on one source, measured
+ * against the entries in `field` (all of them when absent, or when none of
+ * the source's are in it). */
+export function sourcePercentiles(entries: ReadonlyArray<{ id: string; row: LeaderboardRow }>, field?: ReadonlySet<string>): Map<string, { percentile: number; upperPercentile: number }> {
   const out = new Map<string, { percentile: number; upperPercentile: number }>();
-  const others = entries.length - 1;
+  const inField = field ? entries.filter((entry) => field.has(entry.id)) : entries;
+  const measured = inField.length ? inField : entries;
   for (const { id, row } of entries) {
+    const others = measured.filter((entry) => entry.id !== id).length;
     if (others === 0) {
       out.set(id, { percentile: 1, upperPercentile: 1 });
       continue;
     }
     let below = 0;
     let belowUpper = 0;
-    for (const other of entries) {
+    for (const other of measured) {
       if (other.id === id) continue;
       if (other.row.score < row.score) below += 1;
       if (other.row.score < row.upper) belowUpper += 1;
@@ -72,11 +76,14 @@ const round = (value: number) => Math.round(value * 1000) / 1000;
 /**
  * Grades every catalog model on every capability from the LMArena boards.
  * `matches` is matchSnapshots' result: catalog id -> source -> that model's
- * row on that source.
+ * row on that source. `field` names the models a percentile is measured
+ * against: the bundled catalog, so connecting an account never moves the
+ * class of a model already graded.
  */
 export function gradeCapabilities(
   catalog: readonly CatalogModel[],
   matches: ReadonlyMap<string, ReadonlyMap<string, LeaderboardRow>>,
+  field?: ReadonlySet<string>,
 ): Map<string, Record<Capability, CapabilityGrade>> {
   // Percentiles per source, among catalog models on that source.
   const bySource = new Map<string, Array<{ id: string; row: LeaderboardRow }>>();
@@ -88,7 +95,7 @@ export function gradeCapabilities(
     }
   }
   const percentiles = new Map<string, Map<string, { percentile: number; upperPercentile: number }>>();
-  for (const [source, entries] of bySource) percentiles.set(source, sourcePercentiles(entries));
+  for (const [source, entries] of bySource) percentiles.set(source, sourcePercentiles(entries, field));
 
   const scored = (id: string, capability: Capability): CapabilityGrade => {
     const sources: SourceScore[] = [];

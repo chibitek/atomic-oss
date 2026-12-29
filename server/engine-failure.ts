@@ -21,6 +21,8 @@
 // (see "reset times" below for every phrasing read).
 import type { ProviderErrorCode } from "./contracts.ts";
 import { AUTH_STATUS, isModelAccessRefused } from "./model-access-refusal.ts";
+import { CREDENTIAL_DEAD, isPermanentFailure } from "./permanent-failure.ts";
+export { isCredentialDead } from "./permanent-failure.ts";
 
 export type EngineFailureKind = "usage_limited" | "auth_failed" | "stalled" | "rate_limited" | "request_rejected" | "provider_error";
 
@@ -35,9 +37,9 @@ export interface EngineFailure {
    * resets over a rolling 24-hour window"): the window's length in ms. The
    * engine rests at most that long and is probed for room sooner. */
   windowMs?: number;
-  /** An auth failure that signing in again cannot fix: the key itself
-   * expired or was revoked. The account rests until the person replaces the
-   * key (or a silent probe finds it working), not for a fixed cool-down. */
+  /** A failure only the person can end (server/permanent-failure.ts): a dead
+   * key, a plan without access, a retired model. The engine rests until it is
+   * fixed (or a silent probe finds it working), not for a fixed cool-down. */
   permanent?: boolean;
 }
 
@@ -92,7 +94,7 @@ const USAGE_LIMITED: readonly RegExp[] = [
   // Codex: "You've hit your usage limit. Upgrade to Pro ... or try again in 2 days 4 hours";
   // Cursor: "You've hit your usage limit for this month".
   /\busage limit\b/i,
-  /\bhit your (?:[\w-]+ )?limit\b/i, // \"hit your 5-hour limit · resets 3:50am\" (Claude Code, 2026-11-22)
+  /\bhit your (?:[\w-]+ )?limit\b|\bspend(?:ing)? cap\b/i, // \"hit your 5-hour limit · resets 3:50am\" (Claude Code, 2026-11-22)
   /\b(?:5-hour|five-hour|hourly|weekly|daily|monthly|session|opus|sonnet) (?:usage )?limit (?:reached|exceeded|hit)\b/i,
   /\blimit reached\b[^.]*\breset/i,
   // OpenAI API: "You exceeded your current quota, please check your plan and billing details." (insufficient_quota);
@@ -108,7 +110,7 @@ const USAGE_LIMITED: readonly RegExp[] = [
   /\bexhausted your (?:\w+ )?quota\b/i,
   /\bquota\b[^.]{0,60}\b(?:exceeded|exhausted|reached|used up)\b|\b(?:exceeded|exhausted|reached)\b[^.]{0,40}\bquota\b/i,
   /\bQUOTA_EXCEEDED\b|\busage_limit_reached\b|\busageLimitExceeded\b/,
-  /\b402\b|\bpayment required\b/i,
+  /\b402\b|\bpayment required\b|\badd a payment method\b|\bpayment method required\b|\bpayment method to continue\b/i,
   // A plan's upsell on a 429 is a plan limit, not a moment's pause.
   /\b429\b[\s\S]*\bupgrade (?:to|your)\b|\bupgrade (?:to|your)\b[\s\S]*\b429\b/i,
 ];
@@ -130,24 +132,6 @@ const RATE_LIMITED: readonly RegExp[] = [
   ...TOO_FAST,
   /\b429\b|\btoo many requests\b|\brate[- _]?limit(?:ed|ing)?\b|\bthrottl(?:ed|ing)\b/i,
 ];
-
-// A credential that is dead for good: the key expired, was revoked or
-// disabled. OpenCode Zen, 2026-10-19, as a JSON-RPC internal error:
-//   "Internal error: This API key has expired. Create a new API key in
-//    OpenCode Console and replace it in your client or secret store.
-//    Signing in again will not renew this key."
-const CREDENTIAL_DEAD: readonly RegExp[] = [
-  /\b(?:api[ _-]?)?key (?:has |is |was )?(?:been )?(?:expired|revoked|disabled|deactivated|deleted)\b/i,
-  /\b(?:expired|revoked|disabled|deactivated|deleted) (?:api[ _-]?)?key\b/i,
-  /\b(?:api_key_expired|key_expired|expired_api_key|revoked_api_key|api_key_revoked)\b/i,
-  /\bsigning in again will not renew\b/i, /^Internal error: User not found\.? \(session\/prompt\b/, // OpenRouter's dead key, via OpenCode
-];
-
-/** Whether the text says the credential itself is dead (expired or revoked
- * key), which no retry or fresh sign-in fixes. */
-export function isCredentialDead(text: string): boolean {
-  return Boolean(text) && CREDENTIAL_DEAD.some((pattern) => pattern.test(text));
-}
 
 // Hermes can return this refusal as a successful assistant reply. Match the
 // complete diagnostic, not an answer discussing an expired application login.
@@ -197,7 +181,7 @@ export function classifyEngineFailure(text: string, now = Date.now()): EngineFai
   if (USAGE_LIMITED.some((pattern) => pattern.test(text)) || (!tooFast && EXHAUSTED.some((pattern) => pattern.test(text)))) {
     return { kind: "usage_limited", ...statedReset(text, now) };
   }
-  if (isCredentialDead(text)) return { kind: "auth_failed", permanent: true };
+  if (isPermanentFailure("auth_failed", text)) return { kind: "auth_failed", permanent: true }; // a dead key or token (permanent-failure.ts)
   if (isModelAccessRefused(text)) return { kind: "request_rejected" }; // the model rests, not the login
   if (AUTH_FAILED.some((pattern) => pattern.test(text))) return { kind: "auth_failed" };
   if (STALLED.some((pattern) => pattern.test(text))) return { kind: "stalled" };
@@ -209,9 +193,9 @@ export function classifyEngineFailure(text: string, now = Date.now()): EngineFai
 }
 
 // Hermes returns billing and expired-login refusals as successful reply text.
-const REPLY_FAILURE_HEADS = ["login expired", "error: nonretriableerror:", "billing or credits exhausted", "http 402:", "error: http 402:", "api error: http 402:", "usage limit reached"] as const;
+const REPLY_FAILURE_HEADS = ["login expired", "error: nonretriableerror:", "billing or credits exhausted", "http 402:", "error: http 402:", "api error: http 402:", "usage limit reached", "add a payment method", "please add a payment method", "you hit your spend cap", "you've hit your limit", "model-call limit reached"] as const;
 const REPLY_FAILURE: readonly RegExp[] = [
-  /^billing or credits exhausted\b|^usage limit reached\b[\s\S]*\b(?:quota|limit will reset|resets? (?:in|at|on))\b/i, // the second: a quota page as the reply (2026-10-26)
+  /^billing or credits exhausted\b|^(?:please\s+)?add a payment method\b|^you hit your spend cap\b|^you've hit your limit\b|^model-call limit reached\b|^usage limit reached\b[\s\S]*\b(?:quota|limit will reset|resets? (?:in|at|on))\b/i, // the third: a quota page as the reply (2026-10-26)
   // A bare "HTTP 402:" at the head counts only with the provider's own
   // billing words after it.
   /^(?:(?:api )?error:\s*)?http 402:[\s\S]*\b(?:positive balance|insufficient (?:\w+ )?(?:balance|credits?|funds)|add (?:credits|balance|funds)|top-?up|credits? (?:exhausted|depleted))\b/i,
@@ -261,12 +245,12 @@ export function logAuthFailure(text: string): string | undefined {
   return undefined;
 }
 
-/** The structured codes drivers already report (ACP supports classify their
- * agents' JSON-RPC errors into ProviderErrorCode). */
+/** Named provider codes move the turn. A dead login or a quota keeps its
+ * kind; no code is not a failure. */
 export function engineFailureFromCode(code: ProviderErrorCode | undefined): EngineFailureKind | undefined {
   if (code === "invalid_credentials" || code === "inactive_subscription") return "auth_failed";
   if (code === "quota_or_region_restriction") return "usage_limited";
-  return undefined;
+  return code ? "provider_error" : undefined;
 }
 
 /** Codex's app-server tags a failed turn with `codexErrorInfo`: a string
@@ -276,7 +260,7 @@ export function engineFailureFromCodexInfo(info: unknown): EngineFailureKind | u
     : info && typeof info === "object" && !Array.isArray(info) ? Object.keys(info)[0] : undefined;
   if (name === "usageLimitExceeded") return "usage_limited";
   if (name === "unauthorized") return "auth_failed";
-  return undefined;
+  return name ? "provider_error" : undefined;
 }
 
 

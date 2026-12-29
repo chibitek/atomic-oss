@@ -1,8 +1,9 @@
 // rtk-hook — the RTK add-on's Claude Code PreToolUse hook (Bash only).
 //
 // The Claude driver registers it only for a turn in bypassPermissions, where
-// no permission check reads the command, so handing Claude the RTK form here
-// changes what runs and nothing that is judged. In every other mode the
+// only god-mode-hook reads the command, and it reads it as the model wrote it,
+// so handing Claude the RTK form here changes what runs and nothing that is
+// judged. In every other mode the
 // command is approved as the model wrote it and rewritten in the approval
 // answer instead (drivers/claude.ts, rtkInputOnAllow).
 //

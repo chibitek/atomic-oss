@@ -24,6 +24,7 @@ import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import localOriginModule from "./local-origin.cjs";
+import { registerAtomicLiveIpc, stopAtomicLive } from "./atomic-live.mjs";
 
 // Local control answers only the local server's UI (electron/local-origin.cjs).
 const { localOnly } = localOriginModule;
@@ -48,6 +49,8 @@ const STANDALONE_SOCKET = path.join(
   "Library/Caches/cua-driver/cua-driver.sock",
 );
 const HOST_BUNDLE_ID = "com.chibitek.atomic";
+const PERMISSION_WATCH_MS = 2_500;
+const PERMISSION_WATCH_LIMIT_MS = 15 * 60_000;
 const CUA_ENV = { CUA_DRIVER_RS_TELEMETRY_ENABLED: "0" };
 const execFileAsync = promisify(execFile);
 process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED ??= "0";
@@ -63,6 +66,7 @@ let embeddedHost = null; // EmbeddedCuaDriverHost | null
 let startupAbort = null;
 let lifecycleGeneration = 0;
 let macRetry = null;
+let permissionWatch = null;
 let linuxRuntime = null;
 let linuxBundleStage = null;
 let stateListener = () => {};
@@ -228,6 +232,43 @@ async function attachStandalone(signal) {
   };
 }
 
+/** Read-only macOS probe (never shows a prompt): are Accessibility and Screen Recording granted? */
+async function macPermissionsGranted() {
+  try {
+    const { systemPreferences } = await import("electron");
+    return systemPreferences.isTrustedAccessibilityClient(false) &&
+      systemPreferences.getMediaAccessStatus("screen") === "granted";
+  } catch {
+    return false;
+  }
+}
+
+function stopPermissionWatch() {
+  if (permissionWatch) clearInterval(permissionWatch);
+  permissionWatch = null;
+}
+
+/** Computer Use used to stay "unavailable" after the person switched Accessibility / Screen Recording on
+ * in System Settings until they found Retry or restarted the app, which felt like granting it again every
+ * time. Watch (silently) and start the driver as soon as both are granted. */
+function watchMacPermissions() {
+  if (process.platform !== "darwin" || permissionWatch) return;
+  const generation = lifecycleGeneration;
+  const startedAt = Date.now();
+  permissionWatch = setInterval(async () => {
+    if (generation !== lifecycleGeneration || Date.now() - startedAt > PERMISSION_WATCH_LIMIT_MS) return stopPermissionWatch();
+    if (!(await macPermissionsGranted())) return;
+    stopPermissionWatch();
+    try {
+      await stopCua();
+      await startCua();
+    } catch (error) {
+      console.error("[cua] automatic restart after permissions were granted failed:", error);
+    }
+  }, PERMISSION_WATCH_MS);
+  permissionWatch.unref?.();
+}
+
 async function startEmbedded(binary, signal) {
   // Import from the staged Resources tree in production. The app intentionally
   // excludes general node_modules, so a bare package import only works in dev.
@@ -243,7 +284,8 @@ async function startEmbedded(binary, signal) {
         !permissionStatus.accessibility && "Accessibility",
         !permissionStatus.screenRecording && "Screen Recording",
       ].filter(Boolean).join(" and ");
-      throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and restart Atomic`);
+      watchMacPermissions();
+      throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and Atomic starts Computer Use on its own once both are on`);
     }
   }
   // The native SDK owns the child lifecycle but exposes no windowsHide option.
@@ -351,6 +393,8 @@ export async function cuaPermissionsStatus() {
 }
 
 export async function stopCua() {
+  stopPermissionWatch();
+  stopAtomicLive();
   lifecycleGeneration++;
   startupAbort?.abort();
   startupAbort = null;
@@ -378,6 +422,7 @@ export async function stopCua() {
 }
 
 export function registerCuaIpc() {
+  registerAtomicLiveIpc(); // Atomic Live drives This computer through Cua Driver (docs/atomic-live.md)
   ipcMain.handle("cua:connection", localOnly("cua:connection", () => connectionStore.get()));
   ipcMain.handle("cua:permissions", localOnly("cua:permissions", () => cuaPermissionsStatus()));
   ipcMain.handle("cua:linux-status", localOnly("cua:linux-status", () =>

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowRight, BookOpen, Crown, MessageCircle, Minus, Monitor, MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowRight, BookOpen, Minus, Monitor, MoreHorizontal, Network, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { api, useStore, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { teamMapStatus, type TeamMapSection } from "@/lib/team-map";
-import { COMPUTER_DRAG_TYPE, fitTeams, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, zoomAt, type Point, type View } from "@/lib/team-canvas";
+import type { TeamMapSection } from "@/lib/team-map";
+import { COMPUTER_DRAG_TYPE, fitTeams, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, teamSize, zoomAt, type Point, type View } from "@/lib/team-canvas";
+import { botCardBoxes } from "@/lib/team-canvas-lines";
+import { canLeadTeam, chainRows, chiefLeads, chiefLines, layoutChain, type ChiefLead } from "@/lib/team-canvas-chiefs";
+import { isPrimaryBot } from "../../shared/primary-bot";
+import { TeamCanvasChiefLabels, TeamCanvasChiefLines } from "./TeamCanvasChiefLines";
 import { BotAvatar } from "./Avatar";
-import { InstanceProviderMark, ProviderMark } from "./ProviderIcons";
-import { openBotAction } from "@/lib/open-bot";
+import { BotCard, iconButton } from "./TeamCanvasBotCard";
 
 type Gesture = {
   id: number;
@@ -15,63 +18,11 @@ type Gesture = {
   view: View;
   positions: Record<string, Point>;
   moved: boolean;
-} & ({ kind: "pan" } | { kind: "team"; key: string; origin: Point } | { kind: "bot"; bot: Bot });
+} & ({ kind: "pan" } | { kind: "team"; key: string; origin: Point; before: Record<string, Point> } | { kind: "bot" | "lead"; bot: Bot });
 
-const iconButton = "flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
 const menuButton = "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] text-ink-secondary hover:bg-control hover:text-ink";
 
-function BotCard({ bot, selected, moving, connected, onComputer, onArrange }: {
-  bot: Bot;
-  selected: boolean;
-  moving: boolean;
-  connected: boolean;
-  onComputer?: (bot: Bot) => void;
-  onArrange?: (bot: Bot, delta: number) => void;
-}) {
-  const { state, dispatch } = useStore();
-  const status = teamMapStatus(bot);
-  const instance = state.instances.find((item) => item.instanceId === bot.modelSelection.instanceId);
-  const model = instance?.models.options.find((item) => item.id === bot.modelSelection.model)?.label ?? bot.modelSelection.model;
-  return <article className={cn("relative h-[126px] w-[236px] shrink-0 rounded-xl border bg-card shadow-sm transition-colors",
-    selected ? "border-accent/60 ring-1 ring-accent/15" : connected ? "border-accent/40" : "border-hairline/50 hover:border-ink-secondary/40", moving && "opacity-35")}>
-    <button data-bot-id={bot.id} aria-label={t("canvas.editBot", { name: bot.name })}
-      onClick={() => dispatch({ type: "toggleSettings", botId: bot.id, section: "identity", open: true })}
-      title={onArrange ? t("canvas.reorderHint") : undefined}
-      onKeyDown={(event) => {
-        if (!onArrange || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-        event.preventDefault(); event.stopPropagation();
-        onArrange(bot, event.key === "ArrowUp" ? -1 : 1);
-      }}
-      className="flex h-[82px] w-full cursor-grab items-center gap-3 rounded-t-xl px-4 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-accent">
-      <BotAvatar bot={bot} size={38} motion="none" motionKey={0} animated={false} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5"><span className="truncate text-[14px] font-semibold">{bot.name}</span>
-          {bot.chiefOfStaff && <Crown size={12} className="shrink-0 text-warning" aria-label={t("chat.chiefOfStaff")} />}</span>
-        <span className="mt-1 block truncate text-[11px] text-ink-secondary">{bot.title || (bot.chiefOfStaff ? t("chat.chiefOfStaff") : t("canvas.bot"))}</span>
-      </span>
-    </button>
-    <div className="flex h-[43px] items-center gap-1 border-t border-hairline/30 px-2">
-      <button className={cn(iconButton, "size-8")} aria-label={t("canvas.openBotChat", { name: bot.name })} title={t("canvas.openChat")}
-        onClick={() => dispatch(openBotAction(bot))}><MessageCircle size={13} /></button>
-      {status.tone !== "idle" && <span className="flex items-center gap-1.5 text-[10px] text-ink-secondary" title={status.label}>
-        <span className={cn("size-1.5 rounded-full", status.tone === "success" ? "bg-success" : status.tone === "warning" ? "bg-warning" : status.tone === "danger" ? "bg-danger" : "bg-ink-secondary/35")} />
-        {status.label}
-      </span>}
-      {selected && onComputer && <button className={cn(iconButton, "size-8")} aria-label={t("canvas.botComputer", { name: bot.name })} title={t("computer.tab.computer")}
-        onClick={() => onComputer(bot)}><Monitor size={13} /></button>}
-      <button aria-label={t("canvas.changeModel", { name: bot.name })} title={`${t("canvas.defaultModel")}: ${model}`}
-        onClick={() => dispatch({ type: "toggleSettings", botId: bot.id, section: "model", open: true })}
-        className="ml-auto flex h-8 min-w-0 max-w-[130px] items-center gap-1.5 rounded-md px-2 text-[10px] text-ink-secondary hover:bg-control hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-        <span className="flex size-3.5 shrink-0 items-center justify-center">{instance
-          ? <InstanceProviderMark instance={instance} size={13} />
-          : <ProviderMark driverKind="" size={13} />}</span>
-        <span className="truncate">{model || t("canvas.defaultModel")}</span>
-      </button>
-    </div>
-  </article>;
-}
-
-export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEditTeam, onDeleteTeam, onComputer, onComputerDrop, onTeamComputer, teamComputers = {}, connectedBotIds = [] }: {
+export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEditTeam, onDeleteTeam, onComputer, onComputerDrop, onTeamComputer, teamComputers = {}, connectedBotIds = [], onLead }: {
   sections: TeamMapSection<Bot>[];
   canManage: boolean;
   onMove: (bot: Bot, destination: string) => Promise<boolean | void>;
@@ -84,6 +35,8 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
   onTeamComputer?: (sectionKey: string) => void;
   teamComputers?: Record<string, { name: string; state?: string }>;
   connectedBotIds?: string[];
+  /** Puts a Chief of Staff in charge of a team, or takes it off one. */
+  onLead?: (botId: string, team: string, lead: boolean) => void;
 }) {
   const { state } = useStore();
   const viewport = useRef<HTMLDivElement>(null);
@@ -95,6 +48,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
   const [botOrders, setBotOrders] = useState<Record<string, string[]>>({});
   const [view, setView] = useState<View>({ x: 40, y: 40, scale: 1 });
   const [dragged, setDragged] = useState<{ bot: Bot; point: Point } | null>(null);
+  const [leading, setLeading] = useState<{ bot: Bot; from: Point; to: Point } | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
   const [computerDropKey, setComputerDropKey] = useState<string | null>(null);
   const [insertion, setInsertion] = useState<{ botId: string; after: boolean } | null>(null);
@@ -102,7 +56,14 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
   const [announcement, setAnnouncement] = useState("");
   const [layoutLoaded, setLayoutLoaded] = useState(false);
   const [menuAbove, setMenuAbove] = useState<string | null>(null);
-  const tiles = useMemo(() => layoutTeams(sections, positions), [sections, positions]);
+  const leads = useMemo(() => chiefLeads(sections), [sections]);
+  const chain = useMemo(() => chainRows(sections.map((section) => section.key), leads), [sections, leads]);
+  // Arranging by hand wins over the chart until the person asks for the chart again.
+  const chained = chain !== null && Object.keys(positions).length === 0;
+  const tiles = useMemo(() => chain && chained
+    ? layoutChain(sections.map((section) => section.key), sections.map(teamSize), chain)
+    : layoutTeams(sections, positions), [sections, positions, chain, chained]);
+  const chiefPaths = useMemo(() => chiefLines(leads, tiles, botCardBoxes(sections, tiles, botOrders)), [leads, tiles, sections, botOrders]);
   const current = useRef({ view, positions, tiles, selectedId: state.selectedId, settingsOpen: state.settingsOpen });
   current.current = { view, positions, tiles, selectedId: state.selectedId, settingsOpen: state.settingsOpen };
 
@@ -149,9 +110,13 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
     const lane = orderBots(bot.chiefOfStaff ? section.chiefs : section.members, personalOrder(section.key));
     saveBotOrder(section, lane, bot, lane.findIndex((item) => item.id === bot.id) + delta);
   };
+  const placedTiles = () => chained ? Object.fromEntries(tiles.map(({ key, x, y }) => [key, { x, y }])) : positions;
+  const fittedView = useRef<View | null>(null);
   const fit = useCallback(() => {
     const bounds = viewport.current?.getBoundingClientRect();
-    if (bounds) setView(fitTeams(current.current.tiles, bounds.width, bounds.height));
+    if (!bounds) return;
+    fittedView.current = fitTeams(current.current.tiles, bounds.width, bounds.height);
+    setView(fittedView.current);
   }, []);
   useEffect(() => {
     const element = viewport.current;
@@ -159,13 +124,18 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
     let previousSize: { width: number; height: number } | null = null;
     const observer = new ResizeObserver(() => {
       const bounds = element.getBoundingClientRect();
-      if (!previousSize) fit();
+      const wasFitted = current.current.view === fittedView.current;
+      if (!previousSize || (wasFitted && !current.current.settingsOpen)) fit();
       else {
         const card = current.current.settingsOpen ? [...element.querySelectorAll<HTMLElement>("[data-bot-id]")]
           .find((node) => node.dataset.botId === current.current.selectedId)?.getBoundingClientRect() : undefined;
         const dx = card ? bounds.width / 2 - (card.left - bounds.left + card.width / 2) : (bounds.width - previousSize.width) / 2;
         const dy = card ? bounds.height / 2 - (card.top - bounds.top + card.height / 2) : (bounds.height - previousSize.height) / 2;
-        setView((previous) => ({ ...previous, x: previous.x + dx, y: previous.y + dy }));
+        const next = { ...current.current.view, x: current.current.view.x + dx, y: current.current.view.y + dy };
+        // Still counts as fitted, so closing the settings shows the whole map again.
+        if (wasFitted) fittedView.current = next;
+        current.current.view = next;
+        setView(next);
       }
       previousSize = { width: bounds.width, height: bounds.height };
     });
@@ -175,7 +145,9 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
   // Fit membership changes too: a growing team can push later rows outside
   // the view. Ordinary status updates and manual arranging never trigger this.
   const teamSizes = JSON.stringify(tiles.map(({ key, width, height }) => [key, width, height]));
+  const chainShape = chained ? JSON.stringify(chain) : null;
   useEffect(() => { fit(); }, [fit, teamSizes, layoutLoaded]);
+  useEffect(() => { if (chainShape !== null) fit(); }, [fit, chainShape]);
   useEffect(() => {
     const open = viewport.current?.querySelector<HTMLDetailsElement>("details[open]");
     const bounds = viewport.current?.getBoundingClientRect();
@@ -207,15 +179,16 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
   const start = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !event.isPrimary || gesture.current) return;
     const element = event.target as HTMLElement;
-    const botId = element.closest<HTMLElement>("[data-bot-id]")?.dataset.botId;
+    const leadId = element.closest<HTMLElement>("[data-lead-handle]")?.dataset.leadHandle;
+    const botId = leadId ?? element.closest<HTMLElement>("[data-bot-id]")?.dataset.botId;
     const teamKey = element.closest<HTMLElement>("[data-arrange-team]")?.dataset.arrangeTeam;
     const bot = botId ? sections.flatMap((section) => [...section.chiefs, ...section.members]).find((item) => item.id === botId) : undefined;
     if (!bot && teamKey === undefined && element.closest("button, details, a, input, [data-team-key]")) return;
     if (bot && (moving || !layoutLoaded)) return;
     if (teamKey !== undefined && !layoutLoaded) return;
-    const common = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, view, positions, moved: false };
+    const common = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, view, positions: teamKey === undefined ? positions : placedTiles(), moved: false };
     const tile = teamKey === undefined ? undefined : tiles.find((item) => item.key === teamKey);
-    gesture.current = bot ? { ...common, kind: "bot", bot } : tile ? { ...common, kind: "team", key: tile.key, origin: tile } : { ...common, kind: "pan" };
+    gesture.current = bot ? { ...common, kind: leadId ? "lead" : "bot", bot } : tile ? { ...common, kind: "team", key: tile.key, origin: tile, before: positions } : { ...common, kind: "pan" };
     suppressClick.current = false;
     // Capture only after the drag threshold, otherwise a simple button click
     // would be retargeted to the canvas and never open settings.
@@ -246,6 +219,11 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
     event.currentTarget.setPointerCapture(event.pointerId);
     if (active.kind === "pan") setView({ ...active.view, x: active.view.x + dx, y: active.view.y + dy });
     if (active.kind === "team") setPositions({ ...active.positions, [active.key]: { x: active.origin.x + dx / view.scale, y: active.origin.y + dy / view.scale } });
+    if (active.kind === "lead") {
+      const bounds = event.currentTarget.getBoundingClientRect(), destination = destinationAt(event.clientX, event.clientY);
+      setLeading({ bot: active.bot, from: { x: active.start.x - bounds.left, y: active.start.y - bounds.top }, to: { x: event.clientX - bounds.left, y: event.clientY - bounds.top } });
+      setDropKey(destination !== null && canLeadTeam(active.bot, destination, sections) ? destination : null);
+    }
     if (active.kind === "bot") {
       const bounds = event.currentTarget.getBoundingClientRect();
       setDragged({ bot: active.bot, point: { x: event.clientX - bounds.left, y: event.clientY - bounds.top } });
@@ -264,15 +242,25 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
     suppressClick.current = active.moved;
     window.setTimeout(() => { suppressClick.current = false; }, 0);
     setDragged(null);
+    setLeading(null);
     setDropKey(null);
     setInsertion(null);
     if (viewport.current?.hasPointerCapture(active.id)) viewport.current.releasePointerCapture(active.id);
-    if (cancelled) { setPositions(active.positions); setView(active.view); return; }
+    if (cancelled) {
+      if (active.kind === "team") setPositions(active.before);
+      setView(active.view);
+      return;
+    }
     if (!active.moved) return;
     if (active.kind === "team" && event) savePositions({ ...active.positions, [active.key]: {
       x: active.origin.x + (event.clientX - active.start.x) / active.view.scale,
       y: active.origin.y + (event.clientY - active.start.y) / active.view.scale,
     } });
+    if (active.kind === "lead") {
+      const destination = event ? destinationAt(event.clientX, event.clientY) : null;
+      if (destination !== null && canLeadTeam(active.bot, destination, sections)) onLead?.(active.bot.id, destination, true);
+      return;
+    }
     if (active.kind === "bot" && event) {
       const destination = destinationAt(event.clientX, event.clientY);
       if (destination === null) return;
@@ -297,12 +285,13 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
   };
   const dropSection = sections.find((section) => section.key === dropKey);
   const dropHint = computerDropKey !== null ? t("canvas.assignComputer", { team: sections.find((section) => section.key === computerDropKey)?.name ?? computerDropKey })
+    : leading && dropSection ? t("canvas.lead.drop", { name: leading.bot.name, team: dropSection.name })
     : dragged && dropSection ? (dragged.bot.section?.trim() ?? "") === dropSection.key
       ? t("canvas.arrangeBot", { name: dragged.bot.name, team: dropSection.name }) : t("canvas.moveBot", { name: dragged.bot.name, team: dropSection.name })
       : null;
 
   return <div ref={viewport} role="region" aria-label={t("canvas.region")} tabIndex={0} data-team-canvas
-    className="relative min-h-0 flex-1 touch-none overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
+    className="relative min-h-0 flex-1 touch-none select-none overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
     style={{ backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--color-ink-secondary) 18%, transparent) 1px, transparent 1px)", backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
     onPointerDown={start} onPointerMove={move} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)}
     onDragOver={(event) => {
@@ -358,12 +347,14 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
       {sections.map((section, index) => {
         const tile = tiles[index];
         const hierarchy = section.chiefs.length > 0 && section.members.length > 0;
-        const dropping = computerDropKey === section.key || (dragged && dropKey === section.key && (dragged.bot.section?.trim() ?? "") !== section.key);
+        const dropping = computerDropKey === section.key || (leading && dropKey === section.key) || (dragged && dropKey === section.key && (dragged.bot.section?.trim() ?? "") !== section.key);
         const computer = Object.hasOwn(teamComputers, section.key) ? teamComputers[section.key] : undefined;
         const renderBot = (bot: Bot) => <div key={bot.id} className="relative">
           {insertion?.botId === bot.id && <div className={cn("pointer-events-none absolute inset-x-1 h-0.5 rounded bg-accent", insertion.after ? "-bottom-[9px]" : "-top-[9px]")} />}
           <BotCard bot={bot} selected={state.selectedId === bot.id && state.settingsOpen} moving={dragged?.bot.id === bot.id || moving === bot.id}
-            connected={connectedBotIds.includes(bot.id)} onComputer={onComputer} onArrange={layoutLoaded ? arrangeBot : undefined} />
+            connected={connectedBotIds.includes(bot.id)} onComputer={onComputer} onArrange={layoutLoaded ? arrangeBot : undefined}
+            leadable={canManage && onLead !== undefined && bot.chiefOfStaff === true && !isPrimaryBot(bot)
+              && sections.some((other) => other.key !== section.key && !other.chiefs.some(isPrimaryBot))} />
         </div>;
         return <section key={section.key} data-team-key={section.key} aria-label={t("canvas.teamRegion", { name: section.name })}
           className={cn("absolute rounded-2xl border bg-panel/90 shadow-sm has-[details[open]]:z-20 data-[computer-dropping=true]:border-accent data-[computer-dropping=true]:ring-2 data-[computer-dropping=true]:ring-accent/25", dropping ? "border-accent ring-2 ring-accent/25" : "border-hairline/50")}
@@ -376,7 +367,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
                 if (!delta) return;
                 event.preventDefault(); event.stopPropagation();
                 const step = event.shiftKey ? 40 : 10;
-                savePositions({ ...positions, [section.key]: { x: tile.x + delta[0] * step, y: tile.y + delta[1] * step } });
+                savePositions({ ...placedTiles(), [section.key]: { x: tile.x + delta[0] * step, y: tile.y + delta[1] * step } });
               }}>
               <h2 className="truncate text-[13px] font-semibold tracking-tight">{section.name}</h2>
             </button>
@@ -415,7 +406,14 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
           </div>
         </section>;
       })}
+      <TeamCanvasChiefLines lines={chiefPaths} />
+      <TeamCanvasChiefLabels lines={chiefPaths} teamName={(key) => sections.find((section) => section.key === key)?.name ?? key}
+        onRemove={canManage && onLead ? (lead: ChiefLead) => onLead(lead.botId, lead.to, false) : undefined} />
     </div>
+    {leading && <svg aria-hidden data-lead-drag className="pointer-events-none absolute inset-0 z-30 size-full">
+      <line x1={leading.from.x} y1={leading.from.y} x2={leading.to.x} y2={leading.to.y} strokeWidth={2} strokeLinecap="round" className="stroke-accent" />
+      <circle cx={leading.to.x} cy={leading.to.y} r={4} className="fill-accent" />
+    </svg>}
     {dragged && <div className="pointer-events-none absolute z-40 rounded-xl border border-accent/40 bg-card px-4 py-3 text-[13px] shadow-lg" style={{ left: dragged.point.x + 16, top: dragged.point.y + 16 }}>
       <span className="flex items-center gap-2"><BotAvatar bot={dragged.bot} size={24} animated={false} />{dragged.bot.name}</span>
       {dropHint && <p className="mt-1 text-[10px] text-ink-secondary">{dropHint}</p>}
@@ -426,6 +424,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onEdit
         <p role="status" aria-live="polite" className="max-w-[440px]">{dropHint ?? announcement}</p>
       </div>
       <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-xl border border-hairline/60 bg-panel p-1 shadow-sm">
+        {chain && !chained && <button className={iconButton} aria-label={t("canvas.lead.arrange")} title={t("canvas.lead.arrange")} onClick={() => savePositions({})}><Network size={15} /></button>}
         <button className={iconButton} aria-label={t("canvas.zoomOut")} onClick={() => zoom(1 / 1.2)}><Minus size={15} /></button>
         <button className="min-w-12 rounded-md px-1 py-2 text-[11px] tabular-nums text-ink-secondary hover:bg-control" aria-label={t("canvas.fit")} title={t("canvas.fitHint")} onClick={fit}>{Math.round(view.scale * 100)}%</button>
         <button className={iconButton} aria-label={t("canvas.zoomIn")} onClick={() => zoom(1.2)}><Plus size={15} /></button>

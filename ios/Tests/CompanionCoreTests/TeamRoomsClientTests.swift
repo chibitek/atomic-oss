@@ -97,6 +97,43 @@ final class TeamRoomsClientTests: XCTestCase {
         XCTAssertEqual(room.approvals.first?.approverName, "Kevin Moore")
         XCTAssertEqual(room.mentionedBots(in: "@Acquisition Bot · Kevin numbers?"), ["b1"])
         XCTAssertEqual(room.mentionedBots(in: "no mention"), [])
+        XCTAssertEqual(room.taggableNames, ["Acquisition Bot · Kevin", "Chibi", "Kevin Moore"])
+    }
+
+    func testReadsFilesAndOpensOne() async throws {
+        let fileId = "1f1e2d3c-4b5a-4968-8776-655443322110"
+        TeamRoomsRequestStub.responseBody = Data(#"""
+        {"id": "0f1e2d3c-4b5a-4968-8776-655443322110", "title": "chieOS", "isOwner": true, "crossCompany": false, "companies": ["Chibitek"],
+         "unread": 0, "archived": false, "sendsFiles": true, "groupTags": ["everyone", "bots", "people"], "members": [], "bots": [], "approvals": [],
+         "messages": [
+          {"id": "m1", "seq": 1, "kind": "human", "author": "Erick", "body": "chart.png, plan.pdf", "at": "2026-12-24T12:00:00Z", "mentions": [], "imported": false, "mine": true,
+           "files": [{"id": "1f1e2d3c-4b5a-4968-8776-655443322110", "name": "chart.png", "mime": "image/png", "size": 3},
+                     {"id": "2f1e2d3c-4b5a-4968-8776-655443322110", "name": "plan.pdf", "mime": "application/octet-stream", "size": 9}]},
+          {"id": "m2", "seq": 2, "kind": "human", "author": "Erick", "body": "Read it", "at": "2026-12-24T12:01:00Z", "mentions": [], "imported": false, "mine": true}]}
+        """#.utf8)
+        let room = try await client.teamRoom(id: roomId)
+        XCTAssertTrue(room.sendsFiles)
+        XCTAssertEqual(room.taggableNames, ["everyone", "bots", "people"])
+        XCTAssertEqual(room.messages[0].files?.map(\.isPicture), [true, false])
+        XCTAssertEqual(room.messages[0].words, "")
+        XCTAssertEqual(room.messages[1].words, "Read it")
+        let file = try XCTUnwrap(room.messages[0].files?.first)
+        TeamRoomsRequestStub.responseBody = Data([1, 2, 3])
+        let opened = try await client.teamRoomFile(roomId: roomId, file: file)
+        XCTAssertEqual(TeamRoomsRequestStub.capturedRequest?.httpMethod, "GET")
+        XCTAssertEqual(TeamRoomsRequestStub.capturedRequest?.url?.path, "/api/team-rooms/\(roomId)/files/\(fileId)")
+        XCTAssertEqual(opened.data, Data([1, 2, 3]))
+        XCTAssertEqual(opened.filename, "chart.png")
+    }
+
+    func testAnOlderComputerDoesNotSendFiles() async throws {
+        TeamRoomsRequestStub.responseBody = Data(#"""
+        {"id": "0f1e2d3c-4b5a-4968-8776-655443322110", "title": "chieOS", "isOwner": true, "crossCompany": false, "companies": [],
+         "unread": 0, "archived": false, "members": [], "bots": [], "approvals": [], "messages": []}
+        """#.utf8)
+        let room = try await client.teamRoom(id: roomId)
+        XCTAssertFalse(room.sendsFiles)
+        XCTAssertEqual(room.taggableNames, [])
     }
 
     func testRepliesAndMarksRead() async throws {

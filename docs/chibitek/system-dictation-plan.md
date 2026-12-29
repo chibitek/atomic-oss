@@ -45,7 +45,7 @@ permissions, signing). Command mode is v2. Windows parity and context-rich per-a
 
 ### 1.1 Mabel (erickgrau/Mabel)
 
-Erick's own macOS dictation app, MIT licensed (copyright Chibitek Labs). Tauri 2 (Rust + a web UI),
+Erick's own macOS dictation app, MIT licensed (copyright Chibitek, Inc.). Tauri 2 (Rust + a web UI),
 about 18,400 lines of Rust in `src-tauri/src`, plus a Swift package `native/MabelASR`, an iOS
 keyboard (`MabelIOS/`) and a visionOS sibling (`MabelSpatial/`). 134 commits; the last on `main` is
 PR #37, merged 2026-09-08 (the local checkout at `~/repos/Mabel` is 10 commits behind, on a
@@ -172,7 +172,7 @@ First-party and library dependencies this plan would use:
 | WhisperKit (Argmax) | Argmax | MIT | Already in Mabel; optional |
 | whisper.cpp (ggml-org) | Georgi Gerganov / ggml-org | MIT | Windows and fallback engine |
 | sherpa-onnx (k2-fsa) / `transcribe-rs` (cjpais) | k2-fsa / CJ Pais | Apache-2.0 / MIT | Parakeet on Windows |
-| Mabel (`native/MabelASR`, Rust modules) | Chibitek Labs | MIT | Our own code; reuse freely |
+| Mabel (`native/MabelASR`, Rust modules) | Chibitek, Inc. | MIT | Our own code; reuse freely |
 
 Conclusion: no third-party app is adopted wholesale. Handy and OpenWhispr (MIT) are the approved
 sources to borrow code from, with attribution in `NOTICE`; FluidVoice, VoiceInk and Whispering

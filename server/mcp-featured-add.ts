@@ -1,10 +1,8 @@
 // Adding a Marketplace server: only the official, vendor-run endpoints in
-// shared/mcp-featured.ts, each run through Atomic's pinned OAuth bridge. The
-// open MCP Registry is not offered: anyone can publish there, and Atomic
-// cannot tell where a community server sends the person's data. A power user
-// can still add any server by hand under Settings > Marketplace > MCP servers.
+// shared/mcp-featured.ts, each run through Atomic's pinned OAuth bridge.
+// Servers from the open MCP Registry are server/mcp-public-registry.ts.
 import { MCP_REMOTE_PACKAGE, featuredMcpServer, type McpFeaturedServer } from "../shared/mcp-featured.ts";
-import { slugMcpName } from "./mcp-registry.ts";
+import { mcpServerNameError, slugMcpName } from "./mcp-registry.ts";
 
 /** The OAuth bridge Atomic already runs remote servers through (see
  * electron/chibitek-defaults.mjs MCP_REMOTE_PACKAGE; a test keeps them equal).
@@ -17,7 +15,8 @@ export interface AddPlan {
 }
 
 /** A free config name from the server's own name: "notion", then "notion-2". */
-export function freeMcpName(preferred: string, taken: (name: string) => boolean): string {
+export function freeMcpName(preferred: string, inUse: (name: string) => boolean): string {
+  const taken = (name: string) => inUse(name) || mcpServerNameError(name) !== null;
   const base = slugMcpName(preferred) || "mcp-server";
   if (!taken(base)) return base;
   for (let n = 2; n < 100; n += 1) {

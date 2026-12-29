@@ -8,6 +8,21 @@ import { t } from "@/lib/i18n";
 export const messageActionClass =
   "rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-secondary";
 
+/** Bubble cap that statically reserves the whole actions lane beside a
+ * bubble, so sliding the tray open reflows nothing. The bubble used to give
+ * way mid-hover: it narrowed and rewrapped taller, the self-end tray rode
+ * the growing row down, bottom-follow re-scrolled the transcript, the
+ * pointer fell off the tray, hover snapped back, and the row flickered
+ * open/shut forever (the report from a small window with the Inspector
+ * docked). The budget: the "…" handle (26px), the widest tray (bot side six
+ * 26px buttons + 2px gaps, user side four), the hover timestamp (~48px) and
+ * the row gaps (12px); max() keeps a readable bubble on tiny panes. */
+export function messageBubbleCapClass(side: "user" | "bot"): string {
+  return side === "user"
+    ? "max-w-[min(42rem,78%,max(10rem,calc(100%_-_12.5rem)))]"
+    : "max-w-[min(42rem,78%,max(10rem,calc(100%_-_16rem)))]";
+}
+
 /** One "…" handle beside a bubble. Hovering or focusing it slides the row of
  * message controls out sideways — away from the bubble — so an idle message
  * shows a single quiet dot cluster instead of a heap of icons.

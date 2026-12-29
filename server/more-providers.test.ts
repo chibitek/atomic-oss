@@ -14,7 +14,7 @@ import { gcloudTokenCache, GCLOUD_SIGNED_OUT } from "./drivers/gcloud-token.ts";
 import { listPriceFor, LIST_PRICES } from "./model-prices.ts";
 import { createModelLevels } from "./model-levels/index.ts";
 
-const ADDED = ["deepseek", "together", "fireworks", "groq", "cerebras", "bedrock", "azureOpenai", "vertexAi"];
+const ADDED = ["deepseek", "together", "fireworks", "groq", "cerebras", "bedrock", "azureOpenai", "vertexAi", "abliteration"];
 const byId = (id: string) => ACCOUNT_PROVIDERS.find((provider) => provider.id === id) as ApiKeyAccountProvider;
 
 describe("the added providers", () => {
@@ -48,9 +48,9 @@ describe("account setup: the address and model a provider asks for", () => {
     const azure = byId("azureOpenai");
     expect(() => accountSetup(azure, {})).toThrow(/address/);
     expect(() => accountSetup(azure, { url: "https://evil.example.com/openai/v1", model: "m" })).toThrow(/your-resource\.openai\.azure\.com/);
-    expect(() => accountSetup(azure, { url: "https://openai.example.invalid/openai/v1" })).toThrow(/deployment/);
-    expect(accountSetup(azure, { url: "https://openai.example.invalid/openai/v1/", model: "gpt-5.4-mini" }))
-      .toEqual({ url: "https://openai.example.invalid/openai/v1", model: "gpt-5.4-mini" });
+    expect(() => accountSetup(azure, { url: "https://example.openai.azure.com/openai/v1" })).toThrow(/deployment/);
+    expect(accountSetup(azure, { url: "https://example.openai.azure.com/openai/v1/", model: "gpt-5.4-mini" }))
+      .toEqual({ url: "https://example.openai.azure.com/openai/v1", model: "gpt-5.4-mini" });
   });
 
   it("takes the Bedrock Region from the address and keeps the default model", () => {
@@ -70,6 +70,8 @@ describe("account setup: the address and model a provider asks for", () => {
     expect(() => accountSetup(byId("deepseek"), { url: "https://api.deepseek.com" })).toThrow(/fixed address/);
     expect(() => accountSetup(byId("deepseek"), { model: "deepseek-v4-pro" })).toThrow(/engine settings/);
     expect(accountSetup(byId("deepseek"), {})).toEqual({});
+    expect(() => accountSetup(byId("abliteration"), { url: "https://api.abliteration.ai/v1" })).toThrow(/fixed address/);
+    expect(accountSetup(byId("abliteration"), {})).toEqual({});
   });
 });
 

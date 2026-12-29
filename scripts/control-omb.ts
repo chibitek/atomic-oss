@@ -452,8 +452,7 @@ export async function launchVerificationServer(
   const port = await freePortBlock([0, 1]);
   if (signal?.aborted) throw new ControlOmbError("verification launch cancelled");
   const url = `http://127.0.0.1:${port}`;
-  // Native browser daemons use UNIX sockets; a macOS temp home can exceed
-  // their path limit. This is still an owned, randomly named fixture only.
+  // Keep the owned fixture home short enough for native browser UNIX sockets.
   const dataDir = mkdtempSync(join(browser && process.platform !== "win32" ? "/tmp" : tmpdir(), "openmausbot-verify-data-"));
   const fixtureTemp = join(dataDir, "tmp");
   const fixtureDumpPath = join(dataDir, "fake-claude-dump.json");
@@ -462,6 +461,7 @@ export async function launchVerificationServer(
   mkdirSync(evidenceDir, { recursive: true });
   const logPath = join(evidenceDir, `server-${Date.now()}-${process.pid}.log`);
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
+    features: { onDeviceHelpers: false }, // Never run real models in a fixture.
     ...(boxFixtureApi ? { box: { token: "box_verification_fixture" } } : {}),
     ...(nexusFixtureMcp ? { mcpServers: { nexus: { type: "http", url: nexusFixtureMcp, headers: {} } } } : {}),
     instances: {

@@ -1,7 +1,6 @@
+import { CollaborationRow } from "./CollaborationRow";
 import { WorkspaceNameField, WorkspaceTimeZoneField } from "./WorkspaceNameField";
-// App settings as a real modal: top-level items, each with tabs
-// (src/lib/settings-map.ts has the map). Per-bot settings (persona, model,
-// computer) live in BotSettingsDialog.
+// Workspace tabs follow settings-map.ts; per-bot settings live in BotSettingsDialog.
 import { useEffect, useRef, useState } from "react";
 import { Coins, FlaskConical, FolderGit2, Search, Sparkles, Store, TabletSmartphone, User, UserRound, X } from "lucide-react";
 import { api, setWorkspaceGodMode, useStore, type AppSettingsSection, type ConfigStatus } from "@/state/store";
@@ -17,6 +16,7 @@ import type { UpdateChannel } from "@/types/ogb";
 import { EnginesSettings, PayPerUseEngines } from "./EnginesSettings";
 import { ProviderAccounts } from "./ProviderAccounts";
 import { DictationShortcutRow } from "./DictationShortcutSettings";
+import { BrowserChoiceRow } from "./BrowserChoiceSettings";
 import { EngineTiersSection } from "./EngineTiersSection";
 import { LocalModelsSettings } from "./LocalModelsSettings";
 import { LocalComputerSection } from "./LocalComputerSection";
@@ -65,7 +65,7 @@ import { AccountsSettings } from "./AccountsSettings";
 import { VaultSettings } from "./VaultSettings";
 import { AddonsSettings } from "./AddonsSettings";
 import { ClipboardSettings } from "./ClipboardSettings";
-import { DictationSettings } from "./DictationSettings";
+import { DictationSettings } from "./DictationSettings"; import { PermissionsSettings } from "./PermissionsSettings";
 import { WatchAlongSettings } from "./watch/WatchAlongSettings";
 import { cn } from "@/lib/cn";
 import { setShowThreads, useShowThreads } from "@/lib/thread-preferences";
@@ -79,7 +79,6 @@ function ProfileFields() {
     setName(state.config?.profile?.name ?? "");
     setEmail(state.config?.profile?.email ?? "");
   }, [state.config?.profile?.name, state.config?.profile?.email]);
-
   const save = () => {
     void fetch("/api/config", {
       method: "PUT",
@@ -92,7 +91,6 @@ function ProfileFields() {
       })
       .catch(() => {});
   };
-
   const inputClass =
     "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] text-ink placeholder:text-ink-secondary focus:border-hairline focus:outline-none";
   return (
@@ -196,7 +194,7 @@ function UpdatesRow() {
                     : t("settings.updates.check")}
         </button>
       </SettingRow>
-      {updater.setAutoUpdate && <AutoUpdateRow enabled={s?.autoUpdate !== false} handOff={s?.installMode === "handoff"} />}
+      {updater.setAutoUpdate && <AutoUpdateRow enabled={s?.autoUpdate !== false} handOff={s?.installMode === "handoff"} needsApproval={Boolean(s?.adminRepairable)} approvalMessage={s?.adminMessage} />}
       {s?.channelsAvailable && updater.setChannel && <EarlyUpdatesRow channel={s.channel ?? "latest"} managedChannel={s.managedChannel ?? null} />}
     </>
   );
@@ -650,8 +648,7 @@ const GROUP_ICONS: Record<SettingsGroupId, typeof User> = {
   experimental: FlaskConical,
 };
 
-// What a desktop that is a remote client of a hosted workspace may open: the
-// rest of Settings describes this computer's own server.
+// What a remote client of a hosted workspace may open; the rest describes this computer's own server.
 const REMOTE_SECTIONS: ReadonlySet<AppSettingsSection> = new Set<AppSettingsSection>([
   "companion", "appearance", "desktopWorkspaces", "marketplace", "mcpServers",
 ]);
@@ -706,14 +703,15 @@ export function SettingsModal() {
       case "people": return !window.ogb;
       // an assistant on this Mac connects to the desktop app's own server
       case "assistants": return Boolean(window.ogb);
-      // the activity log belongs to a workspace served to a browser, and to its admins
-      case "activity": return !window.ogb && ownerOrAdmin === true;
+      // the activity log is the desktop owner's, or a browser workspace's admins'
+      case "activity": return ownerOrAdmin === true;
       // setup describes this workspace's own computer and plans; a hosted member has none
       case "setup": return ownerOrAdmin !== false;
       // the Private Bot is the person's own: created on their desktop, not by a hosted member
       case "personalBot": return ownerOrAdmin !== false;
       // Nexus memory is the owner's own, written under their Nexus sign-in
       case "memory": return ownerOrAdmin !== false;
+      case "permissions": return ownerOrAdmin !== false; // only an Administrator may change it (docs/chibitek/permissions.md)
       // Watch-Along is offered only with Chibitek access (server/watch-along/access.ts)
       case "watchAlong": return state.config?.watchAlong?.access === true;
       default: return true;
@@ -726,8 +724,7 @@ export function SettingsModal() {
     .map((group) => ({ ...group, tabs: group.tabs.filter((tab) => tabMatches(group, tab, q, t)) }))
     .filter((group) => group.tabs.length > 0);
 
-  // The tab to show: the requested one, or its group's first tab this person
-  // has, or the first tab anywhere.
+  // The tab to show: the requested one, its group's first tab this person has, or the first tab anywhere.
   const requested = canonicalSection(state.appSettingsSection);
   const requestedGroup = groups.find((group) => group.id === groupOfSection(requested).id);
   const section: AppSettingsSection = groups.some((group) => group.tabs.some((tab) => tab.id === requested))
@@ -934,6 +931,7 @@ export function SettingsModal() {
             {section === "general" && (
               <>
                 <GodModeCard remoteActive={remoteActive} />
+                <Card title="Bot collaboration"><CollaborationRow /></Card>
                 <Card title={t("settings.profile.title")} subtitle={t("settings.profile.sharedSubtitle")}>
                   <ProfileFields />
                 </Card>
@@ -944,6 +942,7 @@ export function SettingsModal() {
                 <div>
                   <LanguageRow />
                   <DictationShortcutRow />
+                  {!remoteActive && <BrowserChoiceRow />}
                   {!remoteActive && <ReplayTourRow />}
                   <UpdatesRow />
                   <DiagnosticsRow />
@@ -989,6 +988,7 @@ export function SettingsModal() {
               </>
             )}
             {section === "mcpServers" && <McpServersPanel embedded />}
+            {section === "permissions" && <PermissionsSettings onOpenApps={() => go("mcpServers")} />}
             {section === "addons" && <AddonsSettings />}
 
             {section === "personalBot" && <PersonalBotSettings />}

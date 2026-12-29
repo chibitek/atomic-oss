@@ -58,16 +58,29 @@ describe("api default timeout", () => {
     expect(error).not.toBeInstanceOf(ApiTimeoutError);
   });
 
+  it("never times out large workspace backup transfers", async () => {
+    for (const [path, method] of [
+      ["/api/workspace-backup/export", "POST"], ["/api/workspace-backup/upload", "POST"],
+      ["/api/workspace-backup/preview", "POST"], ["/api/workspace-backup/restore", "POST"],
+      ["/api/workspace-backup/saved/import", "POST"],
+    ] as const) {
+      expect(defaultApiTimeoutMs(path, method), path).toBeNull();
+    }
+    const { api, signals } = stalled();
+    const after = await outcome(api("/api/workspace-backup/export", { method: "POST" }));
+    expect(await after(LONG_API_TIMEOUT_MS * 6)).toBe("pending");
+    expect(signals[0]).toBeUndefined();
+  });
+
   it("does not cut off long-running work at 30 seconds", async () => {
     for (const [path, method] of [
-      ["/api/workspace-backup/upload", "POST"], ["/api/workspace-backup/restore", "POST"], ["/api/workspace-backup/export", "POST"],
       ["/api/instances/claude/install", "POST"], ["/api/addons/x/install", "POST"], ["/api/browser-engine/install", "POST"],
       ["/api/repos/github/clone", "POST"], ["/api/keys/test", "POST"], ["/api/bots/b1/avatar/generate", "POST"],
       ["/api/bots/b1/messages", "POST"], ["/api/harness-import/grok/apply", "POST"], ["/api/accounts/connect", "POST"],
     ] as const) {
       expect(defaultApiTimeoutMs(path, method), path).toBe(LONG_API_TIMEOUT_MS);
     }
-    const after = await outcome(stalled().api("/api/workspace-backup/restore", { method: "POST" }));
+    const after = await outcome(stalled().api("/api/instances/claude/install", { method: "POST" }));
     expect(await after(DEFAULT_API_TIMEOUT_MS * 4)).toBe("pending");
     expect(await after(LONG_API_TIMEOUT_MS)).toBeInstanceOf(ApiTimeoutError);
   });

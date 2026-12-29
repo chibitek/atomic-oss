@@ -96,7 +96,7 @@
      "role": "bot",
      "kind": "text",
      "at": 1789088430000,
-     "text": "[Chibitek status](https://example.invalid/status) has the notes.\n\nPlain: https://example.com/plain-link\n\nReport: [report.html](/Users/erick/workspace/report.html)\n\nTouch and hold any word here to select part of this reply and copy only that phrase."
+     "text": "[Chibitek status](https://example.invalid/status) has the notes.\n\nPlain: https://example.com/plain-link\n\nReport: [report.html](/Users/user/workspace/report.html)\n\nTouch and hold any word here to select part of this reply and copy only that phrase."
     }
    ]
   }

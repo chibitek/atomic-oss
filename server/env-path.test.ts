@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { augmentedPath, registerPathDir, resetPathCache, resetPathCacheForTests, splitCliString, windowsInstallDirs } from "./env-path.ts";
+import { augmentedPath, claudeDesktopCliDirs, findCliCandidates, loginShellPathReady, registerPathDir, resetPathCache, resetPathCacheForTests, splitCliString, windowsInstallDirs } from "./env-path.ts";
 import { resolveCli } from "./procs.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -117,6 +117,85 @@ describe("augmentedPath", () => {
 
       resetPathCache();
       expect(augmentedPath().split(delimiter)).toContain(rcOnlyBin);
+    } finally {
+      if (previousShell === undefined) delete process.env.SHELL;
+      else process.env.SHELL = previousShell;
+      if (previousVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = previousVitest;
+      resetPathCacheForTests();
+    }
+  });
+
+  const macIt = it.skipIf(process.platform !== "darwin");
+
+  macIt("finds the Claude Code that the Claude desktop app ships, newest version first, behind a standalone install", () => {
+    const base = join(homedir(), "Library", "Application Support", "Claude", "claude-code");
+    const bundled = join(base, "2.1.284", "claude.app", "Contents", "MacOS");
+    const older = join(base, "2.1.9");
+    for (const dir of [bundled, older]) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "claude"), "#!/bin/sh\necho 2.1.284\n");
+      chmodSync(join(dir, "claude"), 0o755);
+    }
+    // a version folder the app is still downloading has no binary yet
+    mkdirSync(join(base, "2.1.300"), { recursive: true });
+    const standalone = join(homedir(), ".local", "bin");
+    mkdirSync(standalone, { recursive: true });
+    writeFileSync(join(standalone, "claude"), "#!/bin/sh\necho standalone\n");
+    chmodSync(join(standalone, "claude"), 0o755);
+    resetPathCacheForTests();
+
+    expect(claudeDesktopCliDirs()).toEqual([bundled, older]);
+    const candidates = findCliCandidates("claude");
+    expect(candidates.indexOf(join(standalone, "claude"))).toBeLessThan(candidates.indexOf(join(bundled, "claude")));
+    expect(candidates).toContain(join(older, "claude"));
+  });
+
+  posixIt("includes the npm prefix a person set in ~/.npmrc", () => {
+    const prefix = join(homedir(), "custom-npm");
+    mkdirSync(join(prefix, "bin"), { recursive: true });
+    writeFileSync(join(homedir(), ".npmrc"), "registry=https://registry.npmjs.org/\nprefix=~/custom-npm\n");
+    resetPathCacheForTests();
+    expect(augmentedPath().split(delimiter)).toContain(join(prefix, "bin"));
+  });
+
+  posixIt("lets the first engine check wait for the login shell's PATH", async () => {
+    const shell = join(homedir(), "slow-login-shell");
+    const rcOnlyBin = join(homedir(), "slow-rc", "bin");
+    writeFileSync(shell, `#!/bin/sh\nsleep 0.3\nprintf '__OMB_PATH__%s' '${rcOnlyBin}'\n`);
+    chmodSync(shell, 0o755);
+    const previousShell = process.env.SHELL;
+    const previousVitest = process.env.VITEST;
+    try {
+      process.env.SHELL = shell;
+      delete process.env.VITEST;
+      resetPathCacheForTests();
+      await loginShellPathReady(5_000);
+      // no waiting loop: the answer is there as soon as the wait returns
+      expect(augmentedPath().split(delimiter)).toContain(rcOnlyBin);
+    } finally {
+      if (previousShell === undefined) delete process.env.SHELL;
+      else process.env.SHELL = previousShell;
+      if (previousVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = previousVitest;
+      resetPathCacheForTests();
+    }
+  });
+
+  posixIt("falls back to a plain login shell when the interactive one prints nothing", async () => {
+    const shell = join(homedir(), "picky-login-shell");
+    const profileBin = join(homedir(), "profile-only", "bin");
+    // -i fails (an rc file that waits for input, say); -l alone answers
+    writeFileSync(shell, `#!/bin/sh\nfor a in "$@"; do [ "$a" = "-i" ] && exit 1; done\nprintf '__OMB_PATH__%s' '${profileBin}'\n`);
+    chmodSync(shell, 0o755);
+    const previousShell = process.env.SHELL;
+    const previousVitest = process.env.VITEST;
+    try {
+      process.env.SHELL = shell;
+      delete process.env.VITEST;
+      resetPathCacheForTests();
+      await loginShellPathReady(5_000);
+      expect(augmentedPath().split(delimiter)).toContain(profileBin);
     } finally {
       if (previousShell === undefined) delete process.env.SHELL;
       else process.env.SHELL = previousShell;

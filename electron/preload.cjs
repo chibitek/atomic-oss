@@ -156,6 +156,24 @@ const bridge = {
     setMode: (botId, mode, options) => ipcRenderer.invoke("approvals:set-trusted-mode", botId, mode, options),
     /** Workspace-wide GOD MODE; turning it on exists only on this bridge. */
     setGodMode: (enabled) => ipcRenderer.invoke("approvals:set-god-mode", enabled),
+    /** Settings > Permissions changes that let bots do more without asking. */
+    setPermissions: (settings) => ipcRenderer.invoke("approvals:set-permissions", settings),
+  },
+  /** Atomic Live (docs/atomic-live.md): the HUD pill, pointing overlay, Esc kill
+   * switch and input guard live in electron/atomic-live-controller.mjs. */
+  atomicLive: {
+    show: (payload) => ipcRenderer.invoke("atomic-live:show", payload),
+    hide: () => ipcRenderer.invoke("atomic-live:hide"),
+    status: (status) => ipcRenderer.invoke("atomic-live:status", status),
+    point: (point) => ipcRenderer.invoke("atomic-live:point", point),
+    botActed: () => ipcRenderer.invoke("atomic-live:bot-acted"),
+    screen: () => ipcRenderer.invoke("atomic-live:screen"),
+    mic: (view) => ipcRenderer.invoke("atomic-live:mic", view),
+    onEvent: (cb) => {
+      const handler = (_event, value) => cb(value);
+      ipcRenderer.on("atomic-live:event", handler);
+      return () => ipcRenderer.removeListener("atomic-live:event", handler);
+    },
   },
   localControl: {
     status: () => ipcRenderer.invoke("cua:linux-status"),
@@ -187,6 +205,21 @@ const bridge = {
       const handler = (_event, state) => cb(state);
       ipcRenderer.on("dictation:state", handler);
       return () => ipcRenderer.removeListener("dictation:state", handler);
+    },
+  },
+  /** Show and tell (electron/show-and-tell.mjs). A capture is answered with taken(). */
+  pointAndAsk: {
+    state: () => ipcRenderer.invoke("point:state"),
+    set: (patch) => ipcRenderer.invoke("point:set", patch),
+    requestPermission: (kind) => ipcRenderer.invoke("point:permission", kind),
+    setContext: (context) => ipcRenderer.invoke("point:context", context),
+    refresh: () => ipcRenderer.invoke("point:refresh"),
+    taken: (id, taken) => ipcRenderer.invoke("point:taken", id, taken),
+    opened: () => ipcRenderer.invoke("point:opened"),
+    onEvent: (cb) => {
+      const handler = (_event, value) => cb(value);
+      ipcRenderer.on("point:event", handler);
+      return () => ipcRenderer.removeListener("point:event", handler);
     },
   },
   speechStart: (options) => ipcRenderer.invoke("speech:start", options),
@@ -233,10 +266,16 @@ const bridge = {
       return "";
     }
   },
-  /** {mic} TCC status strings: granted|denied|not-determined|unknown.
-   * No screen field — macOS 15+ caches that status per-process, so any
-   * value here would lie for the whole session after a grant. */
+  /** {mic, screen, accessibility} TCC status strings. screen is cached per
+   * process by macOS: "granted" is reliable, anything else may be a grant
+   * that takes effect only after Atomic restarts. */
   permStatus: () => ipcRenderer.invoke("perm:status"),
+  /** Asks macOS for Screen Recording (its prompt, and Atomic listed in
+   * System Settings); resolves to the status afterwards. */
+  permRequestScreen: () => ipcRenderer.invoke("perm:request-screen"),
+  /** Asks macOS for Accessibility (its prompt, and Atomic listed in System
+   * Settings); resolves true when already granted. */
+  permRequestAccessibility: () => ipcRenderer.invoke("perm:request-accessibility"),
   /** Triggers the macOS microphone prompt; resolves true when granted. */
   permRequestMic: () => ipcRenderer.invoke("perm:request-mic"),
   /** Opens System Settings on the given privacy pane: mic|screen|speech. */
@@ -247,9 +286,15 @@ const bridge = {
   /** Copies an engine install command and opens a blank terminal. Resolves
    * false if no terminal could be launched; the clipboard still has it. */
   openInstallTerminal: (command) => ipcRenderer.invoke("engine:open-terminal", command),
-  /** Open a web link in the default browser. Unlike renderer window.open,
-   * this remains reliable after an asynchronous API request. */
+  /** Open a web link in the browser profile the person chose (or the
+   * default browser). Unlike renderer window.open, this remains reliable
+   * after an asynchronous API request. */
   openExternal: (url) => ipcRenderer.invoke("desktop:open-external", url),
+  /** Browsers and profiles on this computer, and the saved choice for
+   * opening links (Settings > General). */
+  browserChoices: () => ipcRenderer.invoke("browser:choices"),
+  /** Save where links open: {browser:"default"} or a browser profile. */
+  setBrowserChoice: (choice) => ipcRenderer.invoke("browser:set-choice", choice),
   /** The organisation's setup defaults from its MDM profile (GoogleSignIn,
    * GoogleDomain); nulls on an unmanaged Mac. */
   managedSetup: () => ipcRenderer.invoke("setup:managed"),
@@ -375,6 +420,9 @@ const bridge = {
     check: () => ipcRenderer.invoke("update:check"),
     download: () => ipcRenderer.invoke("update:download"),
     install: () => ipcRenderer.invoke("update:install"),
+    /** One-time approval so this account may replace the app (a PKG install
+     * leaves it owned by root and macOS would ask for a password mid-update) */
+    allowUpdates: () => ipcRenderer.invoke("update:allow-updates"),
     /** "latest" (stable) or "beta" (Early updates, internal testers) */
     setChannel: (channel) => ipcRenderer.invoke("update:set-channel", channel),
     setAutoUpdate: (on) => ipcRenderer.invoke("update:set-auto", on),

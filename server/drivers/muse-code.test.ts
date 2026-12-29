@@ -1,7 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+vi.mock("node:fs/promises", { spy: true });
 import { formatQuestionAnswers } from "../../shared/ask-question.ts";
 import type { ProviderInstance, RuntimeEvent, SendTurnInput } from "../contracts.ts";
 import {
@@ -82,7 +84,7 @@ describe("Muse Code mappings", () => {
     expect(museApprovalMode("ask")).toBe("promptUnmatched");
     expect(museApprovalMode(undefined)).toBe("promptUnmatched");
     expect(museApprovalMode("auto")).toBe("onRequest");
-    expect(museApprovalMode("full")).toBe("allowAll");
+    expect(museApprovalMode("full")).toBe("promptUnmatched");
     expect(museServeArgs("ask")).toEqual(["serve", "--trust-workspace", "--contributor-mode", "off"]);
     expect(museServeArgs("full")).toContain("--disable-sandbox");
     expect(museServeArgs("ask", "echo")).toEqual(["serve", "--trust-workspace", "--contributor-mode", "off", "--provider", "echo"]);
@@ -126,6 +128,25 @@ describe("Muse Code mappings", () => {
 });
 
 describe("Muse Code engine without the CLI", () => {
+  it("keeps model discovery usable when Windows locks its scratch directory", async () => {
+    const instance = await MuseCodeDriver.create({
+      instanceId: "museCode", displayName: "Muse Code", enabled: true,
+      environment: { HOME: dir }, config: MuseCodeDriver.decodeConfig({ cli: join(dir, "no-such-muse") }),
+    });
+    const cleanup = vi.mocked(fsPromises.rm).mockRejectedValueOnce(Object.assign(new Error("locked"), { code: "EPERM" }));
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(instance.refreshModels!()).resolves.toBeUndefined();
+      expect(cleanup).toHaveBeenCalledWith(expect.stringContaining("atomic-muse-models-"),
+        { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      expect(warning).toHaveBeenCalledWith("Muse model-list scratch cleanup failed:", "EPERM");
+      expect(instance.models.default).toBe("muse-wonder-1.0");
+    } finally {
+      for (const [path] of cleanup.mock.calls) rmSync(path, { recursive: true, force: true });
+      cleanup.mockRestore(); warning.mockRestore();
+      await instance.dispose();
+    }
+  });
   it("says it is not installed, and offers Meta's sign-in and sign-out", async () => {
     const instance = await MuseCodeDriver.create({
       instanceId: "museCode", displayName: "Muse Code", enabled: true,

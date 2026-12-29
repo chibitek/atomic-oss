@@ -10,9 +10,8 @@ import type { BotTier } from "./engine-tiers.ts";
  * - plugin: a Claude plugin folder under resources/plugins (Ponytail)
  * - command-filter: RTK, a bundled program that shortens shell output
  * - skills: skill files a bot loads on demand
- * - mcp-server: an MCP server Atomic installs on demand and mounts per bot
  * - skill-scanner: checks skills before they are installed */
-export type AddonKind = "plugin" | "command-filter" | "skills" | "mcp-server" | "skill-scanner";
+export type AddonKind = "plugin" | "command-filter" | "skills" | "skill-scanner";
 
 /** How an engine family receives an add-on:
  * - plugin-dir: its own plugin loader (Claude --plugin-dir)
@@ -76,21 +75,11 @@ export interface SkillsAddon extends AddonCommon {
   capability: string;
 }
 
-export interface McpServerAddon extends AddonCommon {
-  kind: "mcp-server";
-  /** The official npm package and exact version Atomic installs. */
-  npmPackage: string;
-  /** Subresource integrity of that exact tarball, from the npm registry. */
-  npmIntegrity: string;
-  /** Name the server is mounted under for a bot's turn. */
-  serverName: string;
-}
-
 export interface SkillScannerAddon extends AddonCommon {
   kind: "skill-scanner";
 }
 
-export type AddonDefinition = PluginAddon | CommandFilterAddon | SkillsAddon | McpServerAddon | SkillScannerAddon;
+export type AddonDefinition = PluginAddon | CommandFilterAddon | SkillsAddon | SkillScannerAddon;
 
 // Engines with no shell of their own on this Mac (the API engines Atomic
 // runs itself, and the Box agent on its cloud desktop; server/workspace.ts):
@@ -108,8 +97,8 @@ export const ADDONS = [
     description: "Steers bots toward the smallest change that works: no extra abstractions, the standard library first, and never cutting validation, security or accessibility.",
     license: "MIT",
     upstream: "DietrichGebert/ponytail",
-    version: "4.8.4",
-    commit: "14a0d79",
+    version: "5.4.0",
+    commit: "4b36f09",
     vendored: "resources/plugins/ponytail",
     kind: "plugin",
     folder: "ponytail",
@@ -181,32 +170,14 @@ export const ADDONS = [
     otherEngines: "skills",
   },
   {
-    id: "reticle",
-    name: "Reticle",
-    description: "Lets bots check that a web or Electron app they changed really works, by running it and reading what happened inside.",
-    license: "FSL-1.1-ALv2",
-    upstream: "reticlehq/reticle",
-    version: "3.3.0",
-    commit: "0b8afcc",
-    vendored: "resources/addons/reticle",
-    kind: "mcp-server",
-    npmPackage: "@reticlehq/server",
-    npmIntegrity: "sha512-i6nFuSm1k/D2RbsCeVeuwsO8i/LH4ysrtR74e8qjxx64VwuxUUZ9uEKznjMCi5/F6/VG45JrPVLcIJWlxGbmxg==",
-    serverName: "atomic_reticle",
-    defaultOn: false,
-    defaultTiers: ["engineering"],
-    delivery: { appleIntelligence: "none" },
-    otherEngines: "mcp",
-  },
-  {
     id: "skillspector",
     name: "SkillSpector",
     description: "Scans a skill for prompt injection, data theft and risky scripts before it is installed. Runs on this Mac only.",
     license: "Apache-2.0",
     upstream: "NVIDIA/SkillSpector",
-    version: "2.12.0",
-    commit: "7822cb1",
-    vendored: ".github/workflows/addon-vetting.yml",
+    version: "2.14.0",
+    commit: "507556b",
+    vendored: "scripts/vet-addons.sh",
     kind: "skill-scanner",
     defaultOn: false,
     defaultTiers: EVERY_TIER,
@@ -219,8 +190,8 @@ export const ADDONS = [
     description: "Checks web pages and UI code for AI design slop with a rule-based detector that uses no AI model. Off until switched on; usage data stays off and nothing is installed globally.",
     license: "Apache-2.0",
     upstream: "pbakaus/impeccable",
-    version: "4.7.0",
-    commit: "aeeb3d8",
+    version: "4.13.20",
+    commit: "d2467a4",
     vendored: "skills/impeccable",
     kind: "skills",
     capability: "addon:impeccable",

@@ -6,7 +6,9 @@ import { DatabaseSync } from "node:sqlite";
 import { gzipSync } from "node:zlib";
 import { Header } from "tar";
 import { afterEach, describe, expect, it } from "vitest";
+import { MAX_METADATA_BYTES } from "./workspace-backup-copy.ts";
 import {
+  MAX_WORKSPACE_BACKUP_FILES,
   applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup,
   readLastWorkspaceRestore, readPendingWorkspaceRestoreMetadata, readStagedWorkspaceBackup,
   removeWorkspaceBackupJob, stageWorkspaceBackup,
@@ -656,5 +658,54 @@ describe("large workspaces and restore choices", () => {
     expect(safety).toContain("bots.json");
     expect(safety).not.toContain("config.json");
     expect(safety).not.toContain("providers");
+  });
+
+  it("lifts the entry and metadata limits above 100,000 entries and 64 MB", () => {
+    expect(MAX_WORKSPACE_BACKUP_FILES).toBeGreaterThanOrEqual(1_000_000);
+    expect(MAX_METADATA_BYTES).toBeGreaterThanOrEqual(256 * 1024 ** 2);
+  });
+
+  it("skips non-portable filenames (such as trailing spaces) with a warning instead of aborting export", async () => {
+    if (process.platform === "win32") return;
+    const source = directory();
+    fixture(source).close();
+    const badDir = join(source, "task-workspaces", "bot", "run", "scripts", "MSP Repo trailing space ");
+    mkdirSync(badDir, { recursive: true });
+    writeFileSync(join(badDir, "script.sh"), "#!/bin/sh\n");
+    writeFileSync(join(source, "task-workspaces", "bot", "run", "good.txt"), "kept");
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD, includeTaskWorkspaces: true });
+    expect(exported.summary.skippedEntries).toEqual(["task-workspaces/bot/run/scripts/MSP Repo trailing space "]);
+    expect(exported.summary.warnings.some((w) => w.includes("non-portable names were skipped") && w.includes("MSP Repo trailing space "))).toBe(true);
+    const target = directory();
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    expect(staged.summary.skippedEntries).toEqual(["task-workspaces/bot/run/scripts/MSP Repo trailing space "]);
+    commitPendingWorkspaceRestore(target, staged.id);
+    expect(applyPendingWorkspaceRestore(target)).toMatchObject({ restored: true });
+    expect(readFileSync(join(target, "task-workspaces", "bot", "run", "good.txt"), "utf8")).toBe("kept");
+    expect(existsSync(join(target, "task-workspaces", "bot", "run", "scripts", "MSP Repo trailing space "))).toBe(false);
+  });
+
+  it("excludes task-workspaces when includeTaskWorkspaces is false and skips expanded build dirs when true", async () => {
+    const source = directory();
+    fixture(source).close();
+    const run = join(source, "task-workspaces", "bot", "run");
+    for (const dir of ["build", "target", "out", "coverage", ".gradle", "Pods", "src"]) mkdirSync(join(run, dir), { recursive: true });
+    for (const file of ["build/a.o", "target/b.bin", "out/c.js", "coverage/lcov.info", ".gradle/cache", "Pods/pod.h", "src/keep.ts"]) writeFileSync(join(run, file), "x");
+
+    const fast = await createWorkspaceBackup(source, { password: PASSWORD, includeTaskWorkspaces: false });
+    const fastStage = await stageWorkspaceBackup(directory(), fast.path, { password: PASSWORD });
+    expect(fast.summary.exclusions.some((e) => e.includes("Task workspaces"))).toBe(true);
+    const fastTarget = directory();
+    const fastStage2 = await stageWorkspaceBackup(fastTarget, fast.path, { password: PASSWORD });
+    const fastPaths: string[] = readJson(join(fastTarget, ".backups", fastStage2.id, "staged", "manifest.json")).entries.map((e: { path: string }) => e.path);
+    expect(fastPaths.filter((p) => p.startsWith("task-workspaces"))).toEqual([]);
+    expect(fastStage.summary.bots).toBe(1);
+
+    const full = await createWorkspaceBackup(source, { password: PASSWORD, includeTaskWorkspaces: true });
+    const fullTarget = directory();
+    const fullStage = await stageWorkspaceBackup(fullTarget, full.path, { password: PASSWORD });
+    const fullPaths: string[] = readJson(join(fullTarget, ".backups", fullStage.id, "staged", "manifest.json")).entries.map((e: { path: string }) => e.path);
+    expect(fullPaths).toContain("task-workspaces/bot/run/src/keep.ts");
+    expect(fullPaths.filter((p) => /\/(build|target|out|coverage|\.gradle|Pods)(\/|$)/.test(p))).toEqual([]);
   });
 });

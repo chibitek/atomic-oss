@@ -1,23 +1,24 @@
+import { EngineConnectView } from "./EngineConnectView";
+export { EngineConnectView } from "./EngineConnectView";
 // Step 3: connect one picked plan per screen. Three shapes:
-// - an engine (Claude, ChatGPT, Gemini, Grok, Cursor, Kimi): install its app
-//   in Atomic with one click, sign in inside Atomic, then a real test;
+// - an engine: install its app, sign in inside Atomic, then a real test;
 // - a plan key (Ollama Cloud, Qwen Coding Plan): paste the key, which goes
 //   through the same provider-accounts path as Settings, then a real test;
 // - OpenCode Go: the key, then the engine installs itself, then a test.
 // The green check appears only after the test passes: a fresh health probe of
 // the engine (installed and signed in), or a key test request.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Copy, Download, ExternalLink, Loader2, LogIn } from "lucide-react";
+import { Copy, ExternalLink, Loader2, LogIn } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { PLAN_CONNECTIONS, planOwnerChoice, type ConnectPlan } from "@/lib/setup-wizard";
 import { setEngineOwner } from "@/lib/personal-bot";
 import { Switch } from "../../SettingsPrimitives";
-import type { LocaleKey } from "@/locales";
 import { api, isElevationCancelled, useStore, type InstanceInfo } from "@/state/store";
 import { ClaudeSignIn } from "../../ClaudeSignIn";
 import { CodexDeviceSignIn } from "../../CodexDeviceSignIn";
-import { CommandRow, EngineSetup, hostPlatform, installCommandFor } from "../../EngineSetup";
+import { EngineSetup, hostPlatform, installCommandFor } from "../../EngineSetup";
 import { addProviderAccount, type ProviderRow } from "../../ProviderAccounts";
 import { inputClass } from "../../onboarding/beats/shared";
 import {
@@ -77,114 +78,6 @@ export function enginePhase(input: {
   if (input.test === "passed") return "tested";
   if (input.test === "failed") return "testFailed";
   return "testing";
-}
-
-const INSTALL_PHASE_COPY: Record<string, LocaleKey> = {
-  downloading: "setup.connect.phase.downloading",
-  installing: "setup.connect.phase.installing",
-  checking: "setup.connect.phase.checking",
-};
-
-export function EngineConnectView({
-  name,
-  phase,
-  job,
-  terminalCommand,
-  onInstall,
-  onRetryTest,
-  onRecheck,
-  signIn,
-  testDetail,
-  startError,
-  windows = false,
-  notOnWindows = false,
-}: {
-  name: string;
-  phase: EnginePhase;
-  /** Windows wording: PowerShell and Enter, not Terminal and Return. */
-  windows?: boolean;
-  /** Windows, and the vendor has no Windows CLI: say so instead of offering an install. */
-  notOnWindows?: boolean;
-  job?: SetupJobView | null;
-  /** The vendor's own one-liner, offered only after the in-app install failed. */
-  terminalCommand?: string | null;
-  onInstall: () => void;
-  onRetryTest: () => void;
-  /** Check the engines again after the list could not be fetched. */
-  onRecheck?: () => void;
-  /** The install could not even be started (the server refused or did not answer). */
-  startError?: string | null;
-  /** The engine's own sign-in, for the needsSignIn phase. */
-  signIn?: ReactNode;
-  testDetail?: string | null;
-}) {
-  return (
-    <div className="mt-4 rounded-xl border border-hairline/40 bg-card p-3.5" data-phase={phase}>
-      {phase === "checking" && (
-        <p role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary">
-          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-          {t("setup.connect.checking", { name })}
-        </p>
-      )}
-      {phase === "checkFailed" && <ErrorBox message={t("setup.connect.checkFailed", { name })} onRetry={onRecheck} />}
-      {phase === "unavailable" && <p className="text-[13px] leading-relaxed text-ink-secondary">{t("setup.connect.unavailable", { name })}</p>}
-      {phase === "notInstalled" && notOnWindows && (
-        <p className="text-[13px] leading-relaxed text-ink-secondary">{t("setup.connect.notOnWindows", { name })}</p>
-      )}
-      {phase === "notInstalled" && !notOnWindows && (
-        <>
-          <p className="text-[13px] leading-relaxed text-ink">{t(windows ? "setup.connect.installIntroWindows" : "setup.connect.installIntro", { name })}</p>
-          <button type="button" onClick={onInstall} className={cn(primaryButton, "mt-3 w-full")}>
-            <Download size={14} aria-hidden="true" />
-            {t("setup.connect.install", { name })}
-          </button>
-          {startError && <ErrorBox message={t("setup.error.failed")} detail={startError} onRetry={onInstall} />}
-        </>
-      )}
-      {phase === "installing" && (
-        <>
-          <ProgressBar
-            label={t((INSTALL_PHASE_COPY[job?.phase ?? ""] ?? "setup.connect.phase.installing") as LocaleKey, { name })}
-            received={job?.phase === "downloading" ? job.received : undefined}
-            total={job?.phase === "downloading" ? job.total : undefined}
-          />
-          <ShowDetails detail={job?.detail} />
-        </>
-      )}
-      {phase === "installFailed" && (
-        <>
-          <ErrorBox
-            message={windows && job?.reason === "no-installer" ? t("setup.error.noInstallerWindows") : jobErrorText(job)}
-            detail={job?.detail}
-            onRetry={onInstall}
-          />
-          {terminalCommand && (
-            <details className="mt-3 rounded-lg border border-hairline/40 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
-              <summary className="cursor-pointer select-none outline-none hover:text-ink focus-visible:text-ink">
-                {t(windows ? "setup.connect.terminalFallbackWindows" : "setup.connect.terminalFallback")}
-              </summary>
-              <p className="mt-2 leading-relaxed">{t(windows ? "setup.connect.terminalFallbackHelpWindows" : "setup.connect.terminalFallbackHelp")}</p>
-              <CommandRow command={terminalCommand} actionLabel={t(windows ? "engineSetup.openInstallWindows" : "engineSetup.openInstall")} compact />
-            </details>
-          )}
-        </>
-      )}
-      {phase === "needsSignIn" && (
-        <>
-          <p className="text-[13px] leading-relaxed text-ink">{t("setup.connect.signInIntro", { name })}</p>
-          {signIn}
-        </>
-      )}
-      {phase === "testing" && (
-        <p role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary">
-          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-          {t("setup.connect.testing", { name })}
-        </p>
-      )}
-      {phase === "tested" && <DoneLine>{t("setup.connect.tested", { name })}</DoneLine>}
-      {phase === "testFailed" && <ErrorBox message={t("setup.connect.testFailed", { name })} detail={testDetail} onRetry={onRetryTest} />}
-    </div>
-  );
 }
 
 /** Grok, Cursor and Kimi: their own sign-in command, run inside Atomic. The
@@ -356,6 +249,8 @@ function EngineConnect({ plan, chibitek, domain, onTested, onSkip }: { plan: Con
         recheck();
       }}
       startError={startError}
+      notFoundReason={instance?.snapshot.state === "unavailable" ? instance.snapshot.reason : null}
+      location={instance?.snapshot.location}
       onRetryTest={() => {
         setTest("idle");
         void refreshInstances().catch(() => {});

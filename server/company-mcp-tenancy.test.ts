@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { CHIEOS_MCP_SERVERS } from "../shared/mcp-featured.ts";
 import {
+  CHIEOS_NOT_INCLUDED_FALLBACK,
   CHIBITEK_DEFAULT_MCP_SERVERS, CHIBITEK_MOCHII_URL, CHIBITEK_NEXUS_URL, McpAccessNotices, chibitekMcpDefaultsView, NEXUS_NOT_ENABLED_FALLBACK, isChibitekMochii, isChibitekNexus,
-  mcpServerTarget, nexusAccessNotice,
+  chieosAccessNotice, isChieosServer, mcpServerTarget, nexusAccessNotice,
 } from "./company-mcp-tenancy.ts";
 
 const bridge = (url: string) => ({ command: "/Applications/Atomic.app/node", args: ["/x/mcp-remote/proxy.js", url], env: { CHIBITEK_MCP_BRAND: "nexus" }, enabled: true });
@@ -76,5 +78,23 @@ describe("Nexus's calm \"not enabled yet\" answer", () => {
     expect(Object.keys(notices.without(servers))).toEqual(["mochii"]);
     notices.clear("nexus");
     expect(Object.keys(notices.without(servers))).toEqual(["mochii", "nexus"]);
+  });
+});
+
+describe("every other chieOS server", () => {
+  it("is recognised at its exact address only", () => {
+    for (const server of CHIEOS_MCP_SERVERS) expect(isChieosServer(bridge(server.url))).toBe(true);
+    expect(isChieosServer(bridge("https://mochii-mcp.example.invalid/mcp"))).toBe(true);
+    for (const url of ["https://vision-mcp.example.invalid.evil.example/mcp", "https://vision-mcp.example.invalid/other", "http://vision-mcp.example.invalid/mcp", "https://new-mcp.example.invalid/mcp", "https://mcp.linear.app/mcp"]) {
+      expect(isChieosServer(bridge(url))).toBe(false);
+    }
+  });
+
+  it("shows its own words for a plan that does not include it, and nobody else's", () => {
+    const refusal = 'HTTP 403: {"error":"access_denied","error_description":"Your plan does not include Vision."}';
+    expect(chieosAccessNotice(refusal, bridge("https://vision-mcp.example.invalid/mcp"))).toBe("Your plan does not include Vision.");
+    expect(chieosAccessNotice('{"error":"forbidden"}', bridge("https://siem-mcp.example.invalid/mcp"))).toBe(CHIEOS_NOT_INCLUDED_FALLBACK);
+    expect(chieosAccessNotice(refusal, bridge("https://mcp.linear.app/mcp"))).toBeUndefined();
+    expect(chieosAccessNotice('{"error":"server_error"}', bridge("https://siem-mcp.example.invalid/mcp"))).toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@
 // see, keeps the prior text so a revert needs nothing else, and never
 // takes down the change it records. Bot writes are caught at the turn
 // boundary; these tests simulate a bot's file tool with a plain write.
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -309,5 +309,40 @@ describe("turn boundary", () => {
     rmSync(workspaceDir(bot), { recursive: true, force: true });
     expect(() => endMemoryTurn("t1")).not.toThrow();
     expect(() => beginMemoryTurn("bad/id", "t2")).not.toThrow();
+  });
+});
+
+describe("turn diff reads", () => {
+  it("does not re-read a memory file whose size and mtime are unchanged", async () => {
+    const bot = freshBot();
+    ensureWorkspace(bot);
+    const topic = join(workspaceDir(bot), "memory", "notes.md");
+    writeFileSync(topic, "stable note\n");
+    beginMemoryTurn(bot, "t1");
+    expect(endMemoryTurn("t1")).toEqual([]);
+    const { mtime } = statSync(topic);
+    writeFileSync(topic, "edited note\n");
+    utimesSync(topic, mtime, mtime);
+    beginMemoryTurn(bot, "t2");
+    expect(endMemoryTurn("t2")).toEqual([]);
+    utimesSync(topic, mtime, new Date(mtime.getTime() + 5_000));
+    beginMemoryTurn(bot, "t3");
+    await flushMemoryJournal(bot);
+    expect(readMemoryJournal(bot, 10).map((row) => row.path)).toEqual(["memory/notes.md"]);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("does not journal an unreadable file as deleted", () => {
+    const bot = freshBot();
+    ensureWorkspace(bot);
+    const topic = join(workspaceDir(bot), "memory", "notes.md");
+    writeFileSync(topic, "kept note\n");
+    beginMemoryTurn(bot, "t1");
+    writeFileSync(topic, "a longer note nobody can read\n");
+    chmodSync(topic, 0o000);
+    try {
+      expect(endMemoryTurn("t1")).toEqual([]);
+    } finally {
+      chmodSync(topic, 0o600);
+    }
   });
 });

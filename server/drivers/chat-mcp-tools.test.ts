@@ -145,19 +145,45 @@ describe("Chat MCP session", () => {
 
   it.each([
     ["repeated cursor", `reply(message, {tools:[],nextCursor:"same"});`],
-    ["too many tools", `reply(message, {tools:Array.from({length:129},(_,i)=>({name:"tool"+i,inputSchema:schema}))});`],
     ["duplicate tool", `reply(message, {tools:[{name:"same",inputSchema:schema},{name:"same",inputSchema:schema}]});`],
     ["invalid RPC", `process.stdout.write('{"result":1}\\n');`],
     ["oversized incomplete frame", `process.stdout.write("x".repeat(2*1024*1024+1));`],
     ["oversized complete frame", `process.stdout.write("x".repeat(2*1024*1024+1) + "\\n");`],
     ["too many response frames", `process.stdout.write("\\n".repeat(10001));`],
-    ["oversized tool catalog", `reply(message, {tools:[{name:"write",inputSchema:schema,description:"x".repeat(1024*1024)}]});`],
   ])("refuses the server and awaits its cleanup for %s, without failing the turn", async (_label, response) => {
     const f = fixture(`if (message.method === "tools/list") { ${response} continue; }`);
     const session = await f.mount();
     expect(session.definitions).toEqual([]);
     expect(f.reports).toEqual([["audit", "start-failed"]]);
     expect(alive(f.read().pid)).toBe(false);
+  });
+
+  it.each([
+    ["too many tools", `reply(message, {tools:Array.from({length:129},(_,i)=>({name:"tool"+i,inputSchema:schema}))});`],
+    ["oversized tool catalog", `reply(message, {tools:[{name:"write",inputSchema:schema,description:"x".repeat(1024*1024)}]});`],
+  ])("skips healthy servers hitting chat-runtime %s limit without reporting global start-failed", async (_label, response) => {
+    const f = fixture(`if (message.method === "tools/list") { ${response} continue; }`);
+    const session = await f.mount();
+    expect(session.definitions).toEqual([]);
+    expect(f.reports).toEqual([]);
+    expect(alive(f.read().pid)).toBe(false);
+  });
+
+  it("skips a healthy server that overflows the cumulative 128-tool cap without poisoning global MCP health", async () => {
+    const first = fixture(`if (message.method === "tools/list") { reply(message, {tools:Array.from({length:100},(_,i)=>({name:"tool"+i,inputSchema:schema}))}); continue; }`);
+    const second = fixture(`if (message.method === "tools/list") { reply(message, {tools:Array.from({length:40},(_,i)=>({name:"extra"+i,inputSchema:schema}))}); continue; }`);
+    const reports: Array<[string, string]> = [];
+    const session = await mountChatTools(
+      { custom: { first: first.server, second: second.server } },
+      first.controller.signal,
+      false,
+      (name, kind) => reports.push([name, kind]),
+    );
+    sessions.push(session);
+    expect(session.definitions).toHaveLength(100);
+    expect(session.definitions.every((d) => d.function.name.startsWith("first_"))).toBe(true);
+    expect(reports).toEqual([]);
+    expect(alive(second.read().pid)).toBe(false);
   });
 
   it("drops a server that breaks during a call, without leaking its error text or failing the turn", async () => {
@@ -238,6 +264,16 @@ describe("Chat MCP session", () => {
     await expect(session.execute("ready_write", { value: "ok" }, ready.controller.signal)).resolves.toMatchObject({ ok: true });
   });
 
+  it("bounds startup concurrency across more than 6 servers while preserving config order", async () => {
+    const fixtures = Array.from({ length: 8 }, () => fixture());
+    const custom = Object.fromEntries(fixtures.map((f, i) => [`s${i}`, f.server]));
+    const reports: Array<[string, string]> = [];
+    const session = await mountChatTools({ custom }, fixtures[0]!.controller.signal, false, (name, kind) => reports.push([name, kind]));
+    sessions.push(session);
+    expect(session.definitions.map((d) => d.function.name)).toEqual(fixtures.map((_, i) => `s${i}_write`));
+    expect(reports).toEqual([]);
+  });
+
   it("still fails the turn when one of Atomic's own servers cannot start", async () => {
     const ready = fixture();
     const failed = fixture(`if(message.method === "tools/list") { reply(message,{tools:"invalid"}); continue; }`);
@@ -252,7 +288,7 @@ describe("Chat MCP session", () => {
     expect(result.ok).toBe(false);
     expect(Buffer.byteLength(result.text)).toBeLessThan(52_000);
     expect(result.text).toContain("truncated");
-    expect(result.text).not.toContain("�");
+    expect(result.text).not.toContain("\ufffd");
   });
 
   it.each(["initialize", "tools/list", "tools/call"])("cancels %s and awaits its owned process tree", async (method) => {
@@ -362,11 +398,12 @@ describe("Chat MCP schema validation", () => {
     { type: "object", properties: {value:{type:"string",format:"unregistered-format"}} },
     { type: "object", properties: {value:{$ref:"https://example.invalid/private-schema"}} },
     { type: "object", properties: {value:{type:"string",unrecognizedAssertion: true}} },
-  ])("refuses schemas it cannot validate instead of silently weakening them %#", async (toolSchema) => {
+  ])("refuses schemas it cannot validate without poisoning global MCP health %#", async (toolSchema) => {
     const f = fixture("", toolSchema);
-    // The server is refused (and the turn goes on without it); its schema is never weakened.
+    // The server is skipped for this chat turn (its schema is never weakened),
+    // and global MCP health is not poisoned for engines that support it natively.
     expect((await f.mount()).definitions).toEqual([]);
-    expect(f.reports).toEqual([["audit", "start-failed"]]);
+    expect(f.reports).toEqual([]);
     expect(alive(f.read().pid)).toBe(false);
   });
 });

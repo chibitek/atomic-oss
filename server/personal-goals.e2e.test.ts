@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -29,10 +29,10 @@ beforeAll(async () => {
   const data = join(home,".atomic-app"); mkdirSync(data,{recursive:true});
   const staticDir = join(home,"static"); mkdirSync(join(staticDir,"assets"),{recursive:true});
   writeFileSync(join(staticDir,"index.html"),"<!doctype html><title>Goal test</title>");
-  writeFileSync(join(data,"config.json"),JSON.stringify({instances:{fixture:{driver:"claudeAgent",displayName:"Fixture",config:{cli:join(root,"server/testing/fake-claude-cli.ts")},environment:{FAKE_CLAUDE_MODE:"happy",FAKE_CLAUDE_REPLIES:JSON.stringify([
+  writeFileSync(join(data,"config.json"),JSON.stringify({instances:{fixture:{driver:"claudeAgent",displayName:"Fixture",config:{cli:join(root,"server/testing/fake-claude-cli.ts")},environment:{FAKE_CLAUDE_DUMP:join(home,"turn.json"),FAKE_CLAUDE_MODE:"happy",FAKE_CLAUDE_REPLIES:JSON.stringify([
     'First step.\n<openmaus-goal>{"status":"continue","next":"self","instruction":"verify","detail":"First step done"}</openmaus-goal>',
     'Verified result.\n<openmaus-goal>{"status":"completed","detail":"Verified","evidence":["Check passed"]}</openmaus-goal>',
-  ]),FAKE_CLAUDE_REPLY_STATE:join(home,"replies")}},slow:{driver:"claudeAgent",displayName:"Slow",config:{cli:join(root,"server/testing/fake-claude-cli.ts")},environment:{FAKE_CLAUDE_MODE:"hang"}}}}));
+  ]),FAKE_CLAUDE_REPLY_STATE:join(home,"replies")}},slow:{driver:"claudeAgent",displayName:"Slow",config:{cli:join(root,"server/testing/fake-claude-cli.ts")},environment:{FAKE_CLAUDE_DUMP:join(home,"slow-turn.json"),FAKE_CLAUDE_MODE:"hang"}}}}));
   const port = await freePortBlock([0,1]); base = `http://127.0.0.1:${port}`;
   await launchServer();
 },30_000);
@@ -48,6 +48,10 @@ it("continues a personal goal to completion with a clean receipt and status comm
     return messages.find(message=>message.goalRun)?.goalRun?.status;
   },{timeout:20000}).toBe("completed");
   expect(messages.find(message=>message.goalRun)?.goalRun?.turnCount).toBe(2);
+  const continuation = JSON.parse(readFileSync(join(home,"turn.json"),"utf8"));
+  expect(continuation.systemPrompt).toContain("No separate opt-in");
+  expect(continuation.systemPrompt).toContain("Turn 2/");
+  expect(continuation.systemPrompt).toContain("Goal mode alone is not blanket permission");
   expect(messages.some(message=>message.text?.includes("<openmaus-goal>"))).toBe(false);
   const status = await api("POST",`/api/bots/${bot.id}/messages`,{threadId:bot.threadId,text:"/goal status"});
   expect(status.body.goalSummary).toContain("completed:");
@@ -72,13 +76,46 @@ it("the CLI sends slash commands to the same pinned conversation",async()=>{
   expect(code,errors).toBe(0);expect(output).toContain("This conversation has no goal");
 },10000);
 
-it("a server restart preserves the objective and leaves it paused",async()=>{
+it("restart and an engine-instance switch preserve goal scope and default approval continuity",async()=>{
   const bot = (await api("POST","/api/bots",{name:"Sample Restart Bot",modelSelection:{instanceId:"slow",model:"claude-sonnet-5"}})).body.bot;
-  await api("POST",`/api/bots/${bot.id}/messages`,{threadId:bot.threadId,text:"/goal Preserve this objective"});
+  await api("POST",`/api/bots/${bot.id}/messages`,{threadId:bot.threadId,text:"/goal Fix the parser and open a PR. Do not merge or deploy."});
   await expect.poll(async()=> (await api("GET","/api/bots")).body.bots.find(item=>item.id===bot.id)?.busy,{timeout:10000}).toBe(true);
   await waitForExit(child,{signal:"SIGTERM"});
   await launchServer();
   const status = await api("POST",`/api/bots/${bot.id}/messages`,{threadId:bot.threadId,text:"/goal status"});
-  expect(status.body.goalSummary).toContain("paused: Preserve this objective");
+  expect(status.body.goalSummary).toContain("paused: Fix the parser and open a PR. Do not merge or deploy.");
   expect((await api("GET","/api/bots")).body.bots.find(item=>item.id===bot.id)?.busy).toBe(false);
+  expect((await api("PATCH",`/api/bots/${bot.id}/tasks/${bot.threadId}`,{modelSelection:{instanceId:"fixture",model:"claude-sonnet-5"}})).status).toBe(200);
+  writeFileSync(join(home,"replies"),"1");
+  expect((await api("POST",`/api/bots/${bot.id}/messages`,{threadId:bot.threadId,text:"/goal resume"})).status).toBe(202);
+  await expect.poll(async()=> (await api("POST",`/api/bots/${bot.id}/messages`,{threadId:bot.threadId,text:"/goal status"})).body.goalSummary,{timeout:20000}).toContain("completed:");
+  const resumed = JSON.parse(readFileSync(join(home,"turn.json"),"utf8"));
+  expect(resumed.systemPrompt).toContain("Objective: Fix the parser and open a PR. Do not merge or deploy.");
+  expect(resumed.systemPrompt).toContain("No separate opt-in");
+  expect(resumed.systemPrompt).toContain("resuming a goal never restores revoked permission");
+  expect(resumed.systemPrompt).toContain("Tool access controls remain in force");
+},30000);
+
+it("ordinary tasks carry execution scope without starting a goal", async()=>{
+  const bot = (await api("POST","/api/bots",{name:"Sample Task Bot",modelSelection:{instanceId:"fixture",model:"claude-sonnet-5"}})).body.bot;
+  const request = "Fix the parser, verify it, merge and publish the fix.";
+  expect((await api("POST",`/api/bots/${bot.id}/messages`,{threadId:bot.threadId,text:request})).status).toBe(202);
+  await expect.poll(()=> {
+    try { return JSON.stringify(JSON.parse(readFileSync(join(home,"turn.json"),"utf8")).prompt); }
+    catch { return ""; }
+  },{timeout:20000}).toContain(request);
+  const turn = JSON.parse(readFileSync(join(home,"turn.json"),"utf8"));
+  expect(turn.systemPrompt).toContain("a direct user request to do work authorizes the routine steps");
+  expect(JSON.stringify(turn.prompt)).toContain("Task scope from conversation user messages");
+  expect(turn.systemPrompt).toContain("A status question or progress update does not cancel the task.");
+  expect(turn.systemPrompt).toContain("carry out that authorized delivery");
+  expect(turn.systemPrompt).toContain("Always merge all PRs when ready");
+  expect(turn.systemPrompt).toContain("within the user-authorized repository and task scope");
+  expect(turn.systemPrompt).not.toContain("You are pursuing this conversation's durable goal");
+  await expect.poll(async()=> (await api("GET","/api/bots")).body.bots.find(item=>item.id===bot.id)?.busy,{timeout:10000}).toBe(false);
+  expect((await api("POST",`/api/bots/${bot.id}/messages`,{threadId:bot.threadId,text:"Is the release ready?"})).status).toBe(202);
+  await expect.poll(()=>JSON.stringify(JSON.parse(readFileSync(join(home,"turn.json"),"utf8")).prompt),{timeout:20000}).toContain("Is the release ready?");
+  const followup = JSON.parse(readFileSync(join(home,"turn.json"),"utf8"));
+  expect(JSON.stringify(followup.prompt)).toContain(request);
+  expect(followup.systemPrompt).toContain("A status question or progress update does not cancel the task.");
 },30000);

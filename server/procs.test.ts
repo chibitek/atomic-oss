@@ -142,6 +142,18 @@ describe("bounded CLI probes", () => {
     }
   });
 
+  it("retains the exception before a long stack and minified source", () => {
+    const stderr = "x".repeat(10_000) + "\nTypeError: worker cannot start\n" +
+      Array.from({ length: 20 }, (_, i) => `    at worker${i} (index.js:619:967006)`).join("\n");
+    const message = describeProbeFailure("cursor-agent", ["--version"], {
+      ok: false, exitCode: 1, timedOut: false, stdout: "", stderr, ms: 10,
+    });
+    expect(message).toContain("TypeError: worker cannot start");
+    expect(message).toContain("worker19");
+    expect(message.length).toBeLessThan(1_700);
+    expect(message).not.toContain("x".repeat(100));
+  });
+
   it("says a missing CLI is not installed", async () => {
     const probe = await probeCli("omb-no-such-cli-anywhere", ["--version"], { timeoutMs: 5_000 });
     expect(probe.launchError).toBe("ENOENT");

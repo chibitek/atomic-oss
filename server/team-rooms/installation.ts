@@ -21,7 +21,7 @@ export class ChannelInstallation {
     const source = this.session();
     const token = await source.accessToken();
     const owner = source.identity()?.userId;
-    if (!token || !owner) throw new Error("Sign in to Chibitek to use your Chibi in Channels.");
+    if (!token || !owner) throw new Error("Sign in to chieOS to use your Chibi in Channels.");
     const dir = join(this.dataDir, "channel-identity");
     const path = join(dir, `${createHash("sha256").update(owner).digest("hex")}.json`);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -63,7 +63,7 @@ export class ChannelInstallation {
     });
     this.pending.set(owner, enrollment);
     try { await enrollment; } finally { if (this.pending.get(owner) === enrollment) this.pending.delete(owner); }
-    if (source !== this.session() || source.identity()?.userId !== owner) throw new Error("Chibitek sign-in changed during verification.");
+    if (source !== this.session() || source.identity()?.userId !== owner) throw new Error("chieOS sign-in changed during verification.");
     const nonce = randomBytes(24).toString("base64url");
     const issuedAt = new Date().toISOString();
     return { stiki_token: token, installation_proof: { install_id: this.installId, key_id: stored.keyId, audience: "atomic-rooms", nonce, issued_at: issuedAt,

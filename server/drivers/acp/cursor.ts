@@ -8,8 +8,11 @@
 // `cursor_login`, and takes `--force` / `--model` as global flags before the
 // `acp` subcommand. `session/set_model` is attempted when the CLI supports it;
 // a missing method falls back to the argv `--model` pin.
+import { isAbsolute, join, relative } from "node:path";
 import type { ModelCatalog, ProviderErrorCode } from "../../contracts.ts";
+import { DATA_DIR } from "../../config.ts";
 import { execCli } from "../../procs.ts";
+import { cursorAccount, withAccountIdentity } from "../account-identity.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
 /** Translate an argv `--model` slug into the id this ACP session will accept.
@@ -323,10 +326,23 @@ export function classifyCursorError(error: unknown): ProviderErrorCode | undefin
   ) {
     return "invalid_credentials";
   }
-  if (/inactive subscription|subscription.*(expired|inactive)|upgrade your (plan|subscription)/.test(blob)) {
+  if (/inactive subscription|subscription.*(expired|inactive)|upgrade your (plan|subscription)|add a payment method|payment method required/.test(blob)) {
     return "inactive_subscription";
   }
   return undefined;
+}
+
+/** The app's own generated task workspaces and bot desks live under its data
+ * dir. cursor-agent refuses a session in a folder it has not been told to
+ * trust ("Workspace Trust Required"), and no one is there to answer in a
+ * background turn. Those folders are ours, so they get --trust; a folder the
+ * user pointed a bot at is left for the user to trust. */
+export function isAppOwnedWorkspace(cwd: string | undefined, dataDir: string = DATA_DIR): boolean {
+  if (!cwd) return false;
+  return ["task-workspaces", "workspaces"].some((dir) => {
+    const rel = relative(join(dataDir, dir), cwd);
+    return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  });
 }
 
 const support = (run: typeof execCli): AcpSupport => ({
@@ -359,6 +375,7 @@ const support = (run: typeof execCli): AcpSupport => ({
   // `--model` is the reliable pin — ACP session/set_model is best-effort below.
   spawnArgs: (config, turn) => [
     ...(config.fullAuto ? ["--force"] : turn.approvalMode === "auto" ? ["--auto-review"] : []),
+    ...(isAppOwnedWorkspace(turn.cwd ?? config.workspace) ? ["--trust"] : []),
     ...(turn.model ? ["--model", turn.model] : []),
     "acp",
   ],
@@ -369,7 +386,12 @@ const support = (run: typeof execCli): AcpSupport => ({
   // Prefer the advertised ACP method. An already-signed-in CLI should accept
   // cursor_login without a browser; a missing method rides the ambient login
   // (CURSOR_API_KEY / `cursor-agent login`) instead of failing the turn.
-  pickAuthMethod: (methods) => (methods.some((m) => m.id === "cursor_login") ? "cursor_login" : null),
+  // A key in the agent's env already authenticates the session, and Cursor's
+  // cursor_login handler would then delete the saved login and open a browser
+  // sign-in once the access token has expired, so it is not sent at all.
+  pickAuthMethod: (methods, env) =>
+    nonBlank(env.CURSOR_API_KEY) || nonBlank(env.CURSOR_AUTH_TOKEN) ? null
+      : methods.some((m) => m.id === "cursor_login") ? "cursor_login" : null,
   authFailure: "continue",
   isAuthenticated: (env, config) => probeCursorAuth(config.cli || "cursor-agent", env, run),
   classifyError: classifyCursorError,
@@ -398,7 +420,7 @@ const support = (run: typeof execCli): AcpSupport => ({
 });
 
 export function createCursorAgentDriver(run: typeof execCli = execCli) {
-  return createAcpDriver(support(run));
+  return withAccountIdentity(createAcpDriver(support(run)), cursorAccount);
 }
 
 export const CursorAgentDriver = createCursorAgentDriver();

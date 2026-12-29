@@ -25,6 +25,14 @@ beforeEach(() => { vi.stubGlobal("window", {}); fixture.view = null; });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Connected via Claude in a bot's Access settings", () => {
+  it("shows a long connector name in full beside its badge, wrapping instead of truncating", () => {
+    fixture.view = { ...base, engine: "claude", connectors: [{ name: "Intuit QuickBooks Online Accounting for Chibitek Administrators", state: "connected", on: true }] };
+    const name = render().match(/<span class="([^"]*)" data-mcp-name="[^"]*">([^<]*)<\/span>/);
+    expect(name?.[2]).toBe("Intuit QuickBooks Online Accounting for Chibitek Administrators");
+    expect(name?.[1]).toContain("wrap-anywhere");
+    expect(name?.[1]).not.toContain("truncate");
+  });
+
   it("lists each connector of the bot's Claude account with the badge and its own switch", () => {
     fixture.view = { ...base, engine: "claude", connectors: [
       { name: "Slack", state: "connected", on: true },

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { parseBotPackage } from "../bot-package.ts";
@@ -13,6 +13,9 @@ import { enclosingGitTree, writeReviewFolder } from "./output.ts";
 import { DEFAULT_RULES } from "./rules.ts";
 import { createSourceReader, type ReaderFs } from "./source-reader.ts";
 import { CANARY, FAKE, fakeImportDeps, IDS, makeGrokFixture } from "./test-fixtures.ts";
+
+/** Recorded paths in one spelling, so the allowlists read the same on Windows. */
+const posixPath = (path: string) => path.split(sep).join("/");
 
 // The renderer's import preview uses bundler-style (extensionless) imports,
 // which the NodeNext server typecheck rejects. Vitest resolves it fine, so
@@ -70,7 +73,7 @@ describe("Grok Bot source adapter allowlist", () => {
     const root = fixture();
     const recorder = recordingFs();
     const source = readGrokBackup(root, { fs: recorder.fs });
-    const touched = recorder.paths.map((path) => relative(root, path));
+    const touched = recorder.paths.map((path) => posixPath(relative(root, path)));
     expect(touched.length).toBeGreaterThan(0);
     expect(touched.filter((path) => FORBIDDEN.test(path))).toEqual([]);
     expect(JSON.stringify(source)).not.toContain(CANARY);
@@ -82,7 +85,7 @@ describe("Grok Bot source adapter allowlist", () => {
     const root = fixture();
     const recorder = recordingFs();
     const source = readGrokBackup(root, { fs: recorder.fs, vendorSkillFiles: true });
-    const touched = recorder.paths.map((path) => relative(root, path));
+    const touched = recorder.paths.map((path) => posixPath(relative(root, path)));
     expect(touched).toContain("agent-data/managed-skills/skills/vendor-shopping/SKILL.md");
     expect(touched.filter((path) => path.startsWith("agent-data/managed-skills/") && !path.endsWith("/SKILL.md") && path !== "agent-data/managed-skills/skills" && path !== "agent-data/managed-skills/skills/vendor-shopping")).toEqual([]);
     expect(source.vendorSkillFiles?.map((skill) => skill.slug)).toEqual(["vendor-shopping"]);

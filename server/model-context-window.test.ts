@@ -7,6 +7,7 @@ describe("model context window fallback", () => {
     expect(modelContextWindow("claude-opus-5")).toBe(200_000);
     expect(modelContextWindow("claude-opus-5-5")).toBe(1_000_000);
     expect(modelContextWindow("claude-opus-5.5")).toBe(1_000_000);
+    for (const id of ["claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "anthropic/claude-sonnet-5.6"]) expect(modelContextWindow(id)).toBe(1_000_000);
     expect(modelContextWindow("openrouter/anthropic/claude-opus-5-5")).toBe(1_000_000);
     expect(modelContextWindow("anthropic.claude-opus-5-5")).toBe(1_000_000);
     expect(modelContextWindow("claude-opus-5-50")).toBe(200_000);

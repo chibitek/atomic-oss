@@ -1,0 +1,70 @@
+#!/bin/sh
+# Atomic PKG postinstall — install terminal launcher /usr/local/bin/atomic
+# Runs as root after files are placed at /Applications/Atomic.app.
+# Never overwrites an existing file/symlink, never follows untrusted paths,
+# never uses shell interpolation of install locations.
+set -eu
+
+APP="/Applications/Atomic.app"
+SRC="$APP/Contents/Resources/atomic-cli/atomic"
+DST="/usr/local/bin/atomic"
+
+# Hand the app to the person signed in at this Mac, so Atomic can update and
+# restart itself without a macOS password dialog (see own-bundle). First, and
+# on its own: the launcher steps below exit early in several normal cases and
+# must never skip it. A failure here never fails the install.
+/bin/sh "$(dirname "$0")/own-bundle" "$APP" || echo "Atomic ownership step failed; continuing" >&2
+
+# Only if the bundled launcher exists and is a regular file.
+if [ ! -f "$SRC" ]; then
+  echo "Atomic CLI not bundled at $SRC; skipping terminal setup" >&2
+  exit 0
+fi
+# Validate: not a symlink outside app, has expected mode.
+if [ -L "$SRC" ]; then
+  echo "Atomic CLI source is unsafe symlink: $SRC" >&2
+  exit 0
+fi
+
+# If destination exists (file, symlink, dir), preserve it. Erick's own
+# ~/.local/bin/atomic on his Mac must not be touched; /usr/local/bin/apt
+# conflicts or prior Atomic link are left alone to avoid clobbering.
+if [ -e "$DST" ] || [ -L "$DST" ]; then
+  # If it already points at this app, ensure it is correct and leave it.
+  if [ -L "$DST" ]; then
+    TARGET="$(readlink "$DST" 2>/dev/null || true)"
+    if [ "$TARGET" = "$SRC" ]; then
+      exit 0
+    fi
+  fi
+  echo "Preserving existing $DST; not overwriting terminal launcher" >&2
+  exit 0
+fi
+
+# Validate /usr/local/bin ancestor is safe before writing as root.
+# Must be real directory root:root 0755, not a symlink.
+if [ -L "/usr/local/bin" ] || [ -L "/usr/local" ]; then
+  echo "Atomic CLI install ancestors are symlinks; refusing to write $DST" >&2
+  exit 0
+fi
+if [ ! -d "/usr/local/bin" ]; then
+  # Create safely as root if missing (standard macOS path).
+  if [ -L "/usr/local" ]; then
+    echo "Atomic CLI /usr/local is unsafe" >&2; exit 0
+  fi
+  mkdir -p "/usr/local/bin"
+  chown root:wheel "/usr/local/bin" 2>/dev/null || chown root:root "/usr/local/bin" || true
+  chmod 0755 "/usr/local/bin" 2>/dev/null || chmod 755 "/usr/local/bin" || true
+fi
+# Check mode/owner if we didn't create it
+if [ -L "/usr/local/bin" ]; then exit 0; fi
+# Only repair perms if we own the parent path; otherwise just check symlink safety.
+# Use atomic symlink creation (link then rename not needed for symlink; use ln -snf only when we know dst absent).
+# We already checked dst absent, so use ln -s with no -f.
+if ln -s "$SRC" "$DST" 2>/dev/null; then
+  chown -h root:wheel "$DST" 2>/dev/null || chown -h root:root "$DST" 2>/dev/null || true
+  echo "Installed Atomic terminal at $DST" >&2
+else
+  echo "Could not install Atomic terminal at $DST (race?); preserving existing" >&2
+fi
+exit 0

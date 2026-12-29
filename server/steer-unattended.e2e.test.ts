@@ -185,7 +185,7 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
     try {
       // the bot's own loopback POST into its running turn — no session, no
       // desktop capability, the way a shell inside the turn would send it
-      const steer = await api("POST", `/api/bots/${bot.id}/messages`, { text: "continue" });
+      const steer = await api("POST", `/api/bots/${bot.id}/messages`, { text: "continue", followUp: "steer" });
       expect(steer.status).toBe(202);
       expect(steer.body.steered).toBe(true);
 

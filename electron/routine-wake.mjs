@@ -67,6 +67,8 @@ export function rememberRoutineWake(userData, keepAwake) {
 export function createRoutineWakeHold(deps) {
   let blockerId = null;
   let timer = null;
+  let stopped = false;
+  let generation = 0;
   let last = { hold: false, reason: "idle", at: null };
 
   const apply = (decision) => {
@@ -82,9 +84,12 @@ export function createRoutineWakeHold(deps) {
   };
 
   const poll = async () => {
+    if (stopped) return state();
+    const gen = generation;
     const status = await Promise.resolve()
       .then(() => deps.fetchStatus())
       .catch(() => null);
+    if (stopped || gen !== generation) return state();
     apply(routineWakeDecision({ enabled: deps.settings().keepAwake, onBattery: deps.isOnBattery(), status }));
     return state();
   };
@@ -95,11 +100,15 @@ export function createRoutineWakeHold(deps) {
     /** Idempotent: a server that comes back up starts nothing twice. */
     start() {
       if (timer) return;
+      stopped = false;
+      generation += 1;
       void poll();
       timer = setInterval(() => void poll(), deps.pollMs ?? ROUTINE_WAKE_POLL_MS);
       timer.unref?.();
     },
     stop() {
+      stopped = true;
+      generation += 1;
       if (timer) clearInterval(timer);
       timer = null;
       apply({ hold: false, reason: "stopped", at: null });

@@ -25,6 +25,7 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
     evidence.push({ command: args, result }); return result;
   };
   try {
+    await api("PATCH", "/api/config", { features: { allBotCollaboration: true } });
     const catalog = (await api("GET", "/api/instances")).instances;
     const claude = catalog.find((item: any) => item.instanceId === "claude");
     const codex = catalog.find((item: any) => item.instanceId === "codex");

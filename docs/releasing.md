@@ -91,11 +91,13 @@ version PR; it never approves or merges it.
 ### 1. `MAC_CERT_P12_BASE64` + `MAC_CERT_PASSWORD`
 
 The Developer ID Application certificate, exported from the Mac that
-currently signs releases:
+currently signs releases. Atomic is always signed by Erick Grau's team,
+DF9FB764AR; set `APPLE_TEAM_ID=DF9FB764AR` for `pnpm release:mac`. The
+installer PKGs use "Developer ID Installer: Erick Grau (DF9FB764AR)".
 
 ```sh
-# Keychain Access → My Certificates → "Developer ID Application: Milind Soni
-# (993D98NH4J)" → right-click → Export… → .p12 with a strong password, then:
+# Keychain Access → My Certificates → "Developer ID Application: Erick Grau
+# (DF9FB764AR)" → right-click → Export… → .p12 with a strong password, then:
 base64 -i DeveloperID.p12 | pbcopy   # → MAC_CERT_P12_BASE64
 # the export password             → MAC_CERT_PASSWORD
 ```

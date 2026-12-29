@@ -1,3 +1,4 @@
+import { isPrimaryBot } from "../shared/primary-bot.ts";
 // A teammate's run crashes; nobody is at the keyboard. The Chief of Staff
 // is told in its own "Team incidents" thread, with a link to the broken
 // thread, and can resume it from there — the person's phone shows one
@@ -31,7 +32,7 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
   const botsNow = async () => (await api("GET", "/api/bots")).bots as any[];
   try {
-    const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
+    const chief = (await botsNow()).find(isPrimaryBot);
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
     const fixedFlag = join(dataDir, "ada-fixed");
@@ -93,9 +94,9 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
     writeFileSync(file(ada.activeTaskId, "gate"), "finish");
     await expect.poll(async () => (await control(["wait", "--bot", ada.id, "--timeout", "30"])).status, { timeout: 40_000 }).toBe("settled");
     const adaMessages = await messages(ada.activeTaskId);
-    const retryLine = adaMessages.find((m) => m.role === "user" && /Retry requested by Clive, your Chief of Staff/.test(m.text ?? ""));
-    expect(retryLine?.text).toContain("Note from Clive: The service was down; try again.");
-    expect(retryLine?.peerAsk).toMatchObject({ botId: chief.id, name: "Clive" });
+    const retryLine = adaMessages.find((m) => m.role === "user" && /Retry requested by Chibi, your Chief of Staff/.test(m.text ?? ""));
+    expect(retryLine?.text).toContain("Note from Chibi: The service was down; try again.");
+    expect(retryLine?.peerAsk).toMatchObject({ botId: chief.id, name: "Chibi" });
     expect(adaMessages.filter((m) => m.role === "bot" && m.kind === "text" && m.text).length).toBeGreaterThan(0);
     expect((await messages(incidents.threadId)).some((m) => m.kind === "activity" && (m.tool?.name ?? "").startsWith("Retried Ada's thread #") && m.threadRef?.threadId === ada.activeTaskId)).toBe(true);
 

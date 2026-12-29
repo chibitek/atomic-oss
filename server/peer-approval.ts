@@ -14,9 +14,17 @@
 // the user-facing Always-allow flow already mirrors that key back into
 // `alwaysAllow`, so the two sides never disagree about what was granted.
 
+import {
+  ADOBE_EDIT_PLAN_OPTIONS,
+  ADOBE_EDIT_RESULT_OPTIONS,
+  ADOBE_EDIT_RESULT_TOOL,
+  ADOBE_EDIT_TOOL,
+  type AdobeEditCardData,
+} from "../shared/adobe-edit.ts";
 import { newId } from "./contracts.ts";
 import { buildNotification, type Notification } from "./notify.ts";
 import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts";
+import { describeSend, SEND_CARD_TOOL, type OutboundSend } from "./send-gate.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 
 export { peerAllowKey } from "./peer-approval-key.ts";
@@ -198,6 +206,81 @@ export function requestCompanyModelApproval(bus: ApprovalBus, from: BotRecord, t
   }));
 }
 
+/** One email send, every time, at every approval level (server/send-gate.ts).
+ * Never auto-applied and never "always allowed": the person approves the
+ * exact message on the card, and content that looks planted is held. */
+export const RELAY_WAKE_CARD_TOOL = "nexus_relay_wake";
+
+/** Ask the person to approve waking this bot for an inbound Nexus Cross-Harness Relay message. */
+export function requestRelayApproval(
+  bus: ApprovalBus,
+  target: BotRecord,
+  threadId: string,
+  opts: { fromBot: string; originHarness: string; preview: string; hopCount: number; maxHops: number },
+): Promise<PeerApprovalOutcome> {
+  const snippet = opts.preview.length > 600 ? `${opts.preview.slice(0, 600)}…` : opts.preview;
+  return pendingApproval(bus, target, target.id, threadId, (requestId) =>
+    bus.store.appendMessage(threadId, {
+      role: "bot",
+      kind: "options",
+      card: {
+        title: `${opts.fromBot} (${opts.originHarness}) wants to wake @${target.name}`,
+        subtitle: `Hop ${opts.hopCount}/${opts.maxHops} · Cross-harness relay message:\n\n${snippet}`,
+        options: ["Allow", "Deny"],
+        requestId,
+        tool: RELAY_WAKE_CARD_TOOL,
+      },
+    }));
+}
+
+export function requestSendApproval(bus: ApprovalBus, from: BotRecord, threadId: string, send: OutboundSend, planted: readonly string[]): Promise<PeerApprovalOutcome> {
+  const held = planted.length ? `Held: this message looks planted (${planted.join("; ")}). Send it only if you wrote or checked it.\n\n` : "";
+  return pendingApproval(bus, from, from.id, threadId, (requestId) => bus.store.appendMessage(threadId, {
+    role: "bot", kind: "options", card: {
+      title: planted.length ? `Held for you: @${from.name} wants to send an email that looks planted` : `@${from.name} wants to send this email`,
+      subtitle: `${held}${describeSend(send)}`, options: ["Allow", "Deny"], requestId, tool: SEND_CARD_TOOL,
+    },
+  }));
+}
+
+/** The "Adobe edit" card: a before preview and the planned change to a
+ * design file, Allow or Deny. No approval level answers it. Full access,
+ * GOD MODE, a Chief's delegated grant and the bot's always-allow list are
+ * deliberately not consulted, and the card offers no Always allow: an
+ * Adobe write is a change to a person's own file, decided by that person
+ * each time (server/adobe-edit-gate.ts). */
+export function requestAdobeEditApproval(bus: ApprovalBus, from: BotRecord, threadId: string, edit: AdobeEditCardData): Promise<PeerApprovalOutcome> {
+  return pendingApproval(bus, from, from.id, threadId, (requestId) => bus.store.appendMessage(threadId, {
+    role: "bot", kind: "options", card: {
+      title: `@${from.name} wants to edit a file in ${edit.app}`,
+      subtitle: adobeEditSubtitle(edit),
+      options: [...ADOBE_EDIT_PLAN_OPTIONS], requestId, tool: ADOBE_EDIT_TOOL,
+      adobeEdit: { ...edit, stage: "plan" },
+    },
+  }));
+}
+
+/** The second card, after an allowed edit ran: the after preview, Keep or
+ * Revert. "allow" means Keep; every other outcome is treated as Revert. */
+export function requestAdobeEditResult(bus: ApprovalBus, from: BotRecord, threadId: string, edit: AdobeEditCardData): Promise<PeerApprovalOutcome> {
+  return pendingApproval(bus, from, from.id, threadId, (requestId) => bus.store.appendMessage(threadId, {
+    role: "bot", kind: "options", card: {
+      title: `Keep @${from.name}'s edit in ${edit.app}?`,
+      subtitle: adobeEditSubtitle(edit),
+      options: [...ADOBE_EDIT_RESULT_OPTIONS], requestId, tool: ADOBE_EDIT_RESULT_TOOL,
+      adobeEdit: { ...edit, stage: "result" },
+    },
+  }));
+}
+
+function adobeEditSubtitle(edit: AdobeEditCardData): string {
+  const lines = [...edit.planned];
+  if (edit.file) lines.push(`File: ${edit.file}`);
+  if (edit.workingCopy) lines.push(`Working copy: ${edit.workingCopy}`);
+  if (edit.previewNote) lines.push(edit.previewNote);
+  return lines.join("\n");
+}
+
 function pendingApproval(bus: ApprovalBus, from: BotRecord, targetId: string, sourceThreadId: string,
   createCard: (requestId: string) => Message): Promise<PeerApprovalOutcome> {
   return new Promise((resolve) => {
@@ -298,7 +381,8 @@ export function dismissStalePeerCards(bus: ApprovalBus): number {
     for (const message of bus.store.messagesFor(threadId)) {
       const card = message.card;
       if (!card?.requestId || card.answered || card.dismissed) continue;
-      if (card.tool !== "ask_bot" && card.tool !== "delegate_bot" && card.tool !== "post_to_room" && card.tool !== "company_model_cost") continue;
+      if (card.tool !== "ask_bot" && card.tool !== "delegate_bot" && card.tool !== "post_to_room" && card.tool !== "company_model_cost"
+        && card.tool !== SEND_CARD_TOOL && card.tool !== ADOBE_EDIT_TOOL && card.tool !== ADOBE_EDIT_RESULT_TOOL && card.tool !== RELAY_WAKE_CARD_TOOL) continue;
       if (pendingComms.has(card.requestId)) continue;
       const patched = bus.store.patchMessage(threadId, message.id, {
         card: { ...card, answered: "deny", dismissed: true },

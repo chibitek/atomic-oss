@@ -19,9 +19,9 @@
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Your Private Bot reads your calendar when you turn on Apple Calendar in Settings, Accounts.</string>
+    <string>Your Private Bot reads your calendar when you turn on Apple Calendar in Settings, Accounts, and adds or changes events only when you turn that on too.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Your Private Bot reads your reminders when you turn on Apple Reminders in Settings, Accounts.</string>
+    <string>Your Private Bot reads your reminders when you turn on Apple Reminders in Settings, Accounts, and Atomic adds the ones you ask for when you turn that on too.</string>
     <key>NSContactsUsageDescription</key>
     <string>Your Private Bot looks up your contacts when you turn on Apple Contacts in Settings, Accounts.</string>
   </dict>

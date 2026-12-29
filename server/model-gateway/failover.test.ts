@@ -4,7 +4,7 @@ import { failsOver, firstAnswer, GatewayRests } from "./failover.ts";
 
 describe("failing over before the first byte", () => {
   it("fails over on limits, sign-in, missing model and server errors, not on a bad request", () => {
-    for (const status of [401, 402, 403, 404, 429, 500, 503]) expect(failsOver(status, "")).toBe(true);
+    for (const status of [401, 402, 403, 404, 409, 422, 429, 500, 503]) expect(failsOver(status, "")).toBe(true);
     expect(failsOver(400, "invalid tool schema")).toBe(false);
     expect(failsOver(400, "You've hit your usage limit")).toBe(true);
   });

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { BOT_ROLES, botRole, roleProfilePatch } from "./bot-roles";
+import { BOT_ROLES, botRole, roleProfilePatch, foundationDefaults } from "./bot-roles";
 
 describe("bot roles", () => {
+  it("keeps the chosen permission default for starter bots", () => {
+    expect(foundationDefaults(botRole("research")!, "ask").profile.approvalMode).toBe("ask");
+    expect(foundationDefaults(botRole("research")!, "auto").profile.approvalMode).toBe("auto");
+  });
   it("are distinct, short, and each has instructions to start from", () => {
     const ids = BOT_ROLES.map((role) => role.id);
     expect(new Set(ids).size).toBe(ids.length);

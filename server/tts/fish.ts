@@ -66,6 +66,7 @@ export async function verifyKey(key: string): Promise<VerifyResult> {
     // boundary and returns 401 for an absent or invalid Bearer token.
     const res = await fetch(`${API}/model?page_size=1&self=true`, {
       headers: { authorization: `Bearer ${key}` },
+      redirect: "error",
       signal: AbortSignal.timeout(20_000),
     });
     if (res.ok) return { ok: true };
@@ -80,6 +81,7 @@ async function modelPage(key: string, query: string): Promise<{ items: unknown[]
   try {
     response = await fetch(`${API}/model?${query}`, {
       headers: { authorization: `Bearer ${key}` },
+      redirect: "error",
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
@@ -153,6 +155,7 @@ export async function synthesize(text: string, voiceId: string, key: string): Pr
         mp3_bitrate: 64,
         latency: "normal",
       }),
+      redirect: "error",
       signal: AbortSignal.timeout(60_000),
     });
   } catch {

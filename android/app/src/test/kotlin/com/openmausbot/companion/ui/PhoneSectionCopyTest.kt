@@ -40,7 +40,7 @@ class PhoneSectionCopyTest {
 
         // Step one of setup. Upstream: `ios/App/OnboardingViews.swift:137`.
         assertTrue(
-            source.contains("1.  Open OpenMausBot → Settings → Phone"),
+            source.contains("1.  Open Atomic → Settings → Phone"),
             "the setup steps must name the Phone section",
         )
         // A discovered computer that answered without an address.
@@ -102,6 +102,15 @@ class PhoneSectionCopyTest {
                     "$name still names \"$retired\" — the desktop section is called Phone",
                 )
             }
+        }
+    }
+
+    @Test
+    fun `onboarding and permission instructions use Atomic branding`() {
+        for (name in listOf("ui/OnboardingScreens.kt", "ui/PairingScreen.kt", "ui/SettingsPolicy.kt", "dictation/SpeechDictation.kt")) {
+            val source = sourceFile(name).readText()
+            assertFalse(source.contains("MausBot"), "$name still shows inherited product branding")
+            assertTrue(source.contains("Atomic"), "$name must identify Atomic")
         }
     }
 

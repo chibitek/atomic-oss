@@ -23,6 +23,14 @@ removes the saved key from this device; it does not revoke the key at Ollama.
 Manage provider-side keys, billing and data in your Ollama account. Unpairing a
 computer does not remove this separate subscription account.
 
+## Calendar
+
+With your permission, Atomic reads events from this iPhone's Calendar app when
+you ask Chibi about your schedule, in the app or on Pocket Chibi. It adds an
+event when you ask for one, and never changes or deletes events. The events that answer your question go to the AI model you
+are chatting with; Atomic does not keep a separate copy. Turn access off in iOS
+Settings.
+
 ## Data handling
 
 - The iOS app stores the selected computer address in iOS preferences and its

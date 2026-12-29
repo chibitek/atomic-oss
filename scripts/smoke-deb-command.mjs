@@ -70,8 +70,10 @@ console.log("[smoke-deb-command] installing with the command the app hands overâ
 const installed = inContainer(
   [
     prepare,
-    command,
-    'dpkg-query -W -f="INSTALLED=\\${Version} \\${db:Status-Abbrev}\\n" openmausbot',
+    // On failure, surface dpkg's own reason on stderr; apt alone only says
+    // "dpkg returned an error code (1)".
+    `${command} || { rc=$?; echo "--- apt term.log (tail)" >&2; tail -n 120 /var/log/apt/term.log >&2 || true; echo "--- dpkg.log (tail)" >&2; tail -n 40 /var/log/dpkg.log >&2 || true; exit $rc; }`,
+    'dpkg-query -W -f="INSTALLED=\\${Version} \\${db:Status-Abbrev}\\n" atomic',
     'test -x /opt/Atomic/openmausbot && echo "EXECUTABLE=yes"',
   ].join("\n"),
 );

@@ -70,9 +70,10 @@ export function providerModelsUrl(provider: ProviderKeyKind, base?: string | nul
   return `${root}/models`;
 }
 
-function modelIds(body: unknown): string[] {
+function modelIds(body: unknown): string[] | null {
   const record = body && typeof body === "object" ? (body as { data?: unknown; models?: unknown }) : null;
-  const list = Array.isArray(body) ? body : Array.isArray(record?.data) ? record.data : Array.isArray(record?.models) ? record.models : [];
+  const list = Array.isArray(body) ? body : Array.isArray(record?.data) ? record.data : Array.isArray(record?.models) ? record.models : null;
+  if (!list) return null;
   const ids: string[] = [];
   for (const entry of list) {
     const item = entry && typeof entry === "object" ? (entry as { id?: unknown; name?: unknown }) : null;
@@ -130,7 +131,10 @@ export async function checkProviderKey(
       // /key also returns account and usage details; none belong in this verdict.
       return { ok: true, check: "authentication", models: [] };
     }
-    return { ok: true, check: "models", models: modelIds(body) };
+    const models = modelIds(body);
+    return models === null
+      ? { ok: false, reason: "unexpected", status: response.status }
+      : { ok: true, check: "models", models };
   } catch {
     return { ok: false, reason: "unreachable" };
   } finally {

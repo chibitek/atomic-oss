@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import afterPack, { verifyPackagedNpm } from "./after-pack.mjs";
+import afterPack, { verifyAtomicCli, verifyAtomicEngine, verifyPackagedNpm } from "./after-pack.mjs";
 import { NPM_ARCHIVE } from "./prepare-npm.mjs";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
 
@@ -125,5 +125,39 @@ describe("the packaged npm", () => {
     fs.mkdirSync(npm);
     fs.copyFileSync(staged, path.join(npm, NPM_ARCHIVE));
     await expect(verifyPackagedNpm(npm)).resolves.toBeUndefined();
+  });
+});
+
+describe("the terminal atomic launcher", () => {
+  const repoCli = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "resources", "atomic-cli");
+
+  it("ships atomic on macOS/Linux and atomic.cmd with its PATH helper on Windows", async () => {
+    const { appOutDir } = fixture();
+    const resources = path.join(appOutDir, "resources");
+    fs.cpSync(repoCli, path.join(resources, "atomic-cli"), { recursive: true });
+    await expect(verifyAtomicCli(resources, "linux", true)).resolves.toBeUndefined();
+    expect(fs.statSync(path.join(resources, "atomic-cli", "atomic")).mode & 0o777).toBe(0o755);
+    await expect(verifyAtomicCli(resources, "win32", true)).resolves.toBeUndefined();
+    fs.rmSync(path.join(resources, "atomic-cli", "atomic.cmd"));
+    await expect(verifyAtomicCli(resources, "win32", true)).rejects.toThrow();
+  });
+
+  it("fails closed when a real package has no launcher", async () => {
+    const { appOutDir } = fixture();
+    await expect(verifyAtomicCli(path.join(appOutDir, "missing"), "darwin", true)).rejects.toThrow(/ENOENT/);
+  });
+
+  it("treats a bundled engine as optional, but a staged one must be complete", async () => {
+    const { appOutDir } = fixture();
+    const resources = path.join(appOutDir, "resources");
+    fs.mkdirSync(resources, { recursive: true });
+    await expect(verifyAtomicEngine(resources, "darwin")).resolves.toBeUndefined();
+    const engine = path.join(resources, "atomic-engine");
+    fs.mkdirSync(path.join(engine, "python", "bin"), { recursive: true });
+    await expect(verifyAtomicEngine(resources, "darwin")).rejects.toThrow(/ENOENT/);
+    fs.writeFileSync(path.join(engine, "python", "bin", "python3"), "");
+    fs.writeFileSync(path.join(engine, "VERSION"), "0.21.4-68432dd\n");
+    await expect(verifyAtomicEngine(resources, "darwin")).resolves.toBeUndefined();
+    await expect(verifyAtomicEngine(resources, "win32")).rejects.toThrow(/python\.exe/);
   });
 });

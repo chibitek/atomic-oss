@@ -13,7 +13,8 @@ import UserNotifications
 struct CompanionApp: App {
     @UIApplicationDelegateAdaptor(AtomicAppDelegate.self) private var appDelegate
     @AppStorage(PrefKey.appearance) private var appearance = AppAppearance.light.rawValue
-    @State private var session = Session()
+    @State private var session: Session
+    @State private var stikiAccount = StikiAccount.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var liveActivities = LiveActivityCoordinator()
     @State private var homeWidgets = HomeWidgetCoordinator()
@@ -22,12 +23,20 @@ struct CompanionApp: App {
     /// the app's lifetime so hang/hitch payloads keep landing in Console.
     private let performanceMetrics = PerformanceMetricsSubscriber()
 
+    init() {
+        let session = Session()
+        _session = State(initialValue: session)
+        // Pocket Chibi also works when iOS launches Atomic in the background, with no window.
+        PocketChibiDevices.shared.attach(session)
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .preferredColorScheme(AppAppearance.saved(appearance).colorScheme)
                 .modifier(WhatsNewPresentation())
                 .environment(session)
+                .environment(stikiAccount)
                 // One modifier is the whole language seam. SwiftUI resolves a
                 // `LocalizedStringKey` against the environment's locale, so
                 // every `Text("…")`, `Button("…")`, `Section("…")` and
@@ -51,8 +60,13 @@ struct CompanionApp: App {
                     session.connect()
                     liveActivities.attach(to: session)
                     homeWidgets.attach(to: session)
+                    Task { await stikiAccount.load() }
                 }
                 .onOpenURL { url in
+                    // Chibitek sign-in comes back inside ASWebAuthenticationSession.
+                    // A stray chibi://auth/callback opened from elsewhere is ignored,
+                    // never treated as a pairing link.
+                    if StikiCallback.isCallbackLink(url) { return }
                     // Home Screen widget taps open the matching chat through
                     // the same path a tapped notification takes.
                     if HomeWidgetLink.isWidgetLink(url) {
@@ -66,14 +80,23 @@ struct CompanionApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        PocketChibiDevices.shared.setForeground(true)
                         OpenMausSharedInbox.removeDirectories(olderThan: 60 * 60)
                         session.connect()
+                        PhoneTimerCenter.shared.opened()
                         Task { await session.refreshNotificationAuthorization() }
-                    case .background: session.linger()
+                        Task { await stikiAccount.load() }
+                        Task { await session.phoneCapabilities.weather.refresh() }
+                    case .background:
+                        PocketChibiDevices.shared.setForeground(false)
+                        session.linger()
                     case .inactive: break
                     @unknown default: break
                     }
                 }
+                // Signing in adds the Chibitek-hosted account; signing out
+                // or switching organization takes its threads away with it.
+                .onChange(of: stikiAccount.hostedAccount?.scope) { _, _ in session.reloadPhoneAccount() }
         }
         .defaultSize(CompanionLayout.defaultWindowSize)
     }
@@ -183,18 +206,6 @@ struct ConnectedWorkspaceView: View {
         }
         .onChange(of: notificationOnboardingPending) { _, isPending in
             if isPending { reconcileNotificationOnboarding() }
-        }
-        .alert(
-            "Something went wrong",
-            isPresented: Binding(
-                get: { session.actionError != nil },
-                set: { if !$0 { session.actionError = nil } }
-            ),
-            presenting: session.actionError
-        ) { _ in
-            Button("OK", role: .cancel) { session.actionError = nil }
-        } message: { message in
-            Text(message)
         }
     }
 

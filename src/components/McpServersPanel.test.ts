@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { McpConnectionScopePicker } from "./McpConnectionScopePicker";
 import { draftFor, draftMcpBody, EMPTY_DRAFT, mcpAuthMessage, parseMcpArguments, parseMcpEnvironment, parseMcpHeaders, readOnlyProbeTools } from "./McpServersPanel";
 import { setLocale, t } from "@/lib/i18n";
 
@@ -111,5 +114,23 @@ describe("simple hosted connections", () => {
     const local = { name: "local", command: "node", args: ["server.js"], envKeys: ["TOKEN"], enabled: false };
     expect(draftFor(local).transport).toBe("stdio");
     expect(draftMcpBody(draftFor(local), local)).toEqual({ ok: true, body: { command: "node", args: ["server.js"], env: { TOKEN: true } } });
+  });
+});
+
+describe("MCP connection scope control", () => {
+  const markup = (personal: boolean) => renderToStaticMarkup(
+    createElement(McpConnectionScopePicker, { name: "nexus", personal, onChange: () => {} }),
+  );
+
+  it("always renders both Company and Personal with the active one checked", () => {
+    expect(markup(false)).toMatch(/<button[^>]*aria-checked="true"[^>]*>Company</);
+    expect(markup(false)).toMatch(/<button[^>]*aria-checked="false"[^>]*>Personal</);
+
+    expect(markup(true)).toMatch(/<button[^>]*aria-checked="true"[^>]*>Personal</);
+    expect(markup(true)).toMatch(/<button[^>]*aria-checked="false"[^>]*>Company</);
+  });
+
+  it("names the control for assistive technology with the server name", () => {
+    expect(markup(true)).toContain('aria-label="Connection scope for nexus"');
   });
 });

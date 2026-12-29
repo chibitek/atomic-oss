@@ -161,6 +161,8 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/respond$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/interrupt$/ },
   { method: "DELETE", path: /^\/api\/bots\/[\w-]+\/queue\/[\w-]+$/ },
+  // Steer a queued message into the running turn (the desktop Steer button over a paired connection).
+  { method: "POST", path: /^\/api\/bots\/[\w-]+\/queue\/[\w-]+\/steer$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/read$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/always-allow$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/messages\/[\w-]+\/edit$/ },
@@ -192,9 +194,10 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/model-classes$/ },
   { method: "GET", path: /^\/api\/model-levels$/ },
   // Work modes (Ask, Auto edits, God Mode, Plan). The harness answers only an
-  // Administrator's paired bearer session (pairedModeAuthority) and makes
-  // every mode above Ask confirm a one-time nonce, so the gateway only opens
-  // the door.
+  // Administrator's paired device (pairedModeAuthority): a phone this sidecar
+  // relays, named by its device header and the private relay capability, or
+  // a server session with the admin scope. Every mode above Ask confirms a
+  // one-time nonce, so the gateway only opens the door.
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/work-mode$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/work-mode$/ },
   { method: "GET", path: /^\/api\/work-modes$/ },
@@ -206,6 +209,9 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // or switch to free local models. Neither choice can start new spending.
   { method: "GET", path: /^\/api\/engine-tiers$/ },
   { method: "POST", path: /^\/api\/engine-tiers\/pay-per-use\/(?:pause|local)$/ },
+  // "Allow free models" from the phone's class menu. Free models never add
+  // spending.
+  { method: "PUT", path: /^\/api\/engine-tiers\/include-free$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/avatar\/generate$/ },
   // Full cloud desktop access. The route is narrow and the proxy applies a
   // second, per-device capability check before it reaches the harness.
@@ -220,6 +226,7 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/messages$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/interrupt$/ },
   { method: "DELETE", path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+$/ },
+  { method: "POST", path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+\/steer$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/read$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/tasks$/ },
   { method: "POST", path: /^\/api\/groups\/[\w-]+\/tasks\/[\w-]+$/ },
@@ -249,6 +256,7 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "GET", path: /^\/api\/team-rooms\/[0-9a-f-]{36}$/ },
   { method: "POST", path: /^\/api\/team-rooms\/[0-9a-f-]{36}\/(?:messages|read|archive|leave|invites|bots|save-to-nexus)$/ },
   { method: "GET", path: /^\/api\/team-rooms\/[0-9a-f-]{36}\/invites$/ },
+  { method: "GET", path: /^\/api\/team-rooms\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}$/ },
   { method: "DELETE", path: /^\/api\/team-rooms\/[0-9a-f-]{36}\/members\/[0-9a-f-]{36}$/ },
 
   // App-owned profile images. Upload is image-only and capped at 10 MB by
@@ -265,6 +273,16 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "GET", path: /^\/api\/tts\/voices$/ },
   { method: "POST", path: /^\/api\/tts\/prepare$/ },
   { method: "POST", path: /^\/api\/tts\/speak$/ },
+
+  // Full-duplex two-way voice (Gemini Live Duplex 1) for paired iOS/remote
+  // clients. The server keeps GEMINI_API_KEY private and mints only
+  // interaction-scoped ephemeral auth tokens with store:false.
+  { method: "GET", path: /^\/api\/gemini-live\/status$/ },
+  { method: "POST", path: /^\/api\/gemini-live\/session$/ },
+  { method: "POST", path: /^\/api\/gemini-live\/session\/revoke$/ },
+  { method: "POST", path: /^\/api\/gemini-live\/delegate$/ },
+  { method: "GET", path: /^\/api\/gemini-live\/delegations\/[\w-]+$/ },
+  { method: "POST", path: /^\/api\/gemini-live\/control$/ },
 
   // Routines create ordinary tasks using an existing agent configuration.
   // Webhook management remains explicitly denied below.
@@ -310,9 +328,19 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/api\/repos\/github\/clone$/ },
   { method: "PATCH", path: /^\/api\/repos\/threads\/[\w-]+$/ },
   { method: "POST", path: /^\/api\/repos\/threads\/[\w-]+\/link$/ },
+  // Phone-safe settings projections; raw MCP definitions and /api/config writes stay denied.
+  { method: "GET", path: /^\/api\/marketplace\/catalog$/ },
+  { method: "PATCH", path: /^\/api\/marketplace\/preferences$/ },
+  { method: "PATCH", path: /^\/api\/marketplace\/servers\/[\w-]+$/ },
   // A marketplace connect card. The harness adds only Atomic's featured,
   // vendor-run servers, threat-scans them and saves them switched off.
   { method: "POST", path: /^\/api\/mcp\/registry\/add$/ },
+  // Linked Chibis (server/linked-chibis.ts): a paired desktop that takes
+  // tasks from this one says hello, long-polls its next task and answers it.
+  // The harness binds all three to the device id this companion verified.
+  { method: "POST", path: /^\/api\/mesh\/worker\/hello$/ },
+  { method: "GET", path: /^\/api\/mesh\/worker\/next$/ },
+  { method: "POST", path: /^\/api\/mesh\/worker\/result$/ },
 ];
 
 /** Route families worth naming in the refusal.

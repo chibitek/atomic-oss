@@ -29,6 +29,8 @@ export default defineConfig({
       "scripts/**/*.test.ts",
     ],
     setupFiles: ["server/testing/setup.ts"],
+    // builds generated files tests run (the bundled MCP bridge) when missing
+    globalSetup: ["server/testing/global-setup.ts"],
     // the suite spawns fake provider CLIs and a real harness server;
     // parallel files introduce load-sensitive flakes for no win
     fileParallelism: false,

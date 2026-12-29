@@ -73,6 +73,7 @@ beforeAll(async () => {
   patientFinishGate = join(home, "patient-finish");
   writeFileSync(patientFinishGate, "initial turns may finish");
   writeFileSync(join(data, "config.json"), JSON.stringify({
+    features: { allBotCollaboration: true },
     instances: {
       // A gate keeps a direct turn busy until the test observes the room's
       // wait, rather than racing the fake CLI's 800ms closing reply. The

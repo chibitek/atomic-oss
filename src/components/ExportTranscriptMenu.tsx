@@ -9,6 +9,7 @@ import {
   slugifyTranscriptFilename,
 } from "@/lib/export-transcript";
 import type { Message } from "@/state/store";
+import { Tooltip } from "./Tooltip";
 
 export interface ExportTranscriptMenuProps {
   /** Title of the conversation (bot name or channel name). */
@@ -21,6 +22,7 @@ export interface ExportTranscriptMenuProps {
   isGroup?: boolean;
   /** Optional custom CSS classes for the trigger button. */
   className?: string;
+  showLabel?: boolean;
 }
 
 /**
@@ -33,6 +35,7 @@ export function ExportTranscriptMenu({
   botName,
   isGroup = false,
   className,
+  showLabel = false,
 }: ExportTranscriptMenuProps) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -103,21 +106,22 @@ export function ExportTranscriptMenu({
 
   return (
     <div className="relative" ref={menuRef}>
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-label="Export conversation"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={cn(
-          "rounded-md p-1.5 transition-colors hover:bg-raised",
-          open ? "text-accent" : "text-ink-secondary hover:text-ink",
-          className,
-        )}
-        title="Export conversation as Markdown"
-      >
-        <Share size={18} />
-      </button>
+      <Tooltip label="Export conversation as Markdown">
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="Export conversation"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          className={cn(
+            "flex items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-raised",
+            open ? "text-accent" : "text-ink-secondary hover:text-ink",
+            className,
+          )}
+        >
+          <Share size={18} />{showLabel && <span>Export conversation</span>}
+        </button>
+      </Tooltip>
 
       {open && (
         <div

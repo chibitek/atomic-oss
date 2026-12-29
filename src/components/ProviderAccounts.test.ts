@@ -36,7 +36,7 @@ describe("Settings → Engines → AI provider accounts", () => {
     expect(html).toContain("Replace key");
     expect(html).toContain("Add account");
     expect(html).toContain("1 bot(s) use this account");
-    expect(html).not.toContain(">Test<");
+    expect(html.match(/>Test</g)).toHaveLength(2); // every account row: one real turn (AccountTest.test.ts)
   });
 
   it("shows the sign-in command for an account that has not signed in", () => {
@@ -93,8 +93,8 @@ describe("Settings → Engines → AI provider accounts", () => {
     // GitHub Copilot is a subscription signed in with a device code: no key link.
     expect(subscriptions).toContain("GitHub Copilot");
     expect(payPerUse).not.toContain("GitHub Copilot");
-    for (const api of ["OpenRouter", "Hugging Face", "DeepSeek", "Together AI", "Fireworks AI", "Amazon Bedrock", "Azure OpenAI", "Google Vertex AI"]) expect(payPerUse).toContain(api);
-    expect(payPerUse.match(/Billed per use by the provider/g)).toHaveLength(16);
+    for (const api of ["OpenRouter", "Hugging Face", "DeepSeek", "Together AI", "Fireworks AI", "Amazon Bedrock", "Azure OpenAI", "Google Vertex AI", "Abliteration"]) expect(payPerUse).toContain(api);
+    expect(payPerUse.match(/Billed per use by the provider/g)).toHaveLength(17);
     expect(payPerUse).not.toContain("Subscription");
   });
 
@@ -107,7 +107,7 @@ describe("Settings → Engines → AI provider accounts", () => {
     const free = renderToStaticMarkup(createElement(ProviderAccountList, { providers, billing: "free", onChanged: async () => {} }));
     const links = [...free.matchAll(/href="([^"]+)"[^>]*>Sign up free</g)].map((match) => new URL(match[1]!).hostname);
     expect(links.sort()).toEqual(["aistudio.google.com", "build.nvidia.com", "cloud.cerebras.ai", "console.groq.com", "openrouter.ai"]);
-    expect(free.match(/Free tier with the provider&#x27;s own rate limits/g)).toHaveLength(5);
+    expect(free.match(/Using free may cause data from that session to be trained on by a vendor\./g)).toHaveLength(6);
     expect(free).not.toContain("Anthropic API");
     expect(free).not.toContain("Billed per use");
   });

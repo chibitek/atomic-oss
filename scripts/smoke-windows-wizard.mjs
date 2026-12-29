@@ -343,6 +343,12 @@ try {
       const readable = typeof job.reason === "string" && job.reason.length > 0 && (job.reason === "no-installer" || Boolean(job.detail?.trim()));
       if (engine.install === "no-installer" && job.reason === "no-installer") {
         record("install", label, true, "no Windows installer: the wizard says so and offers the PowerShell command", ms);
+      } else if (engine.id === "cursor" && readable
+        && job.detail?.includes("Git for Windows (with Git Bash) is required")
+        && job.detail.includes("https://git-scm.com/download/win")) {
+        // This fixture intentionally has no Git. Cursor now requires Git Bash;
+        // require its actionable prerequisite message, not an arbitrary failure.
+        record("install", label, true, "Git Bash prerequisite reported with its installation link on this no-Git PC", ms);
       } else if (engine.install === "any" && readable) {
         record("install", label, true, `not installable here, and says why: ${job.reason}: ${job.detail ?? ""}`, ms);
       } else {

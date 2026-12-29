@@ -27,9 +27,12 @@ struct PinOrderResponse: Decodable { let pins: [PinStamp] }
 
 extension CompanionState {
     /// The movable pins (Chibi left out) in the row's current order.
-    public var movablePins: [PinRef] {
+    public var movablePins: [PinRef] { movablePins(in: homeRoster().pinned) }
+
+    /// The same for a pinned row the caller already has.
+    public func movablePins(in pinned: [HomeEntry]) -> [PinRef] {
         let chibiId = Self.chibi(in: bots.filter { $0.hidden != true })?.id
-        return homeRoster().pinned.compactMap { entry in
+        return pinned.compactMap { entry in
             switch entry.chat {
             case let .bot(bot): return bot.id == chibiId ? nil : PinRef(kind: .bot, id: bot.id)
             case let .room(room): return PinRef(kind: .room, id: room.id)

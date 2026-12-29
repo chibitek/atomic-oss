@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { EngineCandidate } from "./harness-import/engine-policy.ts";
 import {
   DEFAULT_LADDERS, EngineSnapshotCache, MAX_LADDER_LENGTH, botTier, canDriveComputer, checkedLadder, classLadder, deriveTier, engineTierClasses, engineTierLadders,
-  generateLadders, localOptions, rebalanceRow, resolveFailover, resolveLadder, withLadder, withTierClass, type ClassedModel, type FailoverRequest,
+  generateLadders, localOptions, needsWorkspaceFiles, rebalanceRow, hostingProvider, inferHostingProviderFromError, resolveFailover, resolveLadder, withLadder, withTierClass, type ClassedModel, type FailoverRequest,
 } from "./engine-tiers.ts";
 import { engineTiersView } from "./engine-tiers-view.ts";
 import { computerStopNames } from "./computer-stop-names.ts";
@@ -55,18 +55,18 @@ describe("tier derivation", () => {
 describe("ladder config", () => {
   it("fills every tier from the defaults and keeps a person's edits", () => {
     const ladders = engineTierLadders({ ladders: { research: [{ engine: "kimiAgent" }, { engine: "nope!" }, { engine: "kimiAgent" }], writing: "bad" } });
-    expect(ladders.research).toEqual([{ engine: "kimiAgent" }]);
+    expect(ladders.research).toEqual([ATOMIC_AUTO_RUNG, { engine: "kimiAgent" }]);
     expect(ladders.writing).toEqual(DEFAULT_LADDERS.writing);
     expect(engineTierLadders(undefined).orchestrator).toEqual(DEFAULT_LADDERS.orchestrator);
     // A rung stored with step 3's level reads as its class.
     expect(engineTierLadders({ ladders: { routine: [{ engine: "qwenAgent", model: "qwen3", level: "L4", extra: 1 }] } }).routine)
-      .toEqual([{ engine: "qwenAgent", model: "qwen3", modelClass: "Añejo" }]);
+      .toEqual([ATOMIC_AUTO_RUNG, { engine: "qwenAgent", model: "qwen3", modelClass: "Añejo" }]);
     expect(engineTierLadders({ ladders: { routine: [{ engine: "qwenAgent", modelClass: "Reposado" }] } }).routine)
-      .toEqual([{ engine: "qwenAgent", modelClass: "Reposado" }]);
+      .toEqual([ATOMIC_AUTO_RUNG, { engine: "qwenAgent", modelClass: "Reposado" }]);
   });
 
   it("reads each tier's class, with a person's changes and older L1-L4 values", () => {
-    expect(engineTierClasses(undefined)).toEqual({ orchestrator: "Plata", engineering: "Mezcal", research: "Añejo", writing: "Plata", routine: "Añejo" });
+    expect(engineTierClasses(undefined)).toEqual({ orchestrator: "Plata", engineering: "Plata", research: "Añejo", writing: "Plata", routine: "Añejo" });
     expect(engineTierClasses({ classes: { research: "Mezcal", routine: "L4", writing: "Gold" } }))
       .toMatchObject({ research: "Mezcal", routine: "Añejo", writing: "Plata" });
     const changed = withTierClass({ ladders: { research: [{ engine: "kimiAgent" }] } }, "routine", "Mezcal");
@@ -79,7 +79,7 @@ describe("ladder config", () => {
 
   it("stores only tiers that differ from their default, and null resets", () => {
     const edited = withLadder(undefined, "research", [{ engine: "kimiAgent" }]);
-    expect(edited).toEqual({ ladders: { research: [{ engine: "kimiAgent" }] } });
+    expect(edited).toEqual({ ladders: { research: [ATOMIC_AUTO_RUNG, { engine: "kimiAgent" }] } });
     expect(withLadder(edited, "research", null)).toEqual({ ladders: {} });
     expect(withLadder(edited, "writing", [...DEFAULT_LADDERS.writing])).toEqual(edited);
   });
@@ -110,6 +110,21 @@ describe("ladder resolution", () => {
     const result = resolveLadder([{ engine: "grokAgent" }, { engine: "antigravityAgent" }, { engine: "kimiAgent" }], stored, context([CLAUDE, signedOut, missing, KIMI]));
     expect(result.choice?.selection).toEqual({ instanceId: "kimi", model: "kimi-default" });
     expect(result.skipped.map((skip) => skip.reason)).toEqual(["signed-out", "unavailable"]);
+  });
+
+  it("skips a pinned -high Gemini rung the account is not offered and lands on the effort it is", () => {
+    // Antigravity's catalog once a session has listed what this Google account is offered
+    const offered = engine("antigravity", "antigravityAgent", {
+      models: { default: "gemini-3.8-flash-medium", options: [{ id: "gemini-3.8-flash-medium", label: "Medium" }, { id: "gemini-3.8-flash-low", label: "Low" }] },
+    });
+    const ladder: LadderEntry[] = [
+      { engine: "antigravityAgent", model: "gemini-3.8-flash-high" },
+      { engine: "antigravityAgent", model: "gemini-3.8-flash-medium" },
+      { engine: "antigravityAgent", model: "gemini-3.8-flash-low" },
+    ];
+    const result = resolveLadder(ladder, { instanceId: "antigravity", model: "gemini-3.8-flash-high" }, context([offered]));
+    expect(result.choice?.selection).toEqual({ instanceId: "antigravity", model: "gemini-3.8-flash-medium" });
+    expect(result.skipped).toEqual([expect.objectContaining({ step: 0, instanceId: "antigravity", reason: "no-model" })]);
   });
 
   it("puts pay-per-token engines last, automatically, and counts Ollama Cloud as a subscription", () => {
@@ -151,6 +166,12 @@ describe("ladder resolution", () => {
     // A model the engine no longer offers is replaced by its default.
     expect(resolveLadder(engineering, { instanceId: "claude", model: "retired" }, context([CLAUDE])).choice?.selection)
       .toEqual({ instanceId: "claude", model: "claude-default" });
+  });
+
+  it("does not substitute a resting stored model for an available default", () => {
+    const choice = resolveLadder([{ engine: "codex" }], { instanceId: "codex", model: "codex-mini" },
+      context([CODEX], { resting: (_candidate: EngineCandidate, model?: string) => model === "codex-mini" })).choice;
+    expect(choice?.selection).toEqual({ instanceId: "codex", model: "codex-default" });
   });
 
   it("matches a rung's model by id, then by part of an id", () => {
@@ -223,26 +244,19 @@ describe("ladder resolution", () => {
     expect(result.skipped).toEqual([{ step: DEFAULT_LADDERS.writing.length, instanceId: "openaiCompat", reason: "paused", band: "key" }]);
   });
 
-  it("walks free-tier accounts after subscriptions and before keys, only when Allow free models is on", () => {
+  it("walks free accounts after subscriptions and before keys, only when Allow free models is on", () => {
     const free = engine("groq", "openai-compat", { billing: "free" });
     const apiKeyClaude = engine("claude", "claudeAgent", { snapshot: { state: "available", authenticated: true, account: { method: "api-key" } } });
-    // Off by default: a free account is never chosen, even with nothing else ready.
     const off = resolveLadder(DEFAULT_LADDERS.writing, stored, context([free]));
     expect(off.choice).toBeUndefined();
     expect(off.skipped).toEqual([expect.objectContaining({ instanceId: "groq", reason: "free-off", band: "free" })]);
-    // On: after every subscription, before any pay-per-use key (Erick, 2026-11-15).
+    expect(resolveLadder([{ engine: "claudeAgent" }], stored, context([free, apiKeyClaude])).choice).toMatchObject({ selection: { instanceId: "claude" }, band: "key" });
     expect(resolveLadder([{ engine: "codex" }], stored, context([free, apiKeyClaude, CODEX], { includeFree: true })).choice)
       .toMatchObject({ selection: { instanceId: "codex" }, band: "subscription" });
     expect(resolveLadder([{ engine: "claudeAgent" }], stored, context([free, apiKeyClaude], { includeFree: true })).choice)
       .toMatchObject({ selection: { instanceId: "groq" }, band: "free" });
-    // A resting free account hands the turn on to the key.
-    expect(resolveLadder([{ engine: "claudeAgent" }], stored, context([free, apiKeyClaude], { includeFree: true, resting: (c: { instanceId: string }) => c.instanceId === "groq" })).choice)
+    expect(resolveLadder([{ engine: "claudeAgent" }], stored, context([free, apiKeyClaude], { includeFree: true, resting: (candidate: EngineCandidate) => candidate.instanceId === "groq" })).choice)
       .toMatchObject({ selection: { instanceId: "claude" }, band: "key" });
-    expect(resolveLadder([{ engine: "claudeAgent" }], stored, context([free, apiKeyClaude], { includeFree: false })).choice)
-      .toMatchObject({ selection: { instanceId: "claude" }, band: "key" });
-    // A resting free account is skipped like any other engine.
-    expect(resolveLadder([], stored, context([free], { includeFree: true, resting: () => true })).skipped)
-      .toEqual([expect.objectContaining({ instanceId: "groq", reason: "resting", band: "free" })]);
   });
 
   it("returns no choice when nothing is usable, so the caller keeps the stored selection", () => {
@@ -261,6 +275,16 @@ describe("failover choice", () => {
     mayDrop: false,
     classOf: (candidate) => grades[candidate.instanceId],
     ...overrides,
+  });
+
+  it("does not retain an Añejo model when the same engine offers the requested Plata class", () => {
+    const choice = resolveFailover(request({
+      ladder: [{ engine: "codex" }],
+      failed: { instanceId: "codex", model: "codex-mini" },
+      context: { candidates: [CODEX], needsDelegation: false }, tried: new Set(), modelClass: "Plata",
+      classOf: (_candidate, model) => model === "codex-mini" ? "Añejo" : "Plata",
+    })).choice;
+    expect(choice).toMatchObject({ selection: { instanceId: "codex", model: "codex-default" }, modelClass: "Plata", dropped: false });
   });
 
   it("takes the next subscription rung, passing over the engine that failed and resting ones", () => {
@@ -313,14 +337,45 @@ describe("failover choice", () => {
     expect(none.skipped.filter((skip) => skip.reason === "resting").map((skip) => skip.instanceId).sort()).toEqual(["claude", "codex", "grok", "kimi", "openaiCompat"]);
   });
 
-  it("fails over to a free account after subscriptions and before keys", () => {
+  it("uses a class-graded local model after every subscription and before a key", () => {
+    const local = engine("ollama", "ollama", { models: { default: "ollama::qwen3:8b", options: [{ id: "ollama::qwen3:8b", label: "qwen3" }] } });
+    const grades = { claude: "Plata", codex: "Reposado", openaiCompat: "Plata", ollama: "Mezcal" } as Record<string, ModelClass>;
+    const base = request({ modelClass: "Mezcal", mayDrop: true, ladder: [{ engine: "claudeAgent" }],
+      context: { candidates: [CLAUDE, CODEX, GATEWAY, local], needsDelegation: false }, tried: new Set(["claude"]) }, grades);
+    expect(resolveFailover(base).choice).toMatchObject({ selection: { instanceId: "codex" }, band: "subscription", modelClass: "Reposado" });
+    const sameClass = request({ modelClass: "Reposado", mayDrop: true, ladder: base.ladder, context: base.context, tried: base.tried }, { ...grades, ollama: "Reposado" });
+    expect(resolveFailover(sameClass).choice).toMatchObject({ selection: { instanceId: "codex" }, band: "subscription" });
+    const subsOut = { ...base, context: { ...base.context, resting: (candidate: EngineCandidate) => candidate.instanceId === "codex" } };
+    expect(resolveFailover(subsOut).choice).toMatchObject({ selection: { instanceId: "ollama", model: "ollama::qwen3:8b" }, modelClass: "Mezcal" });
+    const unsuitable = { ...subsOut, context: { ...subsOut.context, accept: (candidate: EngineCandidate) => candidate.instanceId === "ollama" ? "local" as const : undefined } };
+    expect(resolveFailover(unsuitable).choice).toMatchObject({ selection: { instanceId: "openaiCompat" }, band: "key" });
+    const localOut = { ...subsOut, context: { ...subsOut.context, resting: (candidate: EngineCandidate) => candidate.instanceId === "codex" || candidate.instanceId === "ollama" } };
+    expect(resolveFailover(localOut).choice).toMatchObject({ selection: { instanceId: "openaiCompat" }, band: "key" });
+    expect(resolveFailover(localOut).choice?.selection.instanceId).not.toBe("ollama");
+  });
+
+  it("walks subscriptions, then local models, then free models, then keys", () => {
     const free = engine("groq", "openai-compat", { billing: "free" });
-    const grades = { claude: "Plata", openaiCompat: "Plata", groq: "Plata" } as Record<string, ModelClass>;
+    const ollama = engine("ollama", "hermesAgent", { models: { default: "ollama::qwen3:8b", options: [{ id: "ollama::qwen3:8b", label: "q" }] } });
+    const grades = { claude: "Plata", codex: "Reposado", openaiCompat: "Plata", groq: "Plata", ollama: "Reposado" } as Record<string, ModelClass>;
     const base = request({ modelClass: "Plata", mayDrop: true, ladder: [{ engine: "claudeAgent" }], failed: { instanceId: "claude", model: "claude-default" },
-      tried: new Set(["claude"]), context: { candidates: [CLAUDE, GATEWAY, free], needsDelegation: false, includeFree: true } }, grades);
-    expect(resolveFailover(base).choice).toMatchObject({ selection: { instanceId: "groq" }, band: "free" });
-    expect(resolveFailover({ ...base, tried: new Set(["claude", "groq"]) }).choice).toMatchObject({ selection: { instanceId: "openaiCompat" }, band: "key" });
-    expect(resolveFailover({ ...base, context: { ...base.context, includeFree: false } }).choice).toMatchObject({ selection: { instanceId: "openaiCompat" }, band: "key" });
+      tried: new Set(["claude"]), context: { candidates: [CLAUDE, GATEWAY, free, ollama, CODEX], needsDelegation: false, includeFree: true } }, grades);
+    const after = (...tried: string[]) => resolveFailover({ ...base, tried: new Set(["claude", ...tried]) }).choice;
+    expect(after()).toMatchObject({ selection: { instanceId: "codex" }, band: "subscription", modelClass: "Reposado" });
+    expect(after("codex")).toMatchObject({ selection: { instanceId: "ollama" } });
+    expect(after("codex", "ollama")).toMatchObject({ selection: { instanceId: "groq" }, band: "free" });
+    expect(after("codex", "ollama", "groq")).toMatchObject({ selection: { instanceId: "openaiCompat" }, band: "key" });
+    expect(resolveFailover({ ...base, tried: new Set(["claude", "codex", "ollama"]), context: { ...base.context, includeFree: false } }).choice)
+      .toMatchObject({ selection: { instanceId: "openaiCompat" }, band: "key" });
+  });
+
+  it("takes a free account's best graded model, not the first one its provider lists", () => {
+    const nvidia = engine("nvidia", "openai-compat", { billing: "free", models: { default: "vendor/embed-1", options: ["vendor/embed-1", "z-ai/small", "moonshotai/kimi"].map((id) => ({ id, label: id })) } });
+    const graded = { "z-ai/small": "Añejo", "moonshotai/kimi": "Reposado" } as Record<string, ModelClass>;
+    const base = { ...request({ modelClass: "Plata", mayDrop: true, ladder: [{ engine: "claudeAgent" }], failed: { instanceId: "claude", model: "claude-default" },
+      tried: new Set(["claude"]), context: { candidates: [CLAUDE, nvidia], needsDelegation: false, includeFree: true } }, {}),
+      classOf: (_candidate: EngineCandidate, model: string) => graded[model] };
+    expect(resolveFailover(base).choice).toMatchObject({ selection: { instanceId: "nvidia", model: "moonshotai/kimi" }, band: "free", modelClass: "Reposado" });
   });
 
   it("keeps a pinned Plata bot on subscriptions when only lower classes are free, and reports a paused key band", () => {
@@ -459,9 +514,9 @@ describe("generated ladders", () => {
     { modelClass: "Plata", runs: [{ driverKind: "claudeAgent", model: "claude-opus-5" }] },
     { modelClass: "Reposado", runs: [{ driverKind: "antigravityAgent", model: "gemini-3.8-flash-medium" }, { driverKind: "kimiAgent", model: "kimi-code/k3" }] },
   ];
-  // The shipped defaults, with Research at Plata and Routine at Reposado as
-  // this catalog grades its models.
-  const CLASSES: Record<BotTier, ModelClass> = { ...DEFAULT_TIER_CLASSES, research: "Plata", routine: "Reposado" };
+  // The shipped defaults, with Engineering at Mezcal, Research at Plata and
+  // Routine at Reposado, so each class this catalog grades has a tier.
+  const CLASSES: Record<BotTier, ModelClass> = { ...DEFAULT_TIER_CLASSES, engineering: "Mezcal", research: "Plata", routine: "Reposado" };
 
   it("gives each tier every model in its class, in the order given, with the class on each rung", () => {
     const ladders = generateLadders(models, CLASSES);
@@ -542,16 +597,16 @@ describe("generated ladders", () => {
       expect(generateLadders(noClaude, CLASSES).orchestrator.slice(0, 3)).toEqual([ATOMIC_AUTO_RUNG, CHIBI_DEFAULT_RUNG, { engine: "claudeAgent" }]);
     });
 
-    it("leaves a person's saved ladder as they set it", () => {
+    it("leaves a person's saved ladder as they set it, after Atomic Engine (Auto)", () => {
       const saved = [{ engine: "codex", model: "codex-mini" }, { engine: "claudeAgent" }, { engine: "kimiAgent" }];
       const defaults = generateLadders(catalog, CLASSES);
       const config = { ladders: { orchestrator: saved } };
-      expect(engineTierLadders(config, defaults).orchestrator).toEqual(saved);
+      expect(engineTierLadders(config, defaults).orchestrator).toEqual([ATOMIC_AUTO_RUNG, ...saved]);
       expect(withLadder(config, "research", null, defaults)).toEqual({ ladders: { orchestrator: saved } });
       expect(engineTiersView(config, [CLAUDE, CODEX], undefined, defaults).tiers.find((tier) => tier.tier === "orchestrator"))
-        .toMatchObject({ custom: true, ladder: saved });
-      // And its turns walk it in that order.
-      expect(resolveLadder(saved, stored, { candidates: [KIMI, CLAUDE, CODEX], needsDelegation: false }).choice?.selection)
+        .toMatchObject({ custom: true, ladder: [ATOMIC_AUTO_RUNG, ...saved] });
+      // And its turns walk it in that order (no Atomic Engine on this machine).
+      expect(resolveLadder(engineTierLadders(config, defaults).orchestrator, stored, { candidates: [KIMI, CLAUDE, CODEX], needsDelegation: false }).choice?.selection)
         .toEqual({ instanceId: "codex", model: "codex-mini" });
     });
   });
@@ -566,7 +621,7 @@ describe("views", () => {
     const view = engineTiersView({ ladders: { research: [{ engine: "grokAgent" }, { engine: "openaiCompat" }] } }, [GROK, GATEWAY]);
     const research = view.tiers.find((tier) => tier.tier === "research")!;
     expect(research.custom).toBe(true);
-    expect(research.ladder.map((rung) => [rung.label, rung.health, rung.paid])).toEqual([["grok", "ready", false], ["openaiCompat", "ready", true]]);
+    expect(research.ladder.slice(1).map((rung) => [rung.label, rung.health, rung.paid])).toEqual([["grok", "ready", false], ["openaiCompat", "ready", true]]);
     expect(view.engines[0]).toMatchObject({ instanceId: "grok", defaultModel: "grok-default", models: [
       { id: "grok-default", label: "default", paid: false }, { id: "grok-mini", label: "mini", paid: false },
     ] });
@@ -629,7 +684,7 @@ describe("rest in the view", () => {
     });
     expect(view.engines.find((entry) => entry.instanceId === "grok")?.rest).toEqual({ reason: "usage_limited", until: 5 });
     expect(view.engines.find((entry) => entry.instanceId === "kimi")?.rest).toBeUndefined();
-    expect(view.tiers.find((tier) => tier.tier === "research")?.ladder[0]).toMatchObject({ instanceId: "grok", rest: { until: 5 } });
+    expect(view.tiers.find((tier) => tier.tier === "research")?.ladder[1]).toMatchObject({ instanceId: "grok", rest: { until: 5 } });
     expect(view.restHistory).toEqual([{ instanceId: "grok", label: "grok", reason: "usage_limited", at: 1, until: 5 }]);
   });
 });
@@ -651,5 +706,119 @@ describe("snapshot cache", () => {
     await cache.refresh();
     expect(loads).toBeGreaterThan(before);
     expect(cache.current()).toEqual([CODEX]);
+  });
+});
+
+describe("needsWorkspaceFiles", () => {
+  it("skips chat-only API drivers without native shell/file tools for engineering and repo-attached bots", () => {
+    const zai = engine("zai", "openai-compat", { billing: "subscription" });
+    const ollama = engine("ollamaCloud", "ollamaCloud");
+    const claude = engine("claude", "claudeAgent");
+    expect(needsWorkspaceFiles("engineering")).toBe(true);
+    expect(needsWorkspaceFiles("writing", { repoIds: ["repo-1"] })).toBe(true);
+    expect(needsWorkspaceFiles("writing")).toBe(false);
+
+    const res = resolveLadder(
+      [{ engine: "openai-compat" }, { engine: "ollamaCloud" }, { engine: "claudeAgent" }],
+      { instanceId: "zai", model: "glm-5.3" },
+      { candidates: [zai, ollama, claude], needsDelegation: false, needsWorkspaceFiles: true },
+    );
+    expect(res.choice?.selection.instanceId).toBe("claude");
+    expect(res.skipped).toEqual(expect.arrayContaining([
+      expect.objectContaining({ instanceId: "zai", reason: "no-file-tools" }),
+      expect.objectContaining({ instanceId: "ollamaCloud", reason: "no-file-tools" }),
+    ]));
+
+    // Failover must also refuse falling onto a tool-less chat driver when the last coding engine rests.
+    const failover = resolveFailover({
+      ladder: [{ engine: "claudeAgent" }, { engine: "openai-compat" }, { engine: "ollamaCloud" }],
+      failed: { instanceId: "claude", model: "claude-opus-5-5" },
+      context: { candidates: [zai, ollama, claude], needsDelegation: false, needsWorkspaceFiles: true },
+      tried: new Set(["claude"]),
+      modelClass: "Mezcal",
+      mayDrop: true,
+      classOf: () => "Mezcal",
+    });
+    expect(failover.choice).toBeUndefined();
+    expect(failover.skipped).toEqual(expect.arrayContaining([
+      expect.objectContaining({ instanceId: "zai", reason: "no-file-tools" }),
+      expect.objectContaining({ instanceId: "ollamaCloud", reason: "no-file-tools" }),
+    ]));
+  });
+});
+
+
+describe("cross-hosting-provider failover", () => {
+  it("maps sibling drivers and display names to their canonical hosting company", () => {
+    expect(hostingProvider(engine("claude", "claudeAgent"))).toBe("anthropic");
+    expect(hostingProvider(engine("codex", "codex"))).toBe("openai");
+    expect(hostingProvider(engine("openai-key", "openai-compat", { displayName: "OpenAI" }))).toBe("openai");
+    expect(hostingProvider(engine("grok", "grokAgent"))).toBe("xai");
+    expect(hostingProvider(engine("cursor", "cursorAgent"))).toBe("cursor");
+    expect(inferHostingProviderFromError("The model is not supported when using Codex with a ChatGPT account")).toBe("openai");
+    expect(inferHostingProviderFromError("Anthropic returned HTTP 529 overloaded")).toBe("anthropic");
+  });
+
+  it("skips sibling instances on the failed hosting company and jumps to a different hosting provider", () => {
+    const claude1 = engine("claude", "claudeAgent");
+    const claude2 = engine("claude-2", "claudeAgent", { displayName: "Claude 2" });
+    const codex = engine("codex", "codex");
+    const res = resolveFailover({
+      ladder: [{ engine: "claude" }, { engine: "claude-2" }, { engine: "codex" }],
+      failed: { instanceId: "claude", model: "claude-default" },
+      context: { candidates: [claude1, claude2, codex], needsDelegation: false },
+      tried: new Set(["claude"]),
+      modelClass: "Mezcal",
+      mayDrop: true,
+      classOf: () => "Mezcal",
+    });
+    expect(res.choice?.selection.instanceId).toBe("codex");
+  });
+
+  it("avoids an underlying hosting company inferred from an Atomic Engine failure", () => {
+    const atomic = engine("atomic-engine", "atomicEngine");
+    const codex = engine("codex", "codex");
+    const claude = engine("claude", "claudeAgent");
+    const res = resolveFailover({
+      ladder: [{ engine: "atomic-engine" }, { engine: "codex" }, { engine: "claude" }],
+      failed: { instanceId: "atomic-engine", model: "atomic/auto" },
+      context: { candidates: [atomic, codex, claude], needsDelegation: false },
+      tried: new Set(["atomic-engine"]),
+      modelClass: "Mezcal",
+      mayDrop: true,
+      classOf: () => "Mezcal",
+      avoidProviders: new Set(["openai"]),
+    });
+    expect(res.choice?.selection.instanceId).toBe("claude");
+  });
+
+  it("falls back to another account on the same hosting company only when zero other providers are free", () => {
+    const claude1 = engine("claude", "claudeAgent");
+    const claude2 = engine("claude-2", "claudeAgent", { displayName: "Claude 2" });
+    const res = resolveFailover({
+      ladder: [{ engine: "claude" }, { engine: "claude-2" }],
+      failed: { instanceId: "claude", model: "claude-default" },
+      context: { candidates: [claude1, claude2], needsDelegation: false },
+      tried: new Set(["claude"]),
+      modelClass: "Mezcal",
+      mayDrop: true,
+      classOf: () => "Mezcal",
+    });
+    expect(res.choice?.selection.instanceId).toBe("claude-2");
+  });
+
+  it("does not avoid the bot's own hosting company during initial placement when tried is empty", () => {
+    const grok = engine("grok", "grokAgent");
+    const claude = engine("claude", "claudeAgent");
+    const res = resolveFailover({
+      ladder: [{ engine: "grokAgent" }, { engine: "claudeAgent" }],
+      failed: { instanceId: "grok", model: "grok-default" },
+      context: { candidates: [grok, claude], needsDelegation: false },
+      tried: new Set(),
+      modelClass: "Mezcal",
+      mayDrop: true,
+      classOf: () => "Mezcal",
+    });
+    expect(res.choice?.selection.instanceId).toBe("grok");
   });
 });

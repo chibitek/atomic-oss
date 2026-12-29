@@ -8,12 +8,13 @@ import type {
   SendTurnInput,
 } from "../contracts.ts";
 import { newEventId, newId } from "../contracts.ts";
+import { ownChatStop } from "../../shared/god-mode-run.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { toolDetailPreview } from "../tool-summary.ts";
 import { ChatToolSessionError, mountChatTools, type ChatToolDefinition, type ChatToolSession, type ChatToolResult } from "./chat-mcp-tools.ts";
-import { assertImageTransport, chatImageBudget, chatToolImages, chatUserContent, type ChatContentPart } from "./chat-images.ts";
+import { assertImageTransport, chatImageBudget, chatToolImages, chatUserContent, dropOldScreenshots, type ChatContentPart } from "./chat-images.ts";
 import { createChatToolApproval } from "./chat-tool-approval.ts";
-import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, MAX_CHAT_TOOL_CALLS, chatUsage, object, providerError, type ChatToolCall, type CompletionJson } from "./openai-chat-protocol.ts";
+import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, chatTurnLimits, chatUsage, object, providerError, type ChatToolCall, type CompletionJson } from "./openai-chat-protocol.ts";
 import { hasImageParts, learnTextOnly, sendableMessages } from "./chat-text-only.ts";
 import { appendNative } from "./native.ts";
 import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS } from "./retry.ts";
@@ -322,6 +323,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         ...base(turn.threadId, turnId), type: "request.opened", requestType: "permission",
         requestId: ask.id, tool: ask.tool, summary: ask.summary, allowSession: false,
         ...(ask.mcpTool ? { mcpTool: ask.mcpTool } : {}),
+        ...(ask.stop ? { stop: ask.stop } : {}),
       }),
       resolved: (ask, allowed, source) => emit({
         ...base(turn.threadId, turnId), type: "request.resolved", requestId: ask.id,
@@ -342,12 +344,14 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       let ok = false;
       let stopReason: string | null = null;
       let failure: string | undefined;
-      let toolFailed = false;
       const denials: string[] = [];
       const seenCalls = new Set<string>();
       try {
         tools = await mountChatTools(options.tools === false ? undefined : turn.integrations, abort.signal, options.computerUse);
-        for (let round = 0; round < 16; round++) {
+        const { computer, localComputer, browser } = turn.integrations ?? {};
+        const limits = chatTurnLimits(Boolean(options.computerUse && (computer || localComputer || browser)));
+        const screenshots: OpenAIChatMessage[] = [];
+        for (let round = 0; round < limits.rounds; round++) {
           abort.signal.throwIfAborted();
           native("out", options.nativeLog.outgoing(turn, messages, model));
           let attempt = 0;
@@ -417,10 +421,9 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             if (completion.finishReason && completion.finishReason !== "stop") {
               throw new ChatProtocolError(`provider did not finish the response (${completion.finishReason})`);
             }
-            if (toolFailed) {
-              stopReason = "tool_error";
-              throw new ChatProtocolError("One or more tool operations failed or were denied. See the tool results; the final response is not an execution receipt.");
-            }
+            // A tool that failed or was denied says so in its own result, and
+            // the model answered knowing it: the turn is done. A finished turn
+            // is never rerun, and turn.completed still lists the denials.
             ok = true;
             break;
           }
@@ -430,7 +433,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             if (seenCalls.has(call.id)) throw new ChatProtocolError("provider reused a tool-call ID; refusing to repeat an operation");
             seenCalls.add(call.id);
           }
-          if (seenCalls.size > MAX_CHAT_TOOL_CALLS) throw new ChatProtocolError("tool-call limit reached");
+          if (seenCalls.size > limits.toolCalls) throw new ChatProtocolError("tool-call limit reached");
           messages.push({ role: "assistant", content: completion.text || null, tool_calls: completion.toolCalls,
             ...(completion.protocolReasoning ? { reasoning_content: completion.protocolReasoning } : {}),
             ...(completion.protocolReasoningDetails.length ? { reasoning_details: completion.protocolReasoningDetails } : {}),
@@ -443,18 +446,20 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             let fatal: Error | undefined;
             try {
               let args: unknown;
-              try { args = JSON.parse(call.function.arguments); }
+              const rawArguments = call.function.arguments.trim() ? call.function.arguments : "{}";
+              try { args = JSON.parse(rawArguments); }
               catch { throw new ChatProtocolError("tool arguments are not complete JSON"); }
               if (!object(args)) throw new ChatProtocolError("tool arguments must be a JSON object");
               tools.validate(call.function.name, args);
               const inputPreview = preview(args);
+              const stop = turn.approvalMode === "full" ? ownChatStop(call.function.name, args, turn.cwd) ?? undefined : undefined;
               // Full access is the person's explicit grant to answer every
               // prompt. This runtime has no provider reviewer to hand it to,
               // so it is honoured here: without it every single tool call on
               // an OpenAI-compatible engine stops for a card, and a Chief's
               // delegated Full access cannot help either.
-              const allowed = (turn.approvalMode !== "plan" || tools.planReadOnly?.(call.function.name) === true) && (turn.approvalMode === "full"
-                || await approval.ask(call.function.name, inputPreview ?? "This tool has no arguments.", tools.customTool?.(call.function.name)));
+              const allowed = (turn.approvalMode !== "plan" || tools.planReadOnly?.(call.function.name) === true) && ((turn.approvalMode === "full" && !stop)
+                || await approval.ask(call.function.name, inputPreview ?? "This tool has no arguments.", tools.customTool?.(call.function.name), stop));
               abort.signal.throwIfAborted();
               emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id,
                 title: call.function.name, ...(inputPreview ? { input: inputPreview } : {}),
@@ -484,17 +489,21 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             const text = safeText(result.text);
             const output = preview({ ok: result.ok, result: text });
             emit({ ...base(turn.threadId, turnId), type: "item.completed", itemType: "tool", itemId: call.id, ok: result.ok, output });
-            if (!result.ok) toolFailed = true;
             messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: result.ok, result: text }) });
             screenshotParts.push(...chatToolImages(call.id, result.images));
             abort.signal.throwIfAborted();
             if (fatal) throw fatal;
           }
-          if (screenshotParts.length) messages.push({ role: "user", content: screenshotParts });
+          if (screenshotParts.length) {
+            const batch: OpenAIChatMessage = { role: "user", content: screenshotParts };
+            messages.push(batch);
+            screenshots.push(batch);
+            retainImages.release(dropOldScreenshots(screenshots));
+          }
         }
         if (!ok) throw new ChatProtocolError("model-call limit reached before a final response");
       } catch (value) {
-        stopReason = abort.signal.aborted ? "interrupted" : stopReason ?? "error";
+        stopReason = abort.signal.aborted ? "interrupted" : "error";
         failure = safeText(asError(value).message).slice(0, 2_000);
       } finally {
         approval.close();

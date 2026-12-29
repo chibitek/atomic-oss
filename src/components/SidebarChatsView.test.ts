@@ -11,7 +11,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: fixture.dispatch }) };
 });
 
-import { ConversationRow, PINNED_GRID_LIMIT, SidebarChatsView } from "./SidebarChatsView";
+import { ConversationRow, conversationSections, PINNED_GRID_LIMIT, SidebarChatsView } from "./SidebarChatsView";
 
 const bot = (id: string, overrides: Partial<Bot> = {}): Bot => ({
   id, threadId: `${id}-1`, name: id[0]!.toUpperCase() + id.slice(1), title: "", description: "",
@@ -100,7 +100,8 @@ describe("Chats view conversation list", () => {
     fixture.state.groups = [room("launch", ["atlas"], { tasks: [{ threadId: "launch-t1", title: "Kickoff", createdAt: 1, updatedAt: 30, lastPreview: "Ship it", lastRole: "user" }] })];
     const markup = render();
     const rows = [...markup.matchAll(/data-sidebar-conversation-row="([^"]+)"/g)].map((match) => match[1]);
-    expect(rows).toEqual(["atlas", "launch", "scout"]);
+    // bots first, then group chats, each newest first (feedback 6f920dc6)
+    expect(rows).toEqual(["atlas", "scout", "launch"]);
     expect(markup).toContain('data-conversation-thread="atlas-2"');
     expect(markup).toContain("Waiting on you");
     expect(markup).not.toContain("bg-warning/10");
@@ -111,6 +112,70 @@ describe("Chats view conversation list", () => {
     // per-thread rows and their hover action are gone
     expect(markup).not.toContain("Approve deploy");
     expect(markup).not.toContain("New conversation with");
+  });
+
+  it("compact density makes the list visibly tighter than comfortable (feedback 2efa47b6)", () => {
+    fixture.state.bots = [
+      bot("atlas", { tasks: [{ threadId: "atlas-1", title: "Plan", createdAt: 1, updatedAt: 20, lastPreview: "Drafted the plan", lastRole: "bot" }] }),
+      bot("muse", { activity: "waiting-on-you", tasks: [{ threadId: "muse-1", title: "Review", createdAt: 1, updatedAt: 10, lastPreview: "Needs a call", lastRole: "bot" }] }),
+      bot("quiet", { unread: true, tasks: [{ threadId: "quiet-1", title: "Notes", createdAt: 1, updatedAt: 5, lastPreview: "Saved notes", lastRole: "bot" }] }),
+    ];
+    const comfortable = render({ density: "comfortable" });
+    const compact = render({ density: "compact" });
+    expect(comfortable).not.toBe(compact);
+    // comfortable keeps the 40px avatar, the roomy padding and the last message
+    expect(comfortable).toContain("py-2");
+    expect(comfortable).toContain(">Drafted the plan<");
+    // compact: 30px avatars, tighter rows, no last message for a quiet chat
+    expect(compact).toContain("py-1");
+    expect(compact).not.toContain("py-2");
+    expect(compact).not.toContain(">Drafted the plan<");
+    expect(compact).not.toContain(">Saved notes<");
+    expect(compact).toContain(`width="30px"`);
+    // a chat that needs the person still says so, and unread keeps its dot
+    expect(compact).toContain("Waiting on you");
+    expect(compact).toContain("data-unread-dot");
+    expect(compact).toContain('aria-label="Quiet · Saved notes · Unread"');
+  });
+
+  it("keeps bots and group chats apart under their own headings (feedback 6f920dc6)", () => {
+    fixture.state.bots = [
+      bot("atlas", { tasks: [{ threadId: "atlas-1", title: "Plan", createdAt: 1, updatedAt: 10 }] }),
+      bot("scout", { tasks: [{ threadId: "scout-1", title: "Scan", createdAt: 1, updatedAt: 30 }] }),
+    ];
+    fixture.state.groups = [room("launch", ["atlas", "scout"], { tasks: [{ threadId: "launch-t1", title: "Kickoff", createdAt: 1, updatedAt: 50 }] })];
+    const markup = render();
+    expect(markup).toContain('data-sidebar-chats-section="bot"');
+    expect(markup).toContain('data-sidebar-chats-section="room"');
+    expect(markup).toContain(">Bots<");
+    expect(markup).toContain(">Group chats<");
+    const rows = [...markup.matchAll(/data-sidebar-conversation-row="([^"]+)"/g)].map((match) => match[1]);
+    // the group chat is the newest conversation but still sits under its own heading
+    expect(rows).toEqual(["scout", "atlas", "launch"]);
+    expect(markup.indexOf(">Bots<")).toBeLessThan(markup.indexOf('data-sidebar-conversation-row="scout"'));
+    expect(markup.indexOf('data-sidebar-conversation-row="atlas"')).toBeLessThan(markup.indexOf(">Group chats<"));
+    expect(markup.indexOf(">Group chats<")).toBeLessThan(markup.indexOf('data-sidebar-conversation-row="launch"'));
+  });
+
+  it("shows no headings when only one kind of conversation exists", () => {
+    fixture.state.bots = [bot("atlas"), bot("scout")];
+    const markup = render();
+    expect(markup).not.toContain(">Bots<");
+    expect(markup).not.toContain(">Group chats<");
+    expect(markup).toContain('aria-label="Conversations"');
+    expect(conversationSections([])).toEqual([]);
+  });
+
+  it("the avatars-only rail puts a divider between bots and group chats", () => {
+    fixture.state.bots = [bot("atlas")];
+    fixture.state.groups = [room("launch", ["atlas"])];
+    const markup = render({ density: "icons" });
+    const rows = [...markup.matchAll(/data-sidebar-conversation-row="([^"]+)"/g)].map((match) => match[1]);
+    expect(rows).toEqual(["atlas", "launch"]);
+    expect(markup).toContain("data-sidebar-chats-divider");
+    expect(render({ density: "icons", query: "" })).toBe(markup);
+    fixture.state.groups = [];
+    expect(render({ density: "icons" })).not.toContain("data-sidebar-chats-divider");
   });
 
   it("shows a working indicator for a bot with any working thread", () => {

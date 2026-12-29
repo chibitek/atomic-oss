@@ -27,6 +27,11 @@ describe("answerResponse", () => {
     // a card that says "Yes" rather than "Allow" still lets the action run
     expect(answerResponse({ tool: "Bash" }, "Yes")).toEqual({ behavior: "allow" });
   });
+
+  it("an Adobe edit's Keep lets it stand and Revert refuses it", () => {
+    expect(answerResponse({ tool: "adobe_edit_result" }, "Keep")).toEqual({ behavior: "allow" });
+    expect(answerResponse({ tool: "adobe_edit_result" }, "Revert")).toEqual({ behavior: "deny" });
+  });
 });
 
 describe("dismissResponse", () => {

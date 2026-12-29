@@ -31,6 +31,12 @@ final class HomeQuickActions {
 /// SwiftUI has no quick-action hook, so a scene delegate catches both cases:
 /// a cold launch (the item arrives with the scene) and a running app.
 final class AtomicAppDelegate: NSObject, UIApplicationDelegate {
+    /// iOS hands a waiting Bluetooth connection back only to an app that asks for it during launch.
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        MainActor.assumeIsolated { PocketChibiDevices.shared.start() }
+        return true
+    }
+
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if let item = options.shortcutItem {

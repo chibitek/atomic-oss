@@ -13,6 +13,9 @@ import {
 } from "./bundle-process-sweep.mjs";
 
 const RES = "/Applications/Atomic.app/Contents/Resources";
+// The sweep reads a POSIX ps table and matches POSIX paths; on Windows it
+// lists no processes at all, and these macOS fixtures do not resolve there.
+const posixOnly = { skip: process.platform === "win32" && "POSIX ps sweep; Windows lists no processes" };
 const roots = desktopBundleSweepRoots(RES, "darwin");
 
 // Modelled on the 2026-09-25 stuck update: a detached agent-browser daemon
@@ -44,12 +47,12 @@ test("parses ps rows, keeping paths with spaces intact", () => {
   });
 });
 
-test("the quit sweep takes every browser-engine process of this bundle and nothing else", () => {
+test("the quit sweep takes every browser-engine process of this bundle and nothing else", posixOnly, () => {
   const picked = selectBundleProcesses(parseProcessTable(TABLE), { roots: roots.browser, selfPid: 500 });
   assert.deepEqual(picked.map((row) => row.pid), [700, 701, 702, 800]);
 });
 
-test("the launch sweep takes only orphans: parent gone, from this bundle", () => {
+test("the launch sweep takes only orphans: parent gone, from this bundle", posixOnly, () => {
   const picked = selectBundleProcesses(parseProcessTable(TABLE), { roots: roots.orphans, orphansOnly: true, selfPid: 500 });
   // 800 still has its server; 951 is the live cua-driver; 960/991 only share
   // a name prefix; mcp-server.js belongs to an external Claude Code session.
@@ -63,7 +66,7 @@ test("never selects this process or pid 1, and no roots means nothing", () => {
   assert.ok(!self.some((row) => row.pid === 700));
 });
 
-test("groups are signalled only when their leader is ours and not our own group", () => {
+test("groups are signalled only when their leader is ours and not our own group", posixOnly, () => {
   const rows = parseProcessTable(TABLE);
   const picked = selectBundleProcesses(rows, { roots: roots.browser, selfPid: 500 });
   // 700 leads its own group (covers 701, 702); 800 lives in the server's group 510.
@@ -112,7 +115,7 @@ test("terminateProcessesSync stops everything for exit handlers", () => {
   assert.equal(fake.alive.size, 0);
 });
 
-test("sweeps list, select and terminate; failures never throw", async () => {
+test("sweeps list, select and terminate; failures never throw", posixOnly, async () => {
   const seen = [];
   const logs = [];
   const result = await sweepBundleProcesses({
@@ -145,7 +148,7 @@ test("sweeps list, select and terminate; failures never throw", async () => {
   assert.deepEqual(sync.signalled, [700, 701, 702, 800]);
 });
 
-test("desktop roots: browser engine everywhere, cua-driver on macOS", () => {
+test("desktop roots: browser engine everywhere, cua-driver on macOS", posixOnly, () => {
   assert.deepEqual(desktopBundleSweepRoots(null), { browser: [], cua: [], orphans: [] });
   assert.equal(desktopBundleSweepRoots(RES, "linux").cua.length, 0);
   assert.deepEqual(roots.cua, [{ path: `${RES}/cua-driver`, kind: "file" }]);

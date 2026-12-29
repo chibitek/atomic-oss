@@ -29,7 +29,9 @@ export function answerResponse(card: CardKind, answer: string): CardResponse {
   // A permission card's own options are Allow / Deny / Always allow; the
   // grant behind "always" is written separately, so anything that is not a
   // refusal lets this one action through.
-  return { behavior: answer === "Deny" ? "deny" : "allow" };
+  // An Adobe edit's result card answers Keep or Revert; Revert is its
+  // refusal (server/peer-approval.ts requestAdobeEditResult).
+  return { behavior: answer === "Deny" || answer === "Revert" ? "deny" : "allow" };
 }
 
 /** The response for closing a card with its X. */

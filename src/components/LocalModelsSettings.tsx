@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { LocalModelMemoryRow } from "./LocalModelMemorySettings";
+import { LocalModelSettingsRows } from "./LocalModelMemorySettings";
 import { OllamaSetupButton } from "./OllamaSetupButton";
 import { Card } from "./SettingsPrimitives";
 
@@ -36,7 +36,7 @@ export interface InstalledLocalModel {
 export interface LocalModelsListing {
   ollama: { state: "running" | "stopped" | "missing"; version?: string; models: InstalledLocalModel[]; error?: string; downloadUrl: string };
   others: Array<{ label: string; models: string[] }>;
-  memoryBytes: number;
+  memoryBytes: number; runsOtherServices: boolean;
 }
 
 export interface PullState {
@@ -343,7 +343,7 @@ export function LocalModelsView({
           ))}
         </div>
       )}
-      <LocalModelMemoryRow />
+      <LocalModelSettingsRows runsOtherServices={listing?.runsOtherServices} />
     </Card>
   );
 }

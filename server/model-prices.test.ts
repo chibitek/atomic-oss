@@ -10,6 +10,7 @@ const OFFICIAL = [
   "https://platform.minimax.io/",
   "https://openrouter.ai/",
   "https://api-docs.deepseek.com/",
+  "https://docs.abliteration.ai/",
 ];
 
 describe("built-in list prices", () => {
@@ -32,6 +33,8 @@ describe("built-in list prices", () => {
     expect(listPriceFor("gpt-5.5")).toEqual({ inputPerMillion: 5, cachedInputPerMillion: 0.5, outputPerMillion: 30 });
     expect(listPriceFor("gemini-3.8-flash-high", new Date("2026-12-31T23:00:00Z"))?.inputPerMillion).toBe(0.75);
     expect(listPriceFor("gemini-3.8-flash", new Date("2027-01-01T00:00:00Z"))).toEqual({ inputPerMillion: 1.5, cachedInputPerMillion: 0.15, outputPerMillion: 7.5 });
+    expect(listPriceFor("arlen-1")).toEqual({ inputPerMillion: 3, cachedInputPerMillion: 0.3, outputPerMillion: 10 });
+    expect(listPriceFor("abliterated-model-large-flash-v2")).toEqual({ inputPerMillion: 1, cachedInputPerMillion: 0.1, outputPerMillion: 2 });
   });
 
   it("leaves models without a published price unpriced rather than guessing from a sibling", () => {

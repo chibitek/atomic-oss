@@ -6,6 +6,8 @@
 //   GET    /api/accounts/connect/:id       that session's progress (the UI polls it)
 //   DELETE /api/accounts/connect/:id       cancel it
 //   POST   /api/accounts/apple/families    { family } → ask macOS for one Apple family and turn it on
+//   POST   /api/accounts/apple/sign-in     { appleId, password } → where there is no Mac helper: check an app-specific
+//                                          password with iCloud and keep it
 //   DELETE /api/accounts/:accountId        forget an account and take it off every bot
 // Admin-scoped (request-auth.ts does not open these to clients) and refused
 // to a bot's internal capability. No response ever carries a token.
@@ -31,6 +33,8 @@ export interface AccountRouteDeps {
     /** Ask macOS for the family; on yes, turn it on. Resolves to an error
      * sentence when macOS said no or the helper could not ask. */
     turnOn(family: AccountToolFamily): Promise<string | null>;
+    /** Sign in to iCloud with an app-specific password; resolves to why not. */
+    signIn?(appleId: string, password: string): Promise<string | null>;
     /** Forget the record. False when there was none. */
     remove(): boolean;
   };
@@ -63,6 +67,20 @@ export function createAccountRoutes(deps: AccountRouteDeps): RouteHandler {
       const body = (await readBody(req).catch(() => null)) as { family?: unknown } | null;
       if (!isAccountToolFamily("apple", body?.family)) return json(res, 400, { error: "family must be an Apple family" });
       const refused = await deps.apple.turnOn(body.family);
+      if (refused) return json(res, 409, { error: refused });
+      return json(res, 200, status());
+    }
+
+    if (path === "/api/accounts/apple/sign-in") {
+      if (method !== "POST") return json(res, 405, { error: "method not allowed" });
+      if (!deps.apple?.signIn) return json(res, 404, { error: "This computer uses the Mac's own calendars, so there is nothing to sign in to." });
+      // JSON only, so a form posted from another page cannot sign in here.
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+      const body = (await readBody(req).catch(() => null)) as { appleId?: unknown; password?: unknown } | null;
+      if (typeof body?.appleId !== "string" || typeof body.password !== "string" || body.appleId.length > 320 || body.password.length > 256) {
+        return json(res, 400, { error: "An Apple ID and an app-specific password are needed." });
+      }
+      const refused = await deps.apple.signIn(body.appleId, body.password);
       if (refused) return json(res, 409, { error: refused });
       return json(res, 200, status());
     }

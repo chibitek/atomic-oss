@@ -152,7 +152,7 @@ posixOnly("engine tiers e2e", () => {
     const preview = (await api("GET", "/api/engine-tiers/rebalance")).body.bots;
     const row = preview.find((entry: any) => entry.botId === legacy.id);
     expect(row).toMatchObject({ pinned: true, tier: "research", proposedTier: "research", current: { instanceId: "fakeClaude" },
-      proposals: { research: { instanceId: "fakeClaude", model: "claude-haiku-4-5" }, engineering: { instanceId: "fakeClaude" } } });
+      proposals: { research: { instanceId: "fakeClaude", model: "claude-haiku-4-5" }, engineering: { instanceId: "fakeGrok" } } }); // Engineering asks for Plata
     // Routine asks for Añejo: Claude's haiku is in that class.
     expect(row.proposals.routine).toMatchObject({ instanceId: "fakeClaude", model: "claude-haiku-4-5" });
     // Chibi is in the preview and orchestrates.
@@ -214,7 +214,7 @@ posixOnly("engine tiers e2e", () => {
     const edited = await api("PUT", "/api/engine-tiers/ladders/research", { ladder: [{ engine: "claudeAgent" }, { engine: "grokAgent" }] });
     expect(edited.status).toBe(200);
     expect(edited.body.tiers.find((tier: any) => tier.tier === "research")).toMatchObject({ custom: true,
-      ladder: [{ engine: "claudeAgent", instanceId: "fakeClaude" }, { engine: "grokAgent", instanceId: "fakeGrok" }] });
+      ladder: [{ engine: "atomic-engine", model: "atomic/auto" }, { engine: "claudeAgent", instanceId: "fakeClaude" }, { engine: "grokAgent", instanceId: "fakeGrok" }] });
     expect((await api("PUT", "/api/engine-tiers/ladders/research", { ladder: [{ engine: "grokAgent" }, { engine: "grokAgent" }] })).status).toBe(400);
     const reset = await api("PUT", "/api/engine-tiers/ladders/research", { ladder: null });
     expect(reset.body.tiers.find((tier: any) => tier.tier === "research").custom).toBe(false);

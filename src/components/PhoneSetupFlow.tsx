@@ -4,10 +4,10 @@ import {
   useLayoutEffect,
   useMemo,
   useReducer,
-  useRef,
-  useState,
+  useRef, useState,
 } from "react";
 import { t } from "@/lib/i18n";
+import { imeComposing } from "@/lib/ime";
 import { PhonePreview } from "@/components/onboarding/PhonePreview";
 import {
   ArrowLeft,
@@ -1070,7 +1070,7 @@ export function PhoneSetupFlowView({
                 disabled={c.accountBusy || c.codeSent}
                 onChange={(event) => c.setEmail(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && !c.codeSent && canSubmitEmail) c.requestCode();
+                  if (event.key === "Enter" && !c.codeSent && canSubmitEmail && !imeComposing(event.nativeEvent)) c.requestCode();
                 }}
                 placeholder="you@example.com"
                 className="rounded-lg border border-hairline/50 bg-inset px-3 py-2.5 text-[14px] text-ink outline-none placeholder:text-ink-secondary/60 focus:border-accent disabled:opacity-50"
@@ -1087,7 +1087,7 @@ export function PhoneSetupFlowView({
                   disabled={c.accountBusy}
                   onChange={(event) => c.setCode(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && c.code.length === 8) c.verifyCode();
+                    if (event.key === "Enter" && c.code.length === 8 && !imeComposing(event.nativeEvent)) c.verifyCode();
                   }}
                   placeholder="12345678"
                   className="rounded-lg border border-hairline/50 bg-inset px-3 py-2.5 font-mono text-[16px] tracking-[0.18em] text-ink outline-none placeholder:tracking-normal placeholder:text-ink-secondary/60 focus:border-accent disabled:opacity-50"

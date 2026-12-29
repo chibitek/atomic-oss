@@ -9,6 +9,11 @@ import { redactSecrets } from "./redact.ts";
 const flat = (value: unknown) => JSON.stringify(value);
 
 describe("redactSecrets", () => {
+  it("masks a Google OAuth ya29 access token in free text", () => {
+    const token = "ya29.a0AfH6SMsynthetic-token-value-1234567890";
+    expect(redactSecretsInText(`Authorization: Bearer ${token} done`)).not.toContain(token);
+    expect(redactSecretsInText("pw ya29.abc+SECRETSECRETSECRET123456 end")).not.toContain("SECRETSECRET");
+  });
   it("masks the tokens in an ACP session/new, keeping the shape", () => {
     const sessionNew = {
       jsonrpc: "2.0",
@@ -129,6 +134,16 @@ describe("redactSecrets", () => {
     for (let i = 0; i < 20; i++) deep = { nested: deep };
     expect(() => redactSecrets(deep)).not.toThrow();
   });
+
+  it("never copies a credential verbatim from below the depth limit [AR-10c74fdd]", () => {
+    let deep: Record<string, unknown> = { OPENAI_API_KEY: ["sk-proj-", "abcdefghijklmnopqrstuvwxyz0123456789ABCD"].join(""), token: "deep-secret" };
+    for (let i = 0; i < 20; i++) deep = { nested: deep };
+    const out = JSON.stringify(redactSecrets(deep));
+    expect(out).not.toContain(["sk-proj-", "abcdefghijklmnopqrstuvwxyz0123456789ABCD"].join(""));
+    expect(out).not.toContain("deep-secret");
+    // Shallow structure is still kept for debugging.
+    expect(out.startsWith('{"nested":{"nested":')).toBe(true);
+  });
 });
 
 import { redactSecretsInText } from "./redact.ts";
@@ -147,12 +162,23 @@ describe("redactSecretsInText", () => {
       [`gh token ${"gh" + "p_"}${alpha}`, /ghp_/],
       [`fine-grained ${"github_" + "pat_"}11ABCDEFG0${alpha}`, /github_pat_/],
       [`slack ${"xox" + "b-"}${"123456789012"}-${"1234567890123"}-${alpha.slice(0, 24)}`, /xoxb-/],
+      [`slack app ${"xa" + "pp-"}1-A0123456789-${"1234567890123"}-${alpha.slice(0, 24)}`, /xapp-|A0123456789/],
       [`aws ${"AKIA" + "IOSFODNN7EXAMPLE"} and more`, /IOSFODNN7EXAMPLE/],
+      [`aws temporary ${"ASIA" + "IOSFODNN7EXAMPLE"} and more`, /IOSFODNN7EXAMPLE/],
       [`google ${"AIza" + "SyA-"}${alpha.slice(0, 32)}`, /AIza/],
       [`npm ${"npm" + "_"}${alpha}`, /npm_[a-z]/],
       [`xai ${"xai-"}${alpha}`, /xai-/],
       [`groq ${"gsk_"}${alpha}ABCD`, /gsk_/],
       [`huggingface ${"hf_"}${alpha}`, /hf_/],
+      [`pypi ${"py" + "pi-"}AgEIcHlwaS5vcmcCJDAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMAACKlszLCJhYmNkZWYiXQAABiBy${alpha}`, /pypi-|AgEIcHlwaS5vcmc/],
+      [`gitlab ${"glp" + "at-"}${alpha.slice(0, 20)}`, /glpat-[a-z]/],
+      [`gitlab routable ${"glp" + "at-"}${alpha.slice(0, 27)}.01.0r03gxo7a`, /glpat-[a-z]|r03gxo7a/],
+      [`gitlab deploy ${"gld" + "t-"}${alpha.slice(0, 20)}`, /gldt-[a-z]/],
+      [`gitlab runner ${"glr" + "t-"}${alpha.slice(0, 20)}`, /glrt-[a-z]/],
+      [`gitlab registered runner ${"glr" + "tr-"}${alpha.slice(0, 20)}`, /glrtr-[a-z]/],
+      [`stripe ${"sk_" + "live_"}${alpha}`, /sk_live_[a-z]/],
+      [`stripe test ${"sk_" + "test_"}${alpha}`, /sk_test_[a-z]/],
+      [`stripe restricted ${"rk_" + "live_"}${alpha}`, /rk_live_[a-z]/],
     ];
     for (const [input, leak] of cases) {
       const out = redactSecretsInText(input);
@@ -187,6 +213,18 @@ describe("redactSecretsInText", () => {
     expect(out).not.toContain("b3BlbnNzaC1r");
     expect(out).toMatch(/BEGIN OPENSSH PRIVATE KEY[\s\S]*«redacted \d+ chars»[\s\S]*END OPENSSH PRIVATE KEY/);
     expect(redactSecretsInText('curl -H "Authorization: Bearer abc.def-ghi_jkl123456789"')).toBe('curl -H "Authorization: Bearer «redacted 24 chars»"');
+  });
+
+  it("masks Basic credentials in an Authorization header", () => {
+    // dXNlcjpodW50ZXIy is base64 for user:hunter2.
+    expect(redactSecretsInText('curl -H "Authorization: Basic dXNlcjpodW50ZXIy" https://api.example.com')).toBe(
+      'curl -H "Authorization: Basic «redacted 16 chars»" https://api.example.com',
+    );
+    expect(redactSecretsInText("Proxy-Authorization: basic YWxhZGRpbjpvcGVuc2VzYW1l")).toBe("Proxy-Authorization: basic «redacted 24 chars»");
+    expect(redactSecretsInText('{"Authorization":"Basic YTpi"}')).toBe('{"Authorization":"Basic «redacted 4 chars»"}');
+    for (const s of ["Basic configuration is covered below", "Authorization: Basic YOUR_CREDENTIALS", "Authorization: Basic <base64>"]) {
+      expect(redactSecretsInText(s), s).toBe(s);
+    }
   });
 
   it("is byte-for-byte idempotent for PEM blocks", () => {

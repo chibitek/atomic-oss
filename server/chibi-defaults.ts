@@ -1,13 +1,14 @@
-// One default for Chibi on every install: Automatic, on Atomic Engine (Auto)
-// (ATOMIC_AUTO_RUNG, Erick 2026-11-15), else the Plata class on Claude
-// Opus 5 (CHIBI_DEFAULT_RUNG, Erick 2026-11-13). Installs
+// One default for Chibi on every install: the Plata class (CHIBI_DEFAULT_CLASS,
+// Erick 2026-12-15), on Atomic Engine (Auto) (ATOMIC_AUTO_RUNG, Erick
+// 2026-11-15), else Claude Opus 5 (CHIBI_DEFAULT_RUNG, Erick 2026-11-13),
+// else the nearest graded model it has. Installs
 // had drifted apart, so an update puts every Chibi back on it once per
 // CHIBI_DEFAULTS_VERSION, whatever it was set to. What a person changes
 // afterwards holds until the version is raised.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { ATOMIC_AUTO_RUNG, CHIBI_DEFAULTS_VERSION, CHIBI_DEFAULT_RUNG, type BotTier, type ModelClass } from "../shared/engine-tiers.ts";
+import { ATOMIC_AUTO_RUNG, CHIBI_DEFAULTS_VERSION, CHIBI_DEFAULT_CLASS, CHIBI_DEFAULT_RUNG, type BotTier, type ModelClass } from "../shared/engine-tiers.ts";
 import type { ModelSelection } from "../shared/wire.ts";
 import { writeFileAtomic } from "./atomic.ts";
 
@@ -94,14 +95,15 @@ export function appliedChibiDefaults(dataDir: string): number {
 
 interface ChibiStore {
   builtinChibi(): { id: string; tasks?: ReadonlyArray<{ threadId: string }> } | undefined;
-  setEngineTier(botId: string, change: { enginePin?: boolean; modelClass?: null; modelSelection?: ModelSelection }): unknown;
-  setThreadEngineClass(botId: string, threadId: string, engineClass: "tier"): unknown;
+  setEngineTier(botId: string, change: { enginePin?: boolean; modelClass?: ModelClass | null; modelSelection?: ModelSelection;
+    followThreads?: readonly string[] }): unknown;
 }
 
 /** Put this install's Chibi on the default, once per version: the
- * Orchestrator tier back on its own class and generated ladder, Chibi on
- * Automatic and (when its account is here) the default model, and every
- * thread of its following it again. True when it applied. */
+ * Orchestrator tier back on its own class and generated ladder, Chibi in the
+ * Plata class (CHIBI_DEFAULT_CLASS) and (when its account is here) on the
+ * default model, and every thread of its following Chibi again. True when it
+ * applied. */
 export async function applyChibiDefaults<T extends Engine>(deps: {
   dataDir: string;
   cfg: { engineTiers?: Record<string, unknown> };
@@ -119,9 +121,9 @@ export async function applyChibiDefaults<T extends Engine>(deps: {
     deps.cfg.engineTiers = engineTiers;
   }
   const selection = chibiDefaultSelection(await deps.engines(), deps.refused, deps.models());
-  deps.store.setEngineTier(chibi.id, { enginePin: false, modelClass: null, ...(selection ? { modelSelection: selection } : {}) });
-  for (const task of chibi.tasks ?? []) deps.store.setThreadEngineClass(chibi.id, task.threadId, "tier");
+  deps.store.setEngineTier(chibi.id, { enginePin: false, modelClass: CHIBI_DEFAULT_CLASS, ...(selection ? { modelSelection: selection } : {}),
+    followThreads: (chibi.tasks ?? []).map((task) => task.threadId) });
   writeFileAtomic(join(deps.dataDir, CHIBI_DEFAULTS_FILE), `${JSON.stringify({ version: CHIBI_DEFAULTS_VERSION, appliedAt: new Date().toISOString() })}\n`);
-  console.log(`[chibi] put on its default: Automatic, ${selection?.model === ATOMIC_AUTO_RUNG.model ? "Atomic Engine (Auto)" : CHIBI_DEFAULT_RUNG.modelClass}, ${selection ? `${selection.instanceId}/${selection.model}` : "the model it had (no graded model is ready here)"}`);
+  console.log(`[chibi] put on its default: ${CHIBI_DEFAULT_CLASS}, ${selection?.model === ATOMIC_AUTO_RUNG.model ? "Atomic Engine (Auto)" : "without Atomic Engine"}, ${selection ? `${selection.instanceId}/${selection.model}` : "the model it had (no graded model is ready here)"}`);
   return true;
 }

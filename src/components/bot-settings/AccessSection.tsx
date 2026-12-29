@@ -10,7 +10,7 @@ import { FolderOpen, Plus } from "lucide-react";
 
 import { useStore, type AppSettingsSection, type Bot } from "@/state/store";
 import { useBotEditor } from "./BotEditorContext";
-import { cn } from "@/lib/cn";
+import { cn, FULL_NAME_CLASS } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { mcpServersForBot, useMcpServers } from "@/lib/mcp-servers";
 import { usePersonalConnections } from "@/lib/personal-bot";
@@ -211,7 +211,7 @@ function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpServers:
           {servers.map((server) => (
             <div key={server.name} className="flex items-center justify-between gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
-                <div className="truncate font-mono text-[12.5px] text-ink">{server.name}</div>
+                <div className={cn(FULL_NAME_CLASS, "font-mono text-[12.5px] text-ink")} data-mcp-name>{server.name}</div>
                 {!server.enabled ? (
                   <DisabledReason text={t("botAccess.reason.mcpAppOff")} action={actions.mcpPlugins} />
                 ) : bot.busy ? (

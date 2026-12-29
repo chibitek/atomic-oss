@@ -46,9 +46,9 @@ describe("a fresh install never shows the old ICM setup", () => {
     }
   });
 
-  it("the setup wizard asks the PAW interview right after the greeting", () => {
+  it("the setup wizard asks the PAW interview right after first-run access on desktop", () => {
     const keys = screensFor({ picks: [], desktop: true }).map(screenKey);
-    expect(keys.slice(0, 2)).toEqual(["welcome", "about"]);
+    expect(keys.slice(0, 3)).toEqual(["welcome", "access", "about"]);
   });
 
   it("the interview asks role, department, company, goals and working style, with Chibitek's departments for staff", () => {

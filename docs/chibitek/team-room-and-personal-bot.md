@@ -49,8 +49,8 @@ Hard rules (enforced in code, with tests):
    (`PersonalBot: allowed | disabled`, default allowed). It cannot bypass premium company-cost confirmation.
 
 How accounts become "personal": each provider account in Settings > AI & accounts (Subscriptions and API keys) gets an owner
-tag, **Company** or **Personal**. Accounts set up by the wizard's "Do you work at Chibitek?"
-company-plan path are Company. Accounts the person adds for themselves are Personal unless they
+tag, **Company** or **Personal**. Accounts a Chibitek staff member picks from the
+wizard's company plans are Company. Accounts the person adds for themselves are Personal unless they
 say otherwise. The tag is shown on every account card. It names who owns and pays for the
 account; since 2026-10-24 it no longer decides which bots may run on it.
 
@@ -86,7 +86,10 @@ Branch `personal-bot`. Rules live in `server/personal-bot.ts` (pure, unit tested
   then any personal subscription, then a personal key only after the person chose "Use my key" on
   its own notice (a separate episode, `pay-per-use-personal.json`; the company's notice is never
   opened by it), then a model this Mac serves only with "Use free local AI for my Private Bot"
-  (off by default) or the notice's local choice, then company compute. Company Plata and below
+  (off by default) or the notice's local choice, then company compute. A company pay-per-use key
+  the company has not already approved is asked for on the same notice ("Use company key",
+  `company: true` on the episode). A yes to a personal key never covers a company one, or the
+  reverse, and a pause of the company's keys always wins. Other company Plata and below
   run silently; Mezcal asks before continuing the original turn. Each failover rechecks cost.
 - **Connections.** Created with no accounts, MCP servers or peers. Settings >
   Accounts and the MCP servers list mark connections Personal (`personal.connections`); the

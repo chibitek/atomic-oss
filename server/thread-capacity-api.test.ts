@@ -91,6 +91,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
   beforeEach(async () => {
     evidence = [];
     fixture = await launchVerificationServer();
+    expect((await api("PATCH", "/api/config", { features: { allBotCollaboration: true } })).status).toBe(200);
     const wrapper = join(fixture.info.dataDir, "capacity-claude.mjs");
     writeFileSync(wrapper, [
       "#!/usr/bin/env node",

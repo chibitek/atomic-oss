@@ -8,7 +8,7 @@ vi.mock("react", async (importOriginal) => ({
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
 
-import { mcpServersForBot } from "./mcp-servers";
+import { addedServiceState, botsMissingServer, mcpServersForBot } from "./mcp-servers";
 
 describe("mcpServersForBot", () => {
   const all = [
@@ -83,5 +83,38 @@ describe("shared MCP inventory", () => {
     fixture.api.mockResolvedValueOnce({ servers: [changed] });
     await loadMcpServers();
     expect(useMcpServers()).toMatchObject({ servers: [changed], error: false });
+  });
+});
+
+describe("botsMissingServer", () => {
+  const bots = [
+    { name: "Zed", mcpServers: ["nexus"] },
+    { name: "Ada", mcpServers: ["nexus"] },
+    { name: "Chibi", mcpServers: [], chiefOfStaff: true },
+    { name: "Everything" },
+    { name: "Has it", mcpServers: ["looki"] },
+    { name: "Private", mcpServers: [], personal: true },
+    { name: "Gone", mcpServers: [], hidden: true },
+  ];
+
+  it("lists only bots whose own list leaves the server out, Chibi first", () => {
+    expect(botsMissingServer(bots, "looki", false).map((bot) => bot.name)).toEqual(["Chibi", "Ada", "Zed"]);
+    expect(botsMissingServer(bots, "looki", true).map((bot) => bot.name)).toEqual(["Private"]);
+  });
+});
+
+describe("addedServiceState", () => {
+  const servers = [{ name: "looki", enabled: true }, { name: "off", enabled: false }];
+  const chibi = { name: "Chibi", mcpServers: ["nexus"] };
+
+  it("follows the server, the bot's list and the Personal line", () => {
+    expect(addedServiceState(null, "looki", chibi, [])).toBe("loading");
+    expect(addedServiceState(servers, "looki", chibi, [])).toBe("not-allowed");
+    expect(addedServiceState(servers, "looki", { ...chibi, mcpServers: ["looki"] }, [])).toBe("ready");
+    expect(addedServiceState(servers, "looki", { name: "All" }, [])).toBe("ready");
+    expect(addedServiceState(servers, "off", chibi, [])).toBe("off");
+    expect(addedServiceState(servers, "removed", chibi, [])).toBe("gone");
+    expect(addedServiceState(servers, "looki", chibi, ["looki"])).toBe("gone");
+    expect(addedServiceState(servers, "looki", undefined, [])).toBe("gone");
   });
 });

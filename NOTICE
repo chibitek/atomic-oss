@@ -16,7 +16,7 @@ Selected provider icon paths are from Simple Icons, used under CC0 1.0.
 The Cohere provider icon path is from Lobe Icons, Copyright 2023 LobeHub,
 used under the MIT License.
 
-The bundled Ponytail plugin (resources/plugins/ponytail) is Ponytail v4.8.4 by
+The bundled Ponytail plugin (resources/plugins/ponytail) is Ponytail v5.4.0 by
 Dietrich Gebert, Copyright 2026 DietrichGebert, used unmodified under the MIT
 License; its license text ships beside it.
 
@@ -55,16 +55,11 @@ repositories, each used under the MIT License or the Apache License, Version
 each source repository and pinned commit. Example images and fonts are left
 out.
 
-Reticle v3.3.0 (reticlehq/reticle) is not included in Atomic. When a person
-turns its add-on on, Atomic installs the official @reticlehq/server package,
-exactly that version, into its data folder; Reticle is licensed under the
-Functional Source License, Version 1.1, ALv2 Future License (FSL-1.1-ALv2).
-
-SkillSpector v2.12.0 (NVIDIA/SkillSpector, Apache License, Version 2.0) is not
+SkillSpector v2.14.0 (NVIDIA/SkillSpector, Apache License, Version 2.0) is not
 included in Atomic; Atomic's repository runs it in continuous integration to
 scan the add-ons and skills above.
 
-Impeccable v4.7.0 (pbakaus/impeccable, Copyright Paul Bakaus, Apache License,
+Impeccable v4.13.20 (pbakaus/impeccable, Copyright Paul Bakaus, Apache License,
 Version 2.0) is not included in Atomic. Its add-on (skills/impeccable) holds
 Chibitek's own skill text, runner script and a lock file pinning the official
 impeccable npm package; when a person turns the add-on on and a bot runs a
@@ -117,3 +112,20 @@ text is in third_party/t3-code/LICENSE.
 
 Atomic Engine, distributed separately, is a modified version of Hermes
 Agent by Nous Research, used under the MIT License.
+
+Atomic Live (docs/atomic-live.md) is Chibitek's own work. Some of its ideas (an input
+guard that yields to the person, a double-Esc kill switch, instant commands
+that need no model, a pointing overlay with a status pill, stripping API keys
+from helper environments, change-gated screen frames, a fast decision step
+ahead of the planner, and command deny rules) are adapted from Opensky,
+Copyright (c) 2026 Saad Kamal and Opensky contributors
+(github.com/saadkamal/opensky), and Freefall, Copyright (c) 2026 Freefall
+contributors (github.com/walidboulanouar/freefall), both
+used under the MIT License. No source code, prompts or assets from either
+project are included.
+
+Atomic Live's privacy shield (default-on
+Incognito Shield, local prompt-injection screening, secret redaction), HUD
+capture protection, and timed action receipts are original Atomic code informed
+by ideas from Hover (https://github.com/promptadvisers/hover, Copyright (c)
+2026 Prompt Advisers), used under the MIT License.

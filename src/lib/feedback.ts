@@ -43,3 +43,11 @@ export function feedbackDescriptionFrom(value: unknown): string {
   const description = value && typeof value === "object" ? (value as { description?: unknown }).description : undefined;
   return typeof description === "string" ? description.slice(0, 2_000) : "";
 }
+
+/** The email the form starts with: an address the person already typed this
+ * session wins; otherwise their profile email from Settings, so the report
+ * reaches Mochii under their name instead of "anonymous". The field stays
+ * editable, so clearing it before sending still sends no email. */
+export function feedbackEmailSeed(current: string, profileEmail: string | null | undefined): string {
+  return current.trim() ? current : (profileEmail ?? "").trim();
+}

@@ -57,6 +57,17 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(pinned.effectiveClass(fallback: .anejo), .anejo)
     }
 
+    func testCollaborationDefaultsOffAndTimedGoalDecodes() throws {
+        let decoder = JSONDecoder()
+        let old = try decoder.decode(ConfigStatus.self, from: Data("{}".utf8))
+        XCTAssertNotEqual(old.features?.allBotCollaboration, true)
+        let enabled = try decoder.decode(ConfigStatus.self, from: Data(#"{"features":{"allBotCollaboration":true}}"#.utf8))
+        XCTAssertEqual(enabled.features?.allBotCollaboration, true)
+        let run = try decoder.decode(GoalRun.self, from: Data(#"{"runId":"r","goal":"Review the release","status":"working","turnCount":1,"maxTurns":13,"startedAt":1,"godMode":{"endsAt":7200000}}"#.utf8))
+        XCTAssertEqual(run.godMode?.endsAt, 7200000)
+        XCTAssertEqual(run.goal, "Review the release")
+    }
+
     func testGodModeIsAbsentOnOlderComputers() throws {
         let old = try JSONDecoder().decode(ConfigStatus.self, from: Data("{}".utf8))
         XCTAssertNil(old.godMode)

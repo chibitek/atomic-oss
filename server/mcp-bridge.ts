@@ -32,106 +32,14 @@ import { StringDecoder } from "node:string_decoder";
 
 import { writeFileAtomic } from "./atomic.ts";
 
-import { CONTROL_REFUSAL_PLAIN, createControlClient } from "./control-client.ts";
+import { CONTROL_REFUSAL_PLAIN, controlUnconfirmedText, createControlClient, type ControlClient, type ControlState } from "./control-client.ts";
 import { childEnv } from "./child-env.ts";
 import { augmentedPath } from "./env-path.ts";
 import { createToolListNormalizer } from "./mcp-tool-schema.ts";
+import { augmentToolsListLine, callLocalTool, routeLocalFrame } from "./local-computer-tools.ts";
 
-// 45s of TOTAL silence before the bridge even probes. An MCP session is
-// legitimately quiet between tool calls and a slow screenshot can take tens
-// of seconds, so silence alone never kills anything — it only triggers a
-// liveness probe, and only a probe that FAILS ends the bridge. Any byte on
-// stdin/stdout/stderr resets the window.
-export const BRIDGE_INACTIVITY_MS = 45_000;
-const PROBE_TIMEOUT_MS = 10_000;
-
-export interface BridgeLiveness {
-  command: string;
-  args: string[];
-}
-
-/** Run the liveness command; alive means "exited 0 within the timeout". The
- * probe is its own short-lived process, so it cannot inherit the wedged
- * connection it is diagnosing. */
-export function runLivenessProbe(probe: BridgeLiveness, timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
-  return new Promise((resolve) => {
-    const child = spawnCommand(probe.command, probe.args, {
-      shell: false,
-      env: childEnv(process.env, { PATH: augmentedPath() }),
-      stdio: ["ignore", "ignore", "ignore"],
-    });
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      resolve(false);
-    }, timeoutMs);
-    timer.unref?.();
-    child.on("error", () => {
-      clearTimeout(timer);
-      resolve(false);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      resolve(code === 0);
-    });
-  });
-}
-
-export interface WatchdogHandle {
-  /** Any traffic in either direction — resets the inactivity window. */
-  touch: () => void;
-  stop: () => void;
-}
-
-/** Inactivity → probe → (only then) declare dead. Traffic arriving while a
- * probe is in flight vetoes even a failed probe: bytes are better evidence
- * of life than a health command racing a congested link. */
-export function createInactivityWatchdog(options: {
-  inactivityMs: number;
-  probe: () => Promise<boolean>;
-  onDead: () => void;
-}): WatchdogHandle {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let stopped = false;
-  let probing = false;
-  let touchedWhileProbing = false;
-
-  const arm = () => {
-    if (stopped) return;
-    timer = setTimeout(fire, options.inactivityMs);
-    timer.unref?.();
-  };
-  const settleProbe = (alive: boolean) => {
-    probing = false;
-    if (stopped) return;
-    if (alive || touchedWhileProbing) {
-      arm();
-      return;
-    }
-    options.onDead();
-  };
-  const fire = () => {
-    probing = true;
-    touchedWhileProbing = false;
-    void options.probe().then(settleProbe, () => settleProbe(false));
-  };
-
-  arm();
-  return {
-    touch() {
-      if (stopped) return;
-      if (probing) {
-        touchedWhileProbing = true;
-        return;
-      }
-      if (timer) clearTimeout(timer);
-      arm();
-    },
-    stop() {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    },
-  };
-}
+import { BRIDGE_INACTIVITY_MS, createInactivityWatchdog, runLivenessProbe, type BridgeLiveness, type WatchdogHandle } from "./mcp-bridge-liveness.ts";
+export { BRIDGE_INACTIVITY_MS, createInactivityWatchdog, runLivenessProbe, type BridgeLiveness, type WatchdogHandle } from "./mcp-bridge-liveness.ts";
 
 export interface BridgeOptions {
   command: string;
@@ -145,7 +53,7 @@ export interface BridgeOptions {
   liveness?: BridgeLiveness;
   /** Enables the who-is-driving gate: the harness's loopback control
    * endpoint plus its per-boot token. Absent → fully transparent bridge. */
-  gate?: { url: string; token: string | (() => string) };
+  gate?: { url: string; token: string | (() => string); policy?: (frame: unknown) => string | undefined };
   /** Where the far end's handshake and tools/list answers are remembered.
    * Every bridge that sees them writes them; a deferred bridge reads them. */
   toolCache?: string;
@@ -155,6 +63,9 @@ export interface BridgeOptions {
    * handshake and tools/list are answered from `toolCache`. Without a
    * readable cache the bridge connects at launch as usual. */
   deferConnect?: boolean;
+  /** Host computer only: add Atomic's fast Mac tools (open_app, focus_app, open_url, ...) to the
+   * driver's tool list and answer them here (server/local-computer-tools.ts). */
+  localTools?: boolean;
 }
 
 /** Collect a byte stream into complete newline-terminated lines. MCP's
@@ -196,6 +107,7 @@ export function createGateInterceptor(options: {
   refuse: (line: string) => void;
   refusalText?: string;
   getRefusalReason?: () => string | undefined;
+  policy?: (frame: unknown) => string | undefined; // safety rules (server/atomic-live/tool-policy.ts): refuse whoever holds the computer
 }): (line: string) => Promise<void> {
   const refusalText = options.refusalText ?? CONTROL_REFUSAL_PLAIN;
   let queue: Promise<void> = Promise.resolve();
@@ -212,7 +124,12 @@ export function createGateInterceptor(options: {
         await options.forward(line);
         return;
       }
-      const held = await options.isHeld().catch(() => true);
+      const blocked = options.policy?.(frame);
+      let failed: string | undefined;
+      const held = blocked ? true : await options.isHeld().catch(() => {
+        failed = controlUnconfirmedText("check failed");
+        return true;
+      });
       if (!held) {
         await options.forward(line);
         return;
@@ -221,7 +138,7 @@ export function createGateInterceptor(options: {
         JSON.stringify({
           jsonrpc: "2.0",
           id: frame.id ?? null,
-          result: { content: [{ type: "text", text: options.getRefusalReason?.() ?? refusalText }], isError: true },
+          result: { content: [{ type: "text", text: blocked ?? failed ?? options.getRefusalReason?.() ?? refusalText }], isError: true },
         }),
       );
     });
@@ -239,6 +156,7 @@ export interface McpBridgeInterceptorOptions {
     isHeld: () => Promise<boolean>;
     refusalText?: string;
     getRefusalReason?: () => string | undefined;
+    policy?: (frame: unknown) => string | undefined;
   };
 }
 
@@ -255,6 +173,7 @@ export function createMcpBridgeInterceptor(
         refuse: options.answer,
         refusalText: options.gate.refusalText,
         getRefusalReason: options.gate.getRefusalReason,
+        policy: options.gate.policy,
       })
     : (line: string): void | Promise<void> => {
         // Only a forward that is itself asynchronous (a deferred bridge
@@ -286,6 +205,28 @@ export function createMcpBridgeInterceptor(
  * claim keeps waiting in the background and a later call proceeds. */
 export const PENDING_CLAIM_WAIT_MS = 50_000;
 const PENDING_CLAIM_POLL_MS = 1_000;
+
+/** Who holds the computer for one call. A claim still landing holds the call,
+ * not the turn: ask again until it lands or the wait runs out, then answer
+ * with the reason the harness gave. A check that fails during that wait says
+ * nothing new, so it does not end it. */
+export async function settledControlState(
+  client: Pick<ControlClient, "state">,
+  clock: { now: () => number; sleep: (ms: number) => Promise<unknown> } = {
+    now: Date.now,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  },
+): Promise<ControlState> {
+  const deadline = clock.now() + PENDING_CLAIM_WAIT_MS;
+  let waiting: ControlState | undefined;
+  for (;;) {
+    const state = await client.state(true);
+    if (state.pending) waiting = state;
+    if (!state.held || !(state.pending || (waiting && state.unconfirmed))) return state;
+    if (clock.now() >= deadline) return waiting!;
+    await clock.sleep(PENDING_CLAIM_POLL_MS);
+  }
+}
 
 /** The far end's remembered handshake and tool list. */
 export interface ToolCache {
@@ -383,6 +324,7 @@ export function runMcpBridge(options: BridgeOptions): void {
     : null;
   let refusalReason: string | undefined;
   const answer = (line: string) => process.stdout.write(line + "\n");
+  const augment = (line: string) => (options.localTools ? augmentToolsListLine(line) : line);
   const toolLists = createToolListNormalizer();
   const cachePath = options.toolCache;
   const deferredCache = options.deferConnect && cachePath ? readToolCache(cachePath) : null;
@@ -457,7 +399,7 @@ export function runMcpBridge(options: BridgeOptions): void {
         }
       }
       recordForCache(line);
-      process.stdout.write(toolLists.rewriteResponse(line) + "\n");
+      process.stdout.write(toolLists.rewriteResponse(augment(line)) + "\n");
     });
     started.stdout.on("data", (chunk) => outbound.push(chunk));
     started.stdout.on("end", () => outbound.flush());
@@ -539,30 +481,36 @@ export function runMcpBridge(options: BridgeOptions): void {
   });
 
   const deferred = deferredCache
-    ? createDeferredFrontend({ cache: deferredCache, answer: (line) => answer(toolLists.rewriteResponse(line)), connect, forward: writeToChild })
+    ? createDeferredFrontend({ cache: deferredCache, answer: (line) => answer(toolLists.rewriteResponse(augment(line))), connect, forward: writeToChild })
     : null;
   if (!deferred) startChild();
 
+  const baseForward = deferred ? deferred.handle : writeToChild;
+  // Our own Mac tools run here, after the gate and the safety rules have passed the call.
+  const forward = options.localTools
+    ? (line: string) => {
+        const routed = routeLocalFrame(line);
+        if (routed.kind === "pass") return baseForward(routed.line);
+        void callLocalTool(routed.name, routed.args).then((result) =>
+          answer(JSON.stringify({ jsonrpc: "2.0", id: routed.id, result })),
+        );
+        return undefined;
+      }
+    : baseForward;
   const intercept = createMcpBridgeInterceptor({
     answer,
-    forward: deferred ? deferred.handle : writeToChild,
+    forward,
     ...(options.gate
       ? {
           gate: {
             isHeld: async () => {
-              // A claim still landing holds this one call, not the turn: ask
-              // again until it lands or the wait runs out, then refuse with
-              // the reason the harness gave.
-              const deadline = Date.now() + PENDING_CLAIM_WAIT_MS;
-              for (;;) {
-                refusalReason = undefined;
-                const state = await client!.state(true);
-                refusalReason = state.blockedReason;
-                if (!state.held || !state.pending || Date.now() >= deadline) return state.held;
-                await new Promise((resolve) => setTimeout(resolve, PENDING_CLAIM_POLL_MS));
-              }
+              refusalReason = undefined;
+              const state = await settledControlState(client!);
+              refusalReason = state.blockedReason;
+              return state.held;
             },
             getRefusalReason: () => refusalReason,
+            policy: options.gate.policy,
           },
         }
       : {}),

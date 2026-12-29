@@ -9,9 +9,13 @@ case "${1:-}" in
 esac
 
 if [ -n "${OPENMAUSBOT_POSTINSTALL_TEST_ROOT:-}" ]; then
-  TEST_ROOT="$(realpath -e -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT")"
+  if command -v realpath >/dev/null 2>&1; then
+    TEST_ROOT="$(realpath -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT" 2>/dev/null || realpath -e -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT" 2>/dev/null || python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT")"
+  else
+    TEST_ROOT="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' -- "$OPENMAUSBOT_POSTINSTALL_TEST_ROOT")"
+  fi
   case "$TEST_ROOT" in
-    /tmp/*) ;;
+    /tmp/*|/private/tmp/*) ;;
     *) echo "OpenMausBot test install root must stay under /tmp" >&2; exit 1 ;;
   esac
   APPARMOR_DIR=$TEST_ROOT/test-system/apparmor.d
@@ -34,6 +38,18 @@ if [ "$TEST_MODE" -eq 0 ]; then
     update-alternatives --remove openmausbot /opt/Atomic/openmausbot
   elif [ -L /usr/bin/openmausbot ] && [ "$(readlink /usr/bin/openmausbot)" = /opt/Atomic/openmausbot ]; then
     rm -- /usr/bin/openmausbot
+  fi
+  # Remove only our Atomic launcher symlink, never a user's file.
+  if [ -L /usr/bin/atomic ] && [ "$(readlink /usr/bin/atomic 2>/dev/null || true)" = /opt/Atomic/resources/atomic-cli/atomic ]; then
+    rm -- /usr/bin/atomic
+  fi
+else
+  # Test mode mirrors the same safe removal (no privileged alternatives).
+  if [ -L "$TEST_ROOT/usr/bin/atomic" ] && [ "$(readlink "$TEST_ROOT/usr/bin/atomic" 2>/dev/null || true)" = "$TEST_ROOT/resources/atomic-cli/atomic" ]; then
+    rm -- "$TEST_ROOT/usr/bin/atomic"
+  elif [ -L "$TEST_ROOT/usr/bin/atomic" ] && [ "$(readlink "$TEST_ROOT/usr/bin/atomic" 2>/dev/null || true)" = "/opt/Atomic/resources/atomic-cli/atomic" ]; then
+    # Legacy path in test root that was linked to canonical location
+    rm -- "$TEST_ROOT/usr/bin/atomic" || true
   fi
 fi
 

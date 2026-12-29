@@ -45,6 +45,7 @@ interface QueueEntry {
      * thread it opened on itself). The drained turn must inherit that:
      * a queue is a delay, not a person sitting down at the keyboard. */
     unattended?: boolean;
+    commsDepth?: number;
     peerAsk?: Message["peerAsk"];
     /** The person who sent the words: a queue is a delay, not a change of
      * author, so the drained line names them like an immediate send would. */
@@ -56,7 +57,7 @@ interface QueueEntry {
 }
 
 /** The first waiting line of a drained batch: the one that starts the turn. */
-export type SteerQueueHead = Pick<QueueEntry["items"][number], "trigger" | "sender" | "peerAsk">;
+export type SteerQueueHead = Pick<QueueEntry["items"][number], "trigger" | "sender" | "peerAsk" | "commsDepth">;
 
 const queues = new Map<string, QueueEntry>(); // threadId → waiting sends
 
@@ -110,7 +111,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; reason?: "capacity"; unattended?: boolean; peerAsk?: Message["peerAsk"]; sender?: ResolvedSender; trigger?: UsageTrigger } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; reason?: "capacity"; unattended?: boolean; commsDepth?: number; peerAsk?: Message["peerAsk"]; sender?: ResolvedSender; trigger?: UsageTrigger } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -125,6 +126,7 @@ export function queueSteeredMessage(
     sendId: options.sendId,
     reason: options.reason,
     unattended: options.unattended,
+    commsDepth: options.commsDepth,
     peerAsk: options.peerAsk,
     sender: options.sender,
     trigger: options.trigger,

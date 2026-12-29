@@ -41,6 +41,9 @@ export interface FinishedTurn {
   ownerUserId: string;
   triggerMessageId: string;
   reply: string;
+  /** Chibis the reply asks (channelReply); the dispatch trigger decides
+   * whether each one starts a turn. Empty outside a staff-only Channel. */
+  mentions: string[];
   ok: boolean;
   usage: unknown;
   finishedAt: string;
@@ -52,10 +55,9 @@ export interface FinishedTurn {
  * until the expiry sweep. */
 export async function finishTurnWrites(store: RoomsStore, turn: FinishedTurn): Promise<WriteOutcome> {
   if (turn.reply) {
-    // Bot replies carry no mentions: a bot never starts another bot's turn.
     const posted = await postOnce(store.from("room_messages"), {
       room_id: turn.roomId, author_kind: "bot", author_user_id: turn.ownerUserId, author_bot_id: turn.botId,
-      turn_id: turn.turnId, body: turn.reply, mentions: [], reply_to: turn.triggerMessageId, client_msg_id: `turn:${turn.turnId}`,
+      turn_id: turn.turnId, body: turn.reply, mentions: turn.mentions, reply_to: turn.triggerMessageId, client_msg_id: `turn:${turn.turnId}`,
     });
     if (posted.error) return { what: "reply", error: posted.error };
   }

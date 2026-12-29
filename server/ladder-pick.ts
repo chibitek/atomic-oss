@@ -6,8 +6,8 @@
 // So when every named subscription was out it handed the turn to a free
 // model, or a key, even though another subscription the person has was
 // ready, and the free model it chose ignored the class the turn needs.
-// The rule (docs/chibitek/engine-tiers.md): every subscription, in any
-// class, then free models (when allowed) in class order, then pay-per-use.
+// The rule: every subscription, in any class, then local models, then free
+// models when "Allow free models" is on, then pay-per-use (Erick, 2026-12-29).
 import type { LadderChoice } from "./engine-tiers.ts";
 
 type Band = LadderChoice["band"];
@@ -21,10 +21,10 @@ export function needsWiderWalk(first: { band: Band } | undefined, ownOut: boolea
 
 /** Whether the class-aware pick replaces the ladder's: always when the ladder
  * found nothing; a subscription always beats a free model or a key; a free
- * model picked in class order beats one picked by the order it was added. */
+ * model picked in class order beats one picked by the order it was added, and
+ * always beats a key. */
 export function takeWider(first: { band: Band } | undefined, wider: { band: Band } | undefined): boolean {
   if (!first) return true;
   if (first.band === "subscription" || !wider) return false;
-  if (wider.band === "subscription") return true;
-  return first.band === "free" && wider.band === "free";
+  return wider.band !== "key";
 }

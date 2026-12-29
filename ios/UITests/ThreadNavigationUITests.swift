@@ -4,6 +4,45 @@ import XCTest
 /// paired computer, message sends, or server mutations are involved.
 final class ThreadNavigationUITests: XCTestCase {
     @MainActor
+    func testHomeSwitcherStaysAtTopInChatAndWithKeyboard() {
+        let app = launchPreview()
+        let switcher = app.buttons["home-view-switcher"]
+        XCTAssertTrue(switcher.exists)
+        let top = switcher.frame.minY
+        app.buttons["home.preview-pepper"].tap()
+        assertThread("Triage Gmail", in: app)
+        XCTAssertEqual(switcher.frame.minY, top, accuracy: 2)
+        app.descendants(matching: .any).matching(identifier: "message-input").firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(switcher.frame.minY, top, accuracy: 2)
+        recordScreenshot("Top switcher with keyboard", in: app)
+        switcher.tap()
+        app.buttons["home-view-teams"].tap()
+        XCTAssertTrue(app.buttons["home.preview-pepper"].waitForExistence(timeout: 5))
+        XCTAssertEqual(switcher.frame.minY, top, accuracy: 2)
+        switcher.tap()
+        app.buttons["home-view-channels"].tap()
+        XCTAssertEqual(switcher.frame.minY, top, accuracy: 2)
+        switcher.tap()
+        app.buttons["home-view-chats"].tap()
+        XCTAssertTrue(app.buttons["home.preview-pepper"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testGodModeStaysInPickerWithoutAnIdleBanner() {
+        let app = launchPreview()
+        app.buttons["home.preview-pepper"].tap()
+        assertThread("Triage Gmail", in: app)
+        XCTAssertTrue(app.buttons["model-class-chip"].label.hasPrefix("Model and mode: Full access"))
+        XCTAssertTrue(app.buttons["composer-goal-mode"].exists)
+        XCTAssertTrue(app.buttons["session-full-access-badge"].exists)
+        XCTAssertFalse(app.buttons["composer-approval-mode"].exists)
+        XCTAssertFalse(app.buttons["GOD MODE: Active"].exists)
+        XCTAssertFalse(app.staticTexts["GOD MODE: Active"].exists)
+        recordScreenshot("Full access in picker with compact goal composer", in: app)
+    }
+
+    @MainActor
     func testReadyQueueOpensThreadAtDefaultTextSize() {
         let app = launchPreview()
         let entry = app.buttons["ready-queue-open"]
@@ -164,8 +203,11 @@ final class ThreadNavigationUITests: XCTestCase {
         XCTAssertEqual(alpha.frame.midY, beta.frame.midY, accuracy: 1)
         XCTAssertEqual(one.frame.midY, token.frame.midY, accuracy: 1)
         XCTAssertGreaterThan(one.frame.midY, alpha.frame.midY)
-        XCTAssertEqual(alpha.frame.width, one.frame.width, accuracy: 1)
-        XCTAssertEqual(beta.frame.width, token.frame.width, accuracy: 1)
+        // iOS 27 expands selectable text accessibility frames by glyph size.
+        // Column origins still prove alignment; hit-area widths are not cell widths.
+        XCTAssertEqual(alpha.frame.minX, one.frame.minX, accuracy: 1)
+        XCTAssertEqual(beta.frame.minX, token.frame.minX, accuracy: 1)
+        XCTAssertGreaterThan(beta.frame.minX, alpha.frame.minX)
         XCTAssertEqual(token.frame.height, one.frame.height, accuracy: 1)
         let cellIds = [
             "message-preview-gmail-grid-scroll-cell-0-0",
@@ -393,9 +435,13 @@ final class ThreadNavigationUITests: XCTestCase {
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
             "-companion.prefs.islandIntro", islandIntro,
             "-companion.onboarding.welcomeSeen", "YES",
-            "-companion.onboarding.notificationsSeen", "YES"
+            "-companion.onboarding.notificationsSeen", "YES",
+            "-atomic.primaryBot.introSeen", "YES"
         ] + extraArguments
         app.launch()
+        if app.buttons["whats-new-done"].waitForExistence(timeout: 5) {
+            app.buttons["whats-new-done"].tap()
+        }
         // Simulator installation can restore an unpaired, prewarmed scene
         // without the preview arguments once. Restart only that wrong route;
         // a missing thread in an already-loaded fixture must still fail.
@@ -407,6 +453,7 @@ final class ThreadNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["workspace-preview-current"].waitForExistence(timeout: 10))
         app.buttons["workspace-preview-current"].tap()
         XCTAssertTrue(app.buttons["home.preview-pepper"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["primary-bot-intro-got-it"].exists)
         return app
     }
 

@@ -64,7 +64,7 @@ describe("engineTiers settings", () => {
 
   it("keeps the run-out policy and free models when a ladder is saved", () => {
     const saved = withLadder(stored, "research", [{ engine: "kimiAgent" }]);
-    expect(saved).toEqual({ ladders: { research: [{ engine: "kimiAgent" }] }, includeFree: true, connectionRunOut: "keep-going" });
+    expect(saved).toEqual({ ladders: { research: [{ engine: "atomic-engine", model: "atomic/auto" }, { engine: "kimiAgent" }] }, includeFree: true, connectionRunOut: "keep-going" });
     expect(engineTiersIncludeFree(withLadder(saved, "research", null))).toBe(true);
   });
 

@@ -58,6 +58,31 @@ export function featuredMatches(term: string): McpFeaturedServer[] {
   return MCP_FEATURED.filter((server) => namesMatch(term, [server.id, server.name, ...(server.aliases ?? [])]));
 }
 
+/** A server saved in Settings > MCP servers, as much of it as naming needs. */
+export interface AddedServer {
+  name: string;
+  url?: string;
+  args?: readonly string[];
+}
+
+/** The Marketplace entry an added server already is, reached directly or
+ * through the sign-in bridge. */
+export function featuredForServer(server: AddedServer): McpFeaturedServer | undefined {
+  const norm = (value: string) => value.replace(/\/+$/, "").toLowerCase();
+  const addresses = new Set([server.url ?? "", ...(server.args ?? [])].map(norm));
+  return MCP_FEATURED.find((entry) => addresses.has(norm(entry.url)));
+}
+
+/** Servers the person already added that `term` names, by the name they gave
+ * it or the Marketplace entry it is. */
+export function addedServerMatches<T extends AddedServer>(term: string, servers: readonly T[]): { server: T; label: string; featuredId?: string }[] {
+  return servers.flatMap((server) => {
+    const entry = featuredForServer(server);
+    const names = [server.name, ...(entry ? [entry.id, entry.name, ...(entry.aliases ?? [])] : [])];
+    return namesMatch(term, names) ? [{ server, label: entry?.name ?? server.name, ...(entry ? { featuredId: entry.id } : {}) }] : [];
+  });
+}
+
 export function claudeConnectorMatches(term: string): ClaudeAccountConnector[] {
   return CLAUDE_ACCOUNT_CONNECTORS.filter((connector) => namesMatch(term, [connector.id, connector.name, ...connector.aliases]));
 }

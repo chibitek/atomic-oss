@@ -4,6 +4,7 @@
 // block directly after the persona, and measures each section.
 import { describe, expect, it } from "vitest";
 
+import { GOAL_APPROVAL_POLICY } from "../shared/goal-approval-policy.ts";
 import { soulSystemPrompt } from "./bot-folder.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
 import {
@@ -33,10 +34,29 @@ describe("buildSystemPrompt", () => {
     ]);
     expect(built.sections.filter((s) => s.id === "productive-workflow")).toHaveLength(1);
     expect(built.stable).toContain(PRODUCTIVE_WORKFLOW_PROMPT);
+    expect(built.stable).toContain(GOAL_APPROVAL_POLICY);
+    expect(built.stable).toContain("Always merge all PRs when ready");
+    expect(built.stable).toContain("within the user-authorized repository and task scope");
+    expect(built.stable).toContain("Verify the merge result");
+    expect(built.stable).toContain("a direct user request to do work authorizes the routine steps");
+    expect(built.stable).toContain("do not ask again solely because the action is on the gate list");
+    expect(built.text.indexOf(GOAL_APPROVAL_POLICY)).toBeGreaterThan(built.text.indexOf(soul));
+    expect(built.stable).toContain("A status question or progress update does not cancel the task.");
+    expect(built.stable).toContain("A failed check calls for diagnosis, repair and rerun, not another permission request.");
     expect(built.volatile).not.toContain(PRODUCTIVE_WORKFLOW_PROMPT);
     expect(built.text).not.toContain("Stale workflow");
+    expect(built.stable).toContain("Never lie to the person or imply progress that has not occurred.");
+    expect(built.stable).toContain("built is not shipped; shipped is not installed or verified");
+    expect(built.stable).toContain("unless an actual running job is verified");
     expect(built.text).toContain("Treat the person's reported experience and supplied observations as evidence");
     expect(built.sections.map((s) => s.text).join("")).toBe(built.text);
+  });
+  it("refreshes task scope without changing native session identity", () => {
+    const first = buildSystemPrompt("Identity", "", [{id:"task-scope",label:"Task scope",text:"Implement locally"}]);
+    const next = buildSystemPrompt("Identity", "", [{id:"task-scope",label:"Task scope",text:"Stop editing; review only"}]);
+    expect(next.stable).toBe(first.stable);
+    expect(next.volatile).toContain("Stop editing; review only");
+    expect(next.volatile).not.toContain("Implement locally");
   });
   it("keeps shared context stable and omits an empty user profile", () => {
     for (const profile of [undefined, {}, { aboutMe: " \n" }]) {
@@ -247,7 +267,7 @@ describe("shared sentences", () => {
 
   it("customMcpPrompt tells the bot which servers are left out and why, in one plain line each", () => {
     const text = customMcpPrompt(["notes"], [{ name: "vercel", kind: "start-failed" }, { name: "shop", kind: "crashed" }]);
-    expect(text).toContain('The "vercel" tool server would not start, so its tools are left out of this turn; Atomic tries it again later. Carry on without them.');
+    expect(text).toContain('The "vercel" tool server would not start, so its tools are left out of this turn; Atomic tries it again later. Continue independent work, but explicitly identify any work blocked by this missing connector. Do not mark that work complete or claim it will resume automatically; ask the person to retry after reconnection.');
     expect(text).toContain('The "shop" tool server stopped working during a recent turn');
     // nothing mounted, one broken: the line still lands
     expect(customMcpPrompt([], [{ name: "vercel", kind: "start-failed" }])).toMatch(/^ The "vercel" tool server would not start/);

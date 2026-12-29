@@ -37,7 +37,8 @@ export async function runRoomHandoffAgent(argv: string[], planPath: string, prom
         }, 10);
       });
     }
-    return `Handled without teammate tools: ${taskText}`;
+    // Reply to the task, not the harness reminder carrying its scope history.
+    return `Handled without teammate tools: ${taskText.replace(/^<system-reminder>\n[\s\S]*?\n<\/system-reminder>\n\n/, "")}`;
   }
   const botId = integration.env.OMB_BOT_ID;
   const system = launch?.system ?? readFileSync(arg("--append-system-prompt-file"), "utf8");
@@ -49,7 +50,10 @@ export async function runRoomHandoffAgent(argv: string[], planPath: string, prom
   const basePlan = JSON.parse(readFileSync(planPath, "utf8"))[botId] ?? {};
   const previous = existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
   const turnIndex = previous.filter(p => p.botId === botId).length;
-  const plan = basePlan.turns ? basePlan.turns[turnIndex] : basePlan;
+  // `script`: the first entry whose every `match` is in this turn's own prompt; a turn no entry names just answers.
+  const asked = JSON.stringify(prompt ?? "");
+  const scripted = (basePlan.script as Array<{ key: string; match: string[] }> | undefined)?.find((entry) => entry.match.every((text) => asked.includes(text)));
+  const plan = basePlan.turns ? basePlan.turns[turnIndex] : basePlan.script ? scripted ?? {} : basePlan;
   if (!plan) throw new Error(`Unexpected extra fixture turn ${turnIndex} for ${botId}`);
   for (const expected of plan.expectSystemIncludes ?? []) if (!system.includes(expected)) throw new Error(`Missing discussion context: ${expected}`);
   for (const expected of plan.expectContextIncludes ?? []) if (!turnContext.includes(expected)) throw new Error(`Missing conversation context: ${expected}`);
@@ -121,7 +125,7 @@ export async function runRoomHandoffAgent(argv: string[], planPath: string, prom
     closing = true;
     clearTimeout(timer); clearTimeout(delayTimer); clearInterval(gateTimer); lines.close(); child.stdin.destroy();
     await waitForExit(child, { signal: "SIGTERM", graceMs: 500 });
-    appendFileSync(`${planPath}.evidence.jsonl`, JSON.stringify({ botId, turnIndex, threadId: integration.env.OMB_THREAD_ID,
+    appendFileSync(`${planPath}.evidence.jsonl`, JSON.stringify({ botId, turnIndex, planKey: scripted?.key, threadId: integration.env.OMB_THREAD_ID,
       model: argv.includes("--model") ? arg("--model") : undefined,
       permissionMode: argv.includes("--permission-mode") ? arg("--permission-mode") : undefined,
       snapshotMode: argv.includes("--system-prompt-snapshot") ? arg("--system-prompt-snapshot") : undefined,

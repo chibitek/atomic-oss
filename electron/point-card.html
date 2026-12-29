@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Show and tell's input (electron/point-panels.mjs, docs/chibitek/show-and-tell.md). Its script is point-card.js: no
+     inline script. Replies are shown as plain text, so nothing a bot writes becomes markup here. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'self'">
+<title>Show and tell</title>
+<style>
+  :root { color-scheme: light; font: 14px/1.4 -apple-system, system-ui, sans-serif; --ink: #14213d; --muted: #46557a; --accent: #1f6feb;
+    --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(226, 236, 255, 0.92)); --edge: rgba(255, 255, 255, 0.8); --soft: rgba(20, 48, 110, 0.08); }
+  :root.dark { color-scheme: dark; --ink: #eef2fb; --muted: #a9b5cf; --glass: linear-gradient(180deg, rgba(38, 43, 56, 0.96), rgba(24, 28, 38, 0.95)); --edge: rgba(255, 255, 255, 0.14); --soft: rgba(255, 255, 255, 0.09); }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  main { box-sizing: border-box; width: 372px; margin: 14px; padding: 10px 12px; border-radius: 18px; color: var(--ink); background: var(--glass);
+    border: 1px solid var(--edge); box-shadow: 0 4px 14px rgba(20, 48, 110, 0.28); }
+  header { display: flex; align-items: center; gap: 6px; cursor: grab; user-select: none; font-size: 12px; color: var(--muted); }
+  header strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
+  button { font: inherit; font-size: 12px; color: inherit; border: 0; border-radius: 999px; padding: 4px 10px; background: var(--soft); cursor: pointer; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.go { background: var(--accent); color: #fff; font-weight: 600; } button:disabled { opacity: 0.45; cursor: default; }
+  #chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } #chips:empty { display: none; }
+  .chip { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 4px 4px 8px; border-radius: 10px; background: var(--soft); font-size: 12px; }
+  .chip img { width: 44px; height: 28px; object-fit: cover; border-radius: 5px; } .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip button { padding: 0 6px; }
+  .row { display: flex; align-items: flex-end; gap: 8px; }
+  textarea { flex: 1; min-width: 0; resize: none; max-height: 110px; padding: 7px 10px; border: 1px solid var(--soft); border-radius: 12px; background: transparent; color: inherit; font: inherit; }
+  #asked, #reply { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; } #asked { margin: 8px 0; color: var(--muted); font-size: 12.5px; max-height: 60px; overflow: auto; }
+  #reply { margin: 8px 0; max-height: 330px; overflow-y: auto; }
+  #note { margin: 8px 0 0; font-size: 12px; color: var(--muted); } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><strong id="who"></strong><button id="open" hidden></button><button id="close">✕</button></header>
+  <div id="asked" hidden></div>
+  <div id="reply" role="log" aria-live="polite" hidden></div>
+  <div id="chips"></div>
+  <div class="row"><textarea id="text" rows="1"></textarea><button id="send" class="go"></button></div>
+  <p id="note" role="status" hidden></p>
+  <button id="allow" hidden style="margin-top: 8px"></button>
+</main>
+<script src="point-card.js"></script>
+</body>
+</html>

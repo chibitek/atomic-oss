@@ -3,7 +3,7 @@
 // first lines instead of flooding the composer; a file dropped anywhere
 // on the window attaches by path.
 import { useEffect, useRef, useState } from "react";
-import { ClipboardPaste, File as FileIcon, Image as ImageIcon, LoaderCircle, MessageSquareText, X } from "lucide-react";
+import { ClipboardPaste, File as FileIcon, Image as ImageIcon, LoaderCircle, MessageSquareText, MousePointer2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   attachmentImageUrl,
@@ -132,7 +132,13 @@ export function ComposerAttachments({
       {items.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
           {items.map((a) =>
-            a.kind === "paste" ? (
+            a.kind === "paste" && a.pointed ? (
+              <Chip key={a.id} label="POINTED" title={a.text} onRemove={() => onRemove(a.id)}>
+                <div className="flex h-[76px] items-center text-[12px] leading-snug text-ink">
+                  <span className="line-clamp-4 break-words">{a.pointed}</span>
+                </div>
+              </Chip>
+            ) : a.kind === "paste" ? (
               <Chip
                 key={a.id}
                 label="PASTED"
@@ -214,11 +220,11 @@ function Chip({
   onRemove,
 }: {
   children: React.ReactNode;
-  label: "PASTED" | "FILE" | "IMAGE";
+  label: "PASTED" | "FILE" | "IMAGE" | "POINTED";
   title: string;
   onRemove: () => void;
 }) {
-  const Icon = label === "PASTED" ? ClipboardPaste : label === "IMAGE" ? ImageIcon : FileIcon;
+  const Icon = label === "POINTED" ? MousePointer2 : label === "PASTED" ? ClipboardPaste : label === "IMAGE" ? ImageIcon : FileIcon;
   return (
     <div
       title={title}

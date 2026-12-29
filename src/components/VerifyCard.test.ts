@@ -36,8 +36,8 @@ describe("VerifyCard", () => {
     expect(markup.match(new RegExp(TAG, "g"))).toHaveLength(2);
     expect(markup).toMatch(new RegExp(`>doctor</span><span class="[^"]*text-success">${t("chat.verify.verifiedTag")}</span><code`));
     expect(markup).toMatch(/>git push<\/span><code/);
-    expect(markup).toContain('aria-expanded="true"');
-    expect(markup).toContain(`aria-label="${t("chat.verify.collapse")}"`);
+    expect(markup).toContain("<summary");
+    expect(markup).not.toMatch(/<details[^>]*\sopen(?:=|>)/);
     expect(markup).toContain(`aria-label="${t("chat.verify.dismiss")}"`);
     expect(markup).toContain(t("chat.verify.save"));
   });
@@ -57,11 +57,10 @@ describe("VerifyCard", () => {
     const long = Array.from({ length: 7 }, (_, i) => ({ ...steps[0], id: `s${i}`, label: `step${i}` }));
     const markup = render({ steps: long });
     expect(markup).toContain("7 commands · 7 verified");
-    expect(markup).toContain('aria-expanded="false"');
-    expect(markup).toContain(`aria-label="${t("chat.verify.expand")}"`);
-    expect(markup).not.toContain("<ol");
-    expect(markup).not.toContain(t("chat.verify.save"));
-    expect(markup).not.toContain(t("chat.verify.saveHint"));
+    expect(markup).not.toMatch(/<details[^>]*\sopen(?:=|>)/);
+    expect(markup).toContain("<summary");
+    expect(markup).toContain("<ol"); // retained inside the closed native disclosure
+    expect(markup).toContain("max-h-[25vh]");
   });
 
   it("has no footer at all when the run cannot be saved", () => {

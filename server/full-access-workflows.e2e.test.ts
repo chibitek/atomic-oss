@@ -96,6 +96,7 @@ it("applies requested Full Access workflows through MCP without duplicate approv
     }, { timeout: 20_000 }).toBe(true);
   };
   try {
+    await api("PATCH", "/api/config", { features: { allBotCollaboration: true } });
     const chief = (await cli("new-bot", "--name", "Clive", "--section", "Operations")).bot;
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvePeerComms: true });
     const ask = (await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Ask sibling" }, 201)).task;

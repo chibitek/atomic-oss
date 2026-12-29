@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Download, FolderOpen, Loader2, Upload } from "lucide-react";
 import { WORKSPACE_RESTORE_PARTS, type WorkspaceBackupProgress, type WorkspaceBackupSummary, type WorkspaceRestorePart } from "../../shared/workspace-backup";
 import { api } from "@/state/store";
@@ -34,6 +34,8 @@ export function WorkspaceBackupSummaryView({ summary }: { summary: WorkspaceBack
 }
 
 export function WorkspaceBackupSettings() {
+  const exportHelpId = useId();
+  const restoreHelpId = useId();
   const [status, setStatus] = useState<BackupStatus | null>(null);
   const [busy, setBusy] = useState<"export" | "preview" | "restore" | null>(null);
   const lock = useRef(false);
@@ -41,6 +43,7 @@ export function WorkspaceBackupSettings() {
   const [error, setError] = useState<string | null>(null);
   const [encrypted, setEncrypted] = useState(true);
   const [includeSecrets, setIncludeSecrets] = useState(true);
+  const [includeTaskWorkspaces, setIncludeTaskWorkspaces] = useState(false);
   const [progress, setProgress] = useState<WorkspaceBackupProgress | null>(null);
   const [exportPassword, setExportPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -101,8 +104,8 @@ export function WorkspaceBackupSettings() {
     if (encrypted && (!validPassword(exportPassword) || exportPassword !== confirmPassword)) return;
     const result: { id: string; filename: string } = await api("/api/workspace-backup/export", {
       method: "POST", body: JSON.stringify(encrypted
-        ? { password: exportPassword, encrypted, includeSecrets, clientState: collectWorkspaceClientState() }
-        : { encrypted, clientState: collectWorkspaceClientState() }),
+        ? { password: exportPassword, encrypted, includeSecrets, includeTaskWorkspaces, clientState: collectWorkspaceClientState() }
+        : { encrypted, includeTaskWorkspaces, clientState: collectWorkspaceClientState() }),
     });
     if (alive.current) { setExportPassword(""); setConfirmPassword(""); }
     // Native download streams large archives without buffering them in the
@@ -174,6 +177,23 @@ export function WorkspaceBackupSettings() {
   const nothingChosen = parts.every((part) => keep.includes(part));
   const disabled = busy !== null || !status || status.busy || Boolean(status.pendingRestore);
   const exportReady = !encrypted || (validPassword(exportPassword) && exportPassword === confirmPassword);
+  const exportBlockedReason = busy === "export" ? "backup.exportHelp.exporting"
+    : busy !== null ? "backup.exportHelp.busy"
+    : !status ? "backup.exportHelp.checking"
+    : status.busy ? "backup.exportHelp.serverBusy"
+    : status.pendingRestore ? "backup.restart"
+    : !encrypted ? null
+    : !exportPassword ? "backup.exportHelp.passwordRequired"
+    : exportPassword.length < 12 ? "backup.exportHelp.passwordShort"
+    : exportPassword.length > 1024 ? "backup.exportHelp.passwordLong"
+    : !confirmPassword ? "backup.exportHelp.confirmRequired"
+    : exportPassword !== confirmPassword ? "backup.exportHelp.mismatch" : null;
+  const restoreBlockedReason = !preview ? null
+    : busy === "restore" ? "backup.restoring"
+    : disabled ? (busy !== null ? "backup.exportHelp.busy" : !status ? "backup.exportHelp.checking" : status.busy ? "backup.exportHelp.serverBusy" : null)
+    : nothingChosen ? "backup.restoreHelp.nothingChosen"
+    : !confirmation ? "backup.restoreHelp.confirmRequired"
+    : confirmation !== "REPLACE" ? "backup.restoreHelp.confirmExact" : null;
   return <div className="flex flex-col gap-4">
     <p className="text-[13px] leading-relaxed text-ink-secondary">{t("backup.scope")}</p>
     <p className="text-[13px] leading-relaxed text-ink-secondary">{t("backup.excluded")}</p>
@@ -187,11 +207,13 @@ export function WorkspaceBackupSettings() {
         <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void exportBackup(); }}>
           <label className="flex items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={encrypted} disabled={disabled} onChange={(event) => setEncrypted(event.target.checked)} />{t("backup.encrypt")}</label>
           {encrypted ? <>
-            <label className="text-[13px] text-ink">{t("backup.exportPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={exportPassword} onChange={(event) => setExportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
-            <label className="text-[13px] text-ink">{t("backup.confirmPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
+            <label className="text-[13px] text-ink">{t("backup.exportPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required aria-describedby={exportBlockedReason ? exportHelpId : undefined} disabled={disabled} value={exportPassword} onChange={(event) => setExportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
+            <label className="text-[13px] text-ink">{t("backup.confirmPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required aria-describedby={exportBlockedReason ? exportHelpId : undefined} disabled={disabled} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
             <label className="flex items-start gap-2 text-[13px] text-ink"><input type="checkbox" className="mt-0.5" checked={includeSecrets} disabled={disabled} onChange={(event) => setIncludeSecrets(event.target.checked)} /><span>{t("backup.includeSecrets")}<span className="block text-[12px] text-ink-secondary">{t("backup.includeSecretsHint")}</span></span></label>
           </> : <p className="text-[13px] text-warning">{t("backup.unencryptedNote")}</p>}
-          <button type="submit" disabled={disabled || !exportReady} className={buttonClass}>{busy === "export" ? <Loader2 aria-hidden="true" size={15} className="animate-spin" /> : <Download aria-hidden="true" size={15} />}{busy === "export" ? t("backup.exporting") : t("backup.export")}</button>
+          <label className="flex items-start gap-2 text-[13px] text-ink"><input type="checkbox" className="mt-0.5" checked={includeTaskWorkspaces} disabled={disabled} onChange={(event) => setIncludeTaskWorkspaces(event.target.checked)} /><span>{t("backup.includeTaskWorkspaces")}<span className="block text-[12px] text-ink-secondary">{t("backup.includeTaskWorkspacesHint")}</span></span></label>
+          <p id={exportHelpId} role="status" aria-live="polite" className="text-[13px] text-ink-secondary">{exportBlockedReason ? t(exportBlockedReason) : null}</p>
+          <button type="submit" aria-describedby={exportBlockedReason ? exportHelpId : undefined} disabled={disabled || !exportReady} className={buttonClass}>{busy === "export" ? <Loader2 aria-hidden="true" size={15} className="animate-spin" /> : <Download aria-hidden="true" size={15} />}{busy === "export" ? t("backup.exporting") : t("backup.export")}</button>
           {download && <a href={download.url} download={download.filename} className="break-all text-[13px] text-accent-text underline">{t("backup.downloadAgain", { filename: download.filename })}</a>}
         </form>
       </Card>
@@ -225,7 +247,8 @@ export function WorkspaceBackupSettings() {
           <p className="text-[13px] leading-relaxed text-danger">{t("backup.replaceWarning")}</p>
           <p className="text-[13px] leading-relaxed text-danger">{t("backup.trustWarning")}</p>
           <label className="text-[13px] text-ink">{t("backup.confirmReplace")}<input value={confirmation} autoComplete="off" spellCheck={false} disabled={disabled} onChange={(event) => setConfirmation(event.target.value)} className={`${inputClass} mt-1`} /></label>
-          <button type="button" disabled={disabled || nothingChosen || confirmation !== "REPLACE"} onClick={() => void restoreBackup()} className="rounded-lg bg-danger px-3 py-2 text-[13px] font-medium text-danger-ink disabled:opacity-40">{busy === "restore" ? t("backup.restoring") : t("backup.replace")}</button>
+          <p id={restoreHelpId} role="status" aria-live="polite" className="text-[13px] text-ink-secondary">{restoreBlockedReason ? t(restoreBlockedReason) : null}</p>
+          <button type="button" aria-describedby={restoreBlockedReason ? restoreHelpId : undefined} disabled={disabled || nothingChosen || confirmation !== "REPLACE"} onClick={() => void restoreBackup()} className="rounded-lg bg-danger px-3 py-2 text-[13px] font-medium text-danger-ink disabled:opacity-40">{busy === "restore" ? t("backup.restoring") : t("backup.replace")}</button>
         </div>}
       </Card>
     </>}

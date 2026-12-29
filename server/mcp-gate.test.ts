@@ -121,6 +121,15 @@ describe("mcp-gate", () => {
     expect(JSON.parse(await nextLine())).toEqual({ jsonrpc: "2.0", id: 2, result: { tools: [] } });
   };
 
+  it("exposes a failed startup to driver-owned recovery instead of pretending to be an empty connected server", async () => {
+    const authDir = join(scratch, "auth");
+    start({}, { OMB_GATE_AUTH_DIR: authDir, OMB_GATE_CATALOG_RECOVERY: "1", OMB_GATE_UPSTREAM: JSON.stringify({ command: join(scratch, "no-such-server"), args: [] }) });
+    await new Promise<void>((resolve) => gate!.once("exit", () => resolve()));
+    expect(gate!.exitCode).toBe(1);
+    expect(lines).toEqual([]);
+    expect(drainMcpAuthSignals(authDir)).toEqual([]);
+  });
+
   it("reports a sign-in the bridge could not finish, and lets the turn go on without the server", async () => {
     const authDir = join(scratch, "auth");
     start({}, { OMB_GATE_AUTH_DIR: authDir }, { SIGN_IN_EXIT: "1" });
@@ -141,14 +150,17 @@ describe("mcp-gate", () => {
     expect(refusal).toMatchObject({ id: 3, result: { isError: true, content: [{ type: "text", text: expect.stringContaining("not working right now") }] } });
     expect(JSON.stringify(refusal)).not.toMatch(/ENOENT|spawn|no-such-server/);
     expect(gate!.exitCode).toBeNull();
-    expect(await signalsIn(authDir)).toEqual([{ name: "shop", kind: "start-failed", at: expect.any(Number), threadId: "t-dead-server" }]);
+    expect(await signalsIn(authDir, 2)).toEqual([
+      { name: "shop", kind: "start-failed", at: expect.any(Number), detail: { reason: "could-not-run" }, threadId: "t-dead-server" },
+      { name: "shop", kind: "start-failed", at: expect.any(Number), threadId: "t-dead-server", toolCallFailed: true },
+    ]);
   });
 
   it("answers initialize itself when the real server never does", async () => {
     const authDir = join(scratch, "auth");
     start({}, { OMB_GATE_AUTH_DIR: authDir, OMB_GATE_START_TIMEOUT_MS: "300" }, { HANG_INIT: "1" });
     await expectEmptyServer();
-    expect(await signalsIn(authDir)).toEqual([expect.objectContaining({ kind: "start-failed" })]);
+    expect(await signalsIn(authDir)).toEqual([expect.objectContaining({ kind: "start-failed", detail: { reason: "timeout" } })]);
   });
 
   it("answers a call the server died in the middle of, and stays up for the rest of the session", async () => {
@@ -160,7 +172,10 @@ describe("mcp-gate", () => {
     expect(stranded).toMatchObject({ id: 5, result: { isError: true, content: [{ text: expect.stringContaining("whether it finished is unknown") }] } });
     send({ jsonrpc: "2.0", id: 6, method: "tools/list" });
     expect(JSON.parse(await nextLine())).toEqual({ jsonrpc: "2.0", id: 6, result: { tools: [] } });
-    expect((await signalsIn(authDir, 2)).map((signal) => signal.kind)).toEqual(["ok", "crashed"]);
+    const reported = await signalsIn(authDir, 2);
+    expect(reported.map((signal) => signal.kind)).toEqual(["ok", "crashed"]);
+    expect(reported[1]!.detail).toMatchObject({ reason: "exited" });
+    expect(reported[1]!.toolCallFailed).toBe(true);
     expect(gate!.exitCode).toBeNull();
   });
 

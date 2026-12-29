@@ -24,7 +24,11 @@ describe("surface pin provenance against the real server", () => {
   let finishFile = "";
   let cuaDescriptor = "";
   let output = "";
-  let child: ChildProcess | null = null;
+  // Every server this file started that has not exited. A test that times out
+  // keeps running in the background; if it then restarts its server, that one
+  // outlives the test, still holds the data-directory lease, and every later
+  // boot fails on it. stop() ends all of them, and start() ends any left over.
+  const live = new Set<ChildProcess>();
   let base = "";
   let boxServer: Server;
   let boxApi = "";
@@ -72,6 +76,12 @@ describe("surface pin provenance against the real server", () => {
   };
 
   async function start() {
+    if (live.size) {
+      // Only a timed-out test leaves one behind; its finish gate must not
+      // release this test's slow turn.
+      await stop();
+      rmSync(finishFile, { force: true });
+    }
     const port = await freePortBlock([0, 1]);
     base = `http://127.0.0.1:${port}`;
     output = "";
@@ -85,7 +95,8 @@ describe("surface pin provenance against the real server", () => {
         OMB_BOX_API: boxApi, OMB_USER_DATA: join(home, "user-data"),
       }, stdio: ["ignore", "pipe", "pipe"],
     });
-    child = proc;
+    live.add(proc);
+    proc.once("exit", () => live.delete(proc));
     proc.stdout!.on("data", chunk => { output += chunk; });
     proc.stderr!.on("data", chunk => { output += chunk; });
     await until(async () => {
@@ -94,11 +105,10 @@ describe("surface pin provenance against the real server", () => {
     }, Boolean);
   }
   async function stop() {
-    if (!child) return;
-    const proc = child;
-    child = null;
+    if (!live.size) return;
     writeFileSync(finishFile, "finish");
-    await waitForExit(proc, { signal: "SIGTERM" });
+    await Promise.all([...live].map((proc) => waitForExit(proc, { signal: "SIGTERM" })));
+    live.clear();
   }
 
   beforeAll(async () => {

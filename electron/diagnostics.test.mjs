@@ -111,6 +111,14 @@ describe("buildDiagnosticsReport", () => {
     }
   });
 
+  it("masks long-term and temporary AWS access key ids", () => {
+    const longTerm = `AKIA${"ABCDEFGHIJKLMNOP"}`;
+    const temporary = `ASIA${"QRSTUVWXYZ234567"}`;
+    const redacted = redactSecretsInLine(`aws ${longTerm} then sts ${temporary} done`);
+    for (const id of [longTerm, temporary]) expect(redacted).not.toContain(id);
+    expect(redacted).toContain("done");
+  });
+
   it("includes privacy-safe desktop crash metadata separately from the server log", () => {
     const desktopLogTail =
       "[2026-08-31T11:00:00.000Z] event=render-process-gone surface=main-window reason=crashed exitCode=5";
@@ -413,9 +421,9 @@ describe("readSafeLogTail", () => {
 });
 
 describe("diagnosticsFileName", () => {
-  it("uses openmausbot-diagnostics-YYYYMMDD-HHmmss.txt", () => {
+  it("uses atomic-diagnostics-YYYYMMDD-HHmmss.txt", () => {
     expect(diagnosticsFileName(new Date(2026, 7, 22, 16, 5, 9))).toBe(
-      "openmausbot-diagnostics-20260822-160509.txt",
+      "atomic-diagnostics-20260822-160509.txt",
     );
   });
 });

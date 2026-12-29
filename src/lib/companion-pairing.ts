@@ -188,8 +188,10 @@ export function companionPairingRoute(
     const parsed = new URL(preferred.url);
     const address = parsed.hostname;
     const port = parsed.port ? Number(parsed.port) : 80;
+    // iOS rejects an invite containing an unsupported hosted endpoint, even
+    // after a valid tailnet route. Explicit Tailscale pairing stays tailnet-only.
     const protectedRoutes = advertised.filter(
-      (endpoint) => endpoint.url !== preferred.url && ["hosted", "tailnet"].includes(endpoint.kind),
+      (endpoint) => endpoint.url !== preferred.url && endpoint.kind === "tailnet",
     );
     const endpoints = [preferred, ...protectedRoutes].map((endpoint, index) => ({
       ...endpoint,

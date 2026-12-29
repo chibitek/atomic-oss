@@ -563,10 +563,9 @@ const support: AcpSupport = {
   // the flags would be silently ignored here. `session/set_mode` takes the
   // same four modes: default (ask), plan, auto (fully autonomous, never asks
   // questions) and yolo (auto-approves tool calls, still asks questions).
-  // Full is `yolo` on purpose: a question must still reach the person. Every
-  // other level sets `default` explicitly, so a session Kimi saved in yolo
-  // can never carry into an Ask turn. Any tool request Kimi still sends is
-  // the harness's to answer (Full answers it; Ask shows the card).
+  // A turn with a level, Full included, sets `default`: Atomic answers what
+  // Kimi asks (core.ts), and a session Kimi saved in yolo can never carry
+  // over. `yolo` is only for a caller outside the harness.
   async configureSession({ request, sessionId, config }) {
     const modeId = kimiSessionMode(config.fullAuto);
     try {
@@ -589,7 +588,7 @@ const support: AcpSupport = {
   },
 };
 
-/** Kimi's ACP session mode for a turn: `yolo` for Full, `default` otherwise. */
+/** Kimi's ACP session mode: `yolo` only when Kimi itself is to approve. */
 export function kimiSessionMode(fullAuto: boolean): "yolo" | "default" {
   return fullAuto ? "yolo" : "default";
 }

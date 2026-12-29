@@ -17,10 +17,11 @@ import { atomicEnginePhase, AtomicEngineView } from "./steps/AtomicEngineStep";
 import { ComputersView } from "./steps/ComputersStep";
 import { CliSignInView, EngineConnectView, enginePhase, KeyConnectView, planInstance } from "./steps/ConnectStep";
 import { LocalAiView, type MachineView } from "./steps/LocalAiStep";
-import { micStatus, PermissionsView } from "./steps/PermissionsStep";
+import { grantStatus, micStatus, PermissionsView } from "./steps/PermissionsStep";
 import { TailscaleNote, TAILSCALE_IPHONE_URL, TAILSCALE_MAC_URL } from "./steps/PhoneStep";
 import { CHIBITEK_PLANS, PlansStep } from "./steps/PlansStep";
 import { AboutYouStep } from "./steps/AboutYouStep";
+import { StikiSignInView } from "../StikiSignInSettings";
 import { WelcomeStep } from "./steps/WelcomeStep";
 
 const html = (element: ReactElement) => renderToStaticMarkup(element);
@@ -119,6 +120,20 @@ describe("the engine connect screen", () => {
     expect(markup).not.toContain("Install Grok");
   });
 
+  it("says why an installed engine was not found, and lets the person check again", () => {
+    const reason = "The Claude app is installed, but Claude Code (the part of Claude that Atomic runs) was not found.\nAtomic looked on its PATH and in:\n  /opt/homebrew/bin";
+    const markup = view("notInstalled", { notFoundReason: reason, onRecheck: noop });
+    expect(markup).toContain("I already have Grok. Check again");
+    // the technical part waits behind Show details
+    expect(markup.slice(markup.indexOf("<details"))).toContain("/opt/homebrew/bin");
+    expect(markup.slice(0, markup.indexOf("<details"))).not.toContain("/opt/homebrew/bin");
+  });
+
+  it("says where it found the engine once it is installed", () => {
+    expect(view("needsSignIn", { location: "/Users/k/.local/bin/claude" })).toContain("Found Grok at /Users/k/.local/bin/claude");
+    expect(view("notInstalled", { location: "/Users/k/.local/bin/claude" })).not.toContain("Found Grok at");
+  });
+
   it("asks to sign in once installed, then tests, then shows the green check only after the test", () => {
     expect(view("needsSignIn", { signIn: createElement("p", null, "SIGN-IN") })).toContain("SIGN-IN");
     expect(view("testing")).toContain("Making sure Grok works");
@@ -186,7 +201,7 @@ describe("plans", () => {
     expect(order.every((position) => position >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(markup).toContain(`Ask Erick Grau (${SUPPORT_EMAIL})`);
-    expect(SUPPORT_EMAIL).toBe("erick.grau@example.invalid");
+    expect(SUPPORT_EMAIL).toBe("support@example.invalid");
   });
 
   it("recommends Gemini with free local AI as the backup for a Google-only Chibitek employee", () => {
@@ -200,11 +215,14 @@ describe("plans", () => {
 });
 
 describe("welcome", () => {
-  it("asks for a name and whether the person works at Chibitek", () => {
-    const markup = html(createElement(WelcomeStep, { name: "", chibitek: undefined, onName: noop, onChibitek: noop }));
-    expect(markup).toContain("Do you work at Chibitek?");
-    expect(markup.match(/role="radio"/g)?.length).toBe(2);
-    expect(markup).toContain("What is this?");
+  it("asks for a name and offers the chieOS sign-in, never who the person works for", () => {
+    const signIn = createElement(StikiSignInView, { state: { status: "signedOut", provider: null, error: null, name: null, orgName: null } as never, busy: false, onSignIn: noop, onCancel: noop, onSignOut: noop });
+    const markup = html(createElement(WelcomeStep, { name: "", onName: noop, signIn }));
+    expect(markup).toContain("Subscribe to chieOS?");
+    expect(markup).toContain("Nexus, Mochii and your other chieOS apps");
+    expect(markup).not.toContain("Chibitek?");
+    // no sign-in here (a browser, or a phone's view): only the name is asked
+    expect(html(createElement(WelcomeStep, { name: "", onName: noop }))).not.toContain("Subscribe to chieOS?");
   });
 
   const chibitekBrand = { companyName: "Chibitek", companyLogo: "/chibitek-logo.png" };
@@ -223,9 +241,9 @@ describe("welcome", () => {
     expect(welcomeIdentity(null, chibitekBrand)).toEqual({ firstName: undefined, company: undefined, companyLogo: undefined, chibitek: undefined });
   });
 
-  it("greets a signed-in person with their company and skips the Chibitek question", () => {
+  it("greets a signed-in person with their company", () => {
     const identity = welcomeIdentity({ name: "Ana Lopez", orgName: "Chibitek" }, chibitekBrand);
-    const markup = html(createElement(WelcomeStep, { name: "Ana", chibitek: true, identity, onName: noop, onChibitek: noop }));
+    const markup = html(createElement(WelcomeStep, { name: "Ana", identity, onName: noop }));
     expect(markup).toContain('src="/chibitek-logo.png"');
     expect(markup).toContain("Your Chibitek AI team is ready to meet you.");
     expect(markup).not.toContain("Do you work at Chibitek?");
@@ -354,10 +372,44 @@ describe("permissions", () => {
   const view = (props: Partial<Parameters<typeof PermissionsView>[0]>) =>
     html(createElement(PermissionsView, { mic: "not-determined", why: null, onWhy: noop, onAllowMic: noop, onOpenSettings: noop, screenOpened: false, ...props }));
 
+  it("explains each permission in plain words, with Accessibility marked optional", () => {
+    const markup = view({});
+    expect(markup).toContain("Microphone");
+    expect(markup).toContain("Screen Recording");
+    expect(markup).toContain("Accessibility");
+    expect(markup).toContain("Only needed if you let bots use this Mac");
+  });
+
   it("explains why before macOS asks", () => {
     const why = view({ why: "mic" });
     expect(why).toContain("macOS shows a box asking");
-    expect(why).not.toContain("Open System Settings");
+    expect(why).not.toContain("Open System Settings</button>");
+  });
+
+  it("asks macOS for Screen Recording before sending anyone to System Settings, so Atomic is in the list", () => {
+    const before = view({ why: "screen" });
+    expect(before).toContain("Show the macOS question");
+    expect(before).not.toContain("Screen Recording, then turn on the switch next to Atomic");
+    const after = view({ screenAsked: true });
+    expect(after).toContain("macOS now lists Atomic under Screen Recording");
+    expect(after).toContain("Screen Recording, then turn on the switch next to Atomic");
+    expect(after).toContain("Open System Settings");
+  });
+
+  it("offers Quit and reopen after System Settings, since macOS applies Screen Recording on restart", () => {
+    expect(view({ screenAsked: true, screenOpened: true, onRestart: noop })).toContain("Quit and reopen Atomic");
+    expect(view({ screenAsked: true, screenOpened: true })).not.toContain("Quit and reopen Atomic");
+  });
+
+  it("asks macOS for Accessibility first, then shows where to switch it on", () => {
+    expect(view({ why: "accessibility" })).toContain("macOS asks if Atomic may control this computer");
+    expect(view({ accessibilityAsked: true })).toContain("Accessibility, then turn on the switch next to Atomic");
+  });
+
+  it("shows each granted permission as on, with nothing left to do", () => {
+    const markup = view({ mic: "granted", screen: "granted", accessibility: "granted" });
+    expect(markup.match(/data-status="granted"/g)).toHaveLength(3);
+    expect(markup).not.toContain("Turn on");
   });
 
   it("shows a picture of where to click and opens System Settings when it was denied", () => {
@@ -365,13 +417,16 @@ describe("permissions", () => {
     expect(denied).toContain('role="img"');
     expect(denied).toContain("Privacy &amp; Security, then Microphone");
     expect(denied).toContain("Open System Settings");
-    expect(view({ why: "screen" })).toContain("Screen Recording, then turn on the switch next to Atomic");
   });
 
   it("reads macOS's answer", () => {
     expect(micStatus("granted")).toBe("granted");
     expect(micStatus("restricted")).toBe("denied");
     expect(micStatus("unsupported")).toBe("unknown");
+    expect(grantStatus("granted")).toBe("granted");
+    expect(grantStatus("denied")).toBe("notGranted");
+    expect(grantStatus("not-granted")).toBe("notGranted");
+    expect(grantStatus(undefined)).toBe("unknown");
   });
 });
 
@@ -399,7 +454,7 @@ describe("re-entry", () => {
     const screens = screensFor({ picks: ["claude"], desktop: true });
     const progress = withStep(withStep({}, { step: "plans" }, "done"), { step: "localAi" }, "skipped");
     const markup = html(createElement(SetupChecklistView, { items: checklist(screens, progress), onContinue: noop }));
-    expect(markup).toContain("1 of 10 done");
+    expect(markup).toContain("1 of 11 done");
     expect(markup).toContain("Skipped");
     expect(markup).toContain("Not done yet");
     expect(markup).toContain('aria-label="Continue setup: Free local AI"');
@@ -456,7 +511,7 @@ describe("the company Google account (MDM)", () => {
 
   it("says plainly when the Workspace has Gemini turned off, names Erick, and carries on with local AI", () => {
     const markup = view({ stage: "geminiOff" });
-    expect(markup).toContain("doesn&#x27;t have Gemini for Atomic turned on yet. Ask Erick Grau (erick.grau@example.invalid).");
+    expect(markup).toContain("doesn&#x27;t have Gemini for Atomic turned on yet. Ask Erick Grau (support@example.invalid).");
     expect(markup).toContain("Continue with free local AI");
     const done = view({ stage: "done", accountEmail: "dana@example.invalid", geminiWorks: false });
     expect(done).toContain("Signed in as dana@example.invalid.");

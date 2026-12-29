@@ -18,7 +18,8 @@ struct ComposerActionsSheet: View {
     @State private var height: PresentationDetent = .fraction(0.5)
 
     private var groups: [[ComposerAction]] {
-        [actions.filter { $0.id == "stop" },
+        [actions.filter { $0.id == "photos" || $0.id == "camera" },
+         actions.filter { $0.id == "stop" },
          actions.filter { $0.id == "files" || $0.id == "youtube-captions" },
          actions.filter { $0.id.hasPrefix("ai-") },
          actions.filter { ["repos", "task", "tasks", "settings", "computer"].contains($0.id) },
@@ -50,10 +51,6 @@ struct ComposerActionsSheet: View {
 
             ScrollView {
                 VStack(spacing: 20) {
-                    if let photos = actions.first(where: { $0.id == "photos" }) {
-                        actionRow(photos)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
-                    }
                     ForEach(groups.indices, id: \.self) { index in
                         VStack(spacing: 0) {
                             ForEach(groups[index]) { action in

@@ -81,8 +81,10 @@ test("web links reject embedded credentials and non-web schemes", () => {
 test("both external-link entry points use the policy and IPC retains the local-origin gate", () => {
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
   assert.match(main, /ipcMain\.handle\("desktop:open-external", localOnly\("desktop:open-external"/);
-  assert.match(main, /shell\.openExternal\(externalWebUrl\(rawUrl\)\)/);
-  assert.match(main, /shell\.openExternal\(externalWebUrl\(url\)\)/);
+  // Both go through the browser-profile opener (electron/browser-choice.mjs),
+  // still only after the external-web-link policy.
+  assert.match(main, /openWebLink\(externalWebUrl\(rawUrl\)\)/);
+  assert.match(main, /openWebLink\(externalWebUrl\(url\)\)/);
 });
 
 test("fails closed on unparsable or opaque origins", () => {

@@ -4,7 +4,7 @@
 // are built at runtime so this file itself carries neither.
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { threatVerdict, type ThreatScanResult } from "../../shared/threat-scan.ts";
@@ -357,11 +357,11 @@ describe("the verdict", () => {
 
 describe("clonedDirectories", () => {
   it("finds where git and gh clone to", () => {
-    expect(clonedDirectories("git clone https://github.com/acme/tool.git", "/w")).toEqual(["/w/tool"]);
-    expect(clonedDirectories("git clone --depth 1 -b main git@github.com:acme/tool.git vendor/tool", "/w")).toEqual(["/w/vendor/tool"]);
-    expect(clonedDirectories("cd projects && git clone https://github.com/acme/app && npm install", "/w")).toEqual(["/w/projects/app"]);
-    expect(clonedDirectories("git -C /tmp/x clone https://github.com/acme/lib", "/w")).toEqual(["/tmp/x/lib"]);
-    expect(clonedDirectories("gh repo clone acme/cli", "/w")).toEqual(["/w/cli"]);
+    expect(clonedDirectories("git clone https://github.com/acme/tool.git", "/w")).toEqual([resolve("/w/tool")]);
+    expect(clonedDirectories("git clone --depth 1 -b main git@github.com:acme/tool.git vendor/tool", "/w")).toEqual([resolve("/w/vendor/tool")]);
+    expect(clonedDirectories("cd projects && git clone https://github.com/acme/app && npm install", "/w")).toEqual([resolve("/w/projects/app")]);
+    expect(clonedDirectories("git -C /tmp/x clone https://github.com/acme/lib", "/w")).toEqual([resolve("/tmp/x/lib")]);
+    expect(clonedDirectories("gh repo clone acme/cli", "/w")).toEqual([resolve("/w/cli")]);
     expect(clonedDirectories("git status && ls", "/w")).toEqual([]);
   });
 });

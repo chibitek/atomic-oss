@@ -38,12 +38,18 @@ export { mask, redactSecretsInText } from "../shared/redact.ts";
 // generic "long hex/base64" heuristic would rewrite real code in the
 // transcript, so only shapes that are unmistakably credentials match.
 
+/** What stands in for anything nested deeper than redactSecrets walks. */
+export const DEPTH_PLACEHOLDER = "«redacted: nested too deep»";
+
 /** Deep copy with credential VALUES replaced. Handles the two shapes that
  * actually carry them: a plain object of env vars ({KEY: "v"}) and the ACP
  * wire shape (env: [{name, value}]). Anything unrecognised is copied as-is. */
 export function redactSecrets(input: unknown, depth = 0): unknown {
   if (typeof input === "string") return redactSecretsInText(input);
-  if (depth > 12 || input === null || typeof input !== "object") return input;
+  if (input === null || typeof input !== "object") return input;
+  // Fail closed: a tree nested deeper than we walk is replaced, never copied
+  // verbatim, so a credential below the limit cannot reach a log or event.
+  if (depth > 12) return DEPTH_PLACEHOLDER;
 
   if (Array.isArray(input)) {
     return input.map((item) => {

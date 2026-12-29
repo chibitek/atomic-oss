@@ -223,3 +223,8 @@ export function subscriptionAccountState(
 
 /** Providers with a bot, for the docs and Settings copy. */
 export const SUBSCRIPTION_PROVIDER_NAMES = SUBSCRIPTION_PROVIDERS.map((provider) => provider.name);
+
+/** An automatic company fallback changes this turn's provider, never its owner or stored subscription. */
+export function subscriptionFallbackProfile<T extends { personal?: boolean; subscription?: BotSubscription }>(bot: T, automatic: boolean): T {
+  return automatic && !bot.personal && isSubscriptionBot(bot) ? { ...bot, subscription: undefined } : bot;
+}

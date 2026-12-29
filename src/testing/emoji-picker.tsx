@@ -21,7 +21,11 @@ function ReactionsPreview({ threadId }: { threadId: string }) {
     let active = true;
     const refresh = async () => {
       const result = await api<{ messages: Message[] }>(`/api/threads/${threadId}/messages`);
-      if (active) setMessage(result.messages.find(item => item.kind === "text"));
+      // ?role=user|bot pins the preview to one side of the chat so the
+      // no-add-bar-on-your-own-lines rule is verifiable on its own.
+      const lines = result.messages.filter(item => item.kind === "text");
+      const role = new URLSearchParams(location.search).get("role");
+      if (active) setMessage(role ? lines.find(item => item.role === role) : lines[0]);
     };
     void refresh(); const timer = setInterval(() => { void refresh(); }, 300);
     return () => { active = false; clearInterval(timer); };

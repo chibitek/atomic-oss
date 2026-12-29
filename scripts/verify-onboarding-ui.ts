@@ -61,16 +61,13 @@ await textVisible("What should your bots call you?");
 await evaluate("document.documentElement.dataset.reducedMotion = 'true'; true");
 await screenshot("setup-welcome");
 await type("What should your bots call you?", "Onboarding fixture");
-await click("Yes, I work at Chibitek");
 await click("Continue");
-await textVisible("Your Chibitek plans");
+await textVisible("Which of these do you have? Pick all that apply.");
 assert.equal((await config()).profile.name, "Onboarding fixture");
-console.log("PASS welcome saves the name and asks about Chibitek");
+console.log("PASS welcome saves the name and asks nothing about the company");
 
-// Chibitek staff see their company plans first and who to ask.
-await textVisible("Not sure which you have? Ask Erick Grau (erick.grau@example.invalid).");
-await click("Claude (Chibitek Team)");
-await textVisible("Use Claude (Chibitek Team) as your main AI, with free AI on this Mac as a backup.");
+await click("Claude");
+await textVisible("Use Claude as your main AI, with free AI on this Mac as a backup.");
 await screenshot("setup-plans");
 await click("Continue");
 await poll(async () => (await config()).onboarding.setup?.picks, ["claude"], "picks saved");

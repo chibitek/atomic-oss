@@ -24,11 +24,26 @@ describe("refreshAddonReleases", () => {
       "https://api.example/repos/DietrichGebert/ponytail/releases/latest",
       "https://api.example/repos/rtk-ai/rtk/releases/latest",
       "https://api.example/repos/ibelick/ui-skills/releases/latest",
-      "https://api.example/repos/reticlehq/reticle/releases/latest",
       "https://api.example/repos/NVIDIA/SkillSpector/releases/latest",
       "https://api.example/repos/pbakaus/impeccable/releases/latest",
     ]);
     expect(next).toEqual({ checkedAt: NOW, releases: { ponytail: { version: "4.9.0", url: RELEASE_URL } } });
+  });
+
+  it("keeps the upstream publication time when the latest release is already bundled", async () => {
+    const publishedAt = "2026-12-01T12:30:00.000Z";
+    const { fetchImpl } = release({ tag_name: "v5.4.0", html_url: RELEASE_URL, published_at: publishedAt });
+    const next = await refreshAddonReleases(empty, { now: NOW, fetchImpl });
+    expect(next.releases.ponytail?.publishedAt).toBe(publishedAt);
+    expect(addonStatusesFrom(next, () => true).ponytail).toEqual({ enabled: true, upstreamUpdatedAt: publishedAt });
+    const offline = await refreshAddonReleases(next, { now: NOW + ADDON_CHECK_INTERVAL_MS, fetchImpl: async () => { throw new Error("offline"); } });
+    expect(offline.releases.ponytail?.publishedAt).toBe(publishedAt);
+  });
+
+  it.each([null, 123, "invalid"])("does not invent a date from invalid publication metadata: %s", async published_at => {
+    const { fetchImpl } = release({ tag_name: "v5.4.0", html_url: RELEASE_URL, published_at });
+    const next = await refreshAddonReleases(empty, { now: NOW, fetchImpl });
+    expect(next.releases.ponytail?.publishedAt).toBeUndefined();
   });
 
   it("asks at most once a day", async () => {
@@ -37,7 +52,7 @@ describe("refreshAddonReleases", () => {
     expect(await refreshAddonReleases(cache, { now: NOW + ADDON_CHECK_INTERVAL_MS - 1, fetchImpl })).toBe(cache);
     expect(calls).toEqual([]);
     await refreshAddonReleases(cache, { now: NOW + ADDON_CHECK_INTERVAL_MS, fetchImpl });
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(5);
   });
 
   it("stays quiet offline or on an error, keeping what it knew", async () => {
@@ -56,18 +71,17 @@ describe("refreshAddonReleases", () => {
 
 describe("addonStatusesFrom", () => {
   it("reports each switch and only a newer release", () => {
-    const all = (status: object) => ({ ponytail: status, rtk: status, "github-threat-recon": status, "ui-skills": status, reticle: status, skillspector: status, impeccable: status });
+    const all = (status: object) => ({ ponytail: status, rtk: status, "github-threat-recon": status, "ui-skills": status, skillspector: status, impeccable: status });
     expect(addonStatusesFrom(empty, () => true)).toEqual(all({ enabled: true }));
-    const newer = { checkedAt: NOW, releases: { ponytail: { version: "4.9.0", url: RELEASE_URL } } };
-    expect(addonStatusesFrom(newer, () => false)).toEqual({ ...all({ enabled: false }), ponytail: { enabled: false, update: { version: "4.9.0", url: RELEASE_URL } } });
-    const same = { checkedAt: NOW, releases: { ponytail: { version: "4.8.4", url: RELEASE_URL } } };
+    const newer = { checkedAt: NOW, releases: { ponytail: { version: "5.5.0", url: RELEASE_URL } } };
+    expect(addonStatusesFrom(newer, () => false)).toEqual({ ...all({ enabled: false }), ponytail: { enabled: false, update: { version: "5.5.0", url: RELEASE_URL } } });
+    const same = { checkedAt: NOW, releases: { ponytail: { version: "5.4.0", url: RELEASE_URL } } };
     expect(addonStatusesFrom(same, () => true)).toEqual(all({ enabled: true }));
   });
 
   it("adds what this machine says about an add-on", () => {
-    const statuses = addonStatusesFrom(empty, () => false, (id) => id === "rtk" ? { available: false } : id === "reticle" ? { install: { state: "installing" } } : {});
+    const statuses = addonStatusesFrom(empty, () => false, (id) => id === "rtk" ? { available: false } : {});
     expect(statuses.rtk).toEqual({ enabled: false, available: false });
-    expect(statuses.reticle).toEqual({ enabled: false, install: { state: "installing" } });
     expect(statuses.ponytail).toEqual({ enabled: false });
   });
 });

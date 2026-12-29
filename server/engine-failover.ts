@@ -13,7 +13,10 @@
 // learned to recognise. Recognised failures (a usage limit, a failed or
 // dead sign-in, a stall, a rate limit, a reasonless 400) rest the engine
 // for as long as that cause lasts; anything else is `provider_error`, which
-// rests it briefly (a circuit breaker) so it is not hammered. Every error an
+// rests it briefly (a circuit breaker) so it is not hammered. A failure only
+// the person can end (server/permanent-failure.ts: a dead key, a plan
+// without access, a retired model) is marked `permanent` here, whatever read
+// it, and rests the engine until it works again. Every error an
 // engine reports while its turn is watched is held, so the person never sees
 // a provider's raw words for a failure the next engine recovers from.
 // This module is the part that watches a turn's events:
@@ -33,8 +36,12 @@
 //
 // The server wires `onFailure` to the ladder, the resting store and
 // startTurn (server/index.ts); everything here is pure bookkeeping.
+import type { BotTier, EngineMode, LadderEntry, ModelClass } from "../shared/engine-tiers.ts";
 import { newEventId, type ModelSelection, type RuntimeEvent } from "./contracts.ts";
-import { classifyEngineFailure, isCredentialDead, mayBeReplyFailure, replyEngineFailure, statedReset, type EngineFailure } from "./engine-failure.ts";
+import { classifyEngineFailure, statedReset, type EngineFailure } from "./engine-failure.ts";
+import { isPermanentFailure } from "./permanent-failure.ts";
+import { redactSecretsInText } from "../shared/redact.ts";
+import { decoratedReplyFailure, mayBeDecoratedReplyFailure, mayBeQuotaPage, quotaPageReply } from "./quota-page.ts";
 import { hermesReplyFailure } from "./hermes-reply-failure.ts";
 
 /** The loop guard, not a budget: a turn moves on until an engine answers or
@@ -56,6 +63,8 @@ export interface FailoverTurn {
   generation: string;
   /** The engine instance this attempt runs on; its events are watched. */
   instanceId: string;
+  /** When this attempt was dispatched (epoch ms), for the switch's log line. */
+  startedAt: number;
   turnId?: string;
   /** Events held back until the turn's outcome is known. */
   held: RuntimeEvent[];
@@ -113,11 +122,24 @@ function unrecognisedFailure(turn: FailoverTurn): FailoverTurn["failure"] {
   return { kind: "provider_error", message: turn.lastError ?? NO_ANSWER_FAILURE };
 }
 
+// The request itself was too big for the model's context window: Anthropic
+// "prompt is too long", OpenAI "context_length_exceeded" / "maximum context
+// length", Codex's "model_context_window_exceeded" stop, Gemini "The input
+// token count (N) exceeds the maximum number of tokens allowed".
+const CONTEXT_OVERFLOW = /\bprompt is too long\b|\bcontext[_ ]length[_ ]exceeded\b|\bmaximum context length\b|\bmodel_context_window_exceeded\b|\bcontext window (?:exceeded|is full)\b|\bexceeds? (?:the )?(?:model'?s? )?context window\b|\binput token count\b[^.]{0,60}\bexceeds the maximum number of tokens\b/i;
+
+/** Whether a failure is this request's fault, not the engine's: it
+ * overflowed the model's context window. The turn still moves (the next
+ * engine may have a larger window), but nothing rests: a rest would bench
+ * the engine for every other thread over one oversized request. */
+export function isRequestScoped(failure: FailoverTurn["failure"], stopReason?: string | null): boolean {
+  return failure?.kind === "provider_error" && [failure.message, stopReason].some((text) => Boolean(text) && CONTEXT_OVERFLOW.test(text!));
+}
+
 /** Stops that must not dispatch the request again: cancellation, a broken
  * checkpoint whose accepted prompt may already have executed actions, and a
- * turn ended over failed or denied tool runs (tool_error). Tools are the
- * harness's, not the engine's, so another engine faces the same failure or
- * the same human denial; it must not settle a turn the person refused.
+ * turn ended over denied tool runs (tool_error): another engine must not
+ * settle a turn the person refused.
  * The next explicit turn rebuilds that checkpoint from retained history. */
 const NOT_A_PROVIDER_FAILURE = new Set(["interrupted", "cancelled", "invalid_checkpoint", "tool_error"]);
 
@@ -127,13 +149,16 @@ export class FailoverGate {
   private readonly now: () => number;
 
   constructor(onFailure: (turn: FailoverTurn, completion: TurnCompleted) => RuntimeEvent[], now: () => number = () => Date.now()) {
-    this.onFailure = onFailure;
+    // Every failed turn leaves through here, so this is where a failure is
+    // marked permanent, however it was read on the way.
+    this.onFailure = (turn, completion) => onFailure(turn.failure && !turn.failure.permanent && isPermanentFailure(turn.failure.kind, turn.failure.message)
+      ? { ...turn, failure: { ...turn.failure, permanent: true } } : turn, completion);
     this.now = now;
   }
 
   /** Watch this attempt. A newer attempt on the same thread replaces it. */
   track(entry: { threadId: string; botId: string; generation: string; instanceId: string }): void {
-    this.turns.set(entry.threadId, { ...entry, held: [], partial: "", pending: [], pendingText: "", said: false, tools: false });
+    this.turns.set(entry.threadId, { ...entry, startedAt: this.now(), held: [], partial: "", pending: [], pendingText: "", said: false, tools: false });
   }
 
   /** Stop watching: the attempt never dispatched, or the thread is gone.
@@ -166,10 +191,14 @@ export class FailoverGate {
           turn.held.push(event);
           return [];
         }
-        // Hermes's terminal copy has no fixed head but arrives whole, in one chunk.
-        if (!turn.said && !turn.tools && (mayBeReplyFailure(turn.pendingText + event.delta) || hermesReplyFailure(turn.pendingText + event.delta) !== null)) {
+        // Hermes terminal copy arrives whole, even after progress or tools.
+        // Hold leading whitespace before real text arrives so a leading newline/space
+        // never flips turn.said before a provider refusal or quota page streams in.
+        const buffered = turn.pendingText + event.delta;
+        if (hermesReplyFailure(buffered) !== null || (!turn.said && !turn.tools && (!/\S/.test(buffered) || mayBeDecoratedReplyFailure(buffered))) ||
+            mayBeQuotaPage(buffered)) {
           turn.pending.push(event);
-          turn.pendingText += event.delta;
+          turn.pendingText = buffered;
           return [];
         }
         const released = release(turn);
@@ -188,7 +217,7 @@ export class FailoverGate {
         }
         if (event.itemType !== "assistant_text") return [event];
         if (!event.synthetic) {
-          const failure = turn.said || turn.tools ? null : (replyEngineFailure(event.text, this.now()) ?? hermesReplyFailure(event.text, this.now()));
+          const failure = hermesReplyFailure(event.text, this.now()) ?? (turn.said || turn.tools ? quotaPageReply(event.text, this.now()) : decoratedReplyFailure(event.text, this.now()));
           if (failure) {
             turn.held.push(...turn.pending, event);
             turn.pending = [];
@@ -226,11 +255,10 @@ export class FailoverGate {
         // those engines never moved to the next engine of the class.
         if (event.message) turn.lastError = event.message;
         // A structured failure still carries the provider's words: its reset
-        // (and whether the key itself is dead) is read from them as from any
-        // other report.
+        // is read from them as from any other report (and whether it is
+        // permanent, when the turn ends: see the constructor).
         const failure = event.failure
-          ? { kind: event.failure, ...(event.failure === "usage_limited" ? statedReset(event.message, this.now()) : {}),
-            ...(event.failure === "auth_failed" && isCredentialDead(event.message) ? { permanent: true } : {}) }
+          ? { kind: event.failure, ...(event.failure === "usage_limited" ? statedReset(event.message, this.now()) : {}) }
           : classifyEngineFailure(event.message, this.now());
         if (failure) turn.failure ??= { ...failure, message: event.message, ...(event.setup ? { setup: true } : {}) };
         return [];
@@ -238,7 +266,7 @@ export class FailoverGate {
       case "turn.completed": {
         this.turns.delete(event.threadId);
         if (turn.replyFailure && !NOT_A_PROVIDER_FAILURE.has(event.stopReason ?? "")) {
-          // It ended "ok", but its only reply was the provider's refusal.
+          // It ended "ok", but its terminal reply was the provider's refusal.
           return this.onFailure(turn, { ...event, ok: false, stopReason: event.stopReason ?? turn.failure!.kind });
         }
         if (event.ok && turn.syntheticReply && !turn.said && !turn.tools && turn.lastError) {
@@ -279,14 +307,28 @@ function stopReasonFailure(stopReason: string | null | undefined, now: number): 
  * answered part of the turn or run tools: the person has seen that part, and
  * the actions happened. It is sent with the person's request, never instead
  * of it, and no tool is ever run again by the harness. */
-export function continuationNote(partial: readonly string[], tools: readonly string[]): string {
+export function continuationNote(partial: readonly string[], actions: readonly string[], refused: readonly string[] = []): string {
+  // `actions` lists every tool call, a refused one too: it never ran.
+  const tools = [...actions];
+  for (const name of refused) if (tools.includes(name)) tools.splice(tools.lastIndexOf(name), 1);
   const said = partial.map((text) => text.trim()).filter(Boolean).join("\n\n");
-  if (!said && tools.length === 0) return "";
+  if (!said && tools.length === 0 && refused.length === 0) return "";
   const lines = ["[Atomic: the engine that started this turn stopped partway, and you are continuing the same turn."];
   if (said) lines.push("The person has already seen this part of the answer:", '"""', said.slice(0, 8_000), '"""');
   if (tools.length) lines.push(`These actions already ran and their effects stand, so do not run them again: ${[...new Set(tools)].slice(0, 30).join(", ")}.`);
+  if (refused.length) lines.push(`These actions were refused and did not run, so do not try them again or work around the refusal: ${[...new Set(refused)].slice(0, 30).join(", ")}.`);
   lines.push("Continue from where it stopped, without repeating what was already said.]");
   return lines.join("\n");
+}
+
+/** One log line per switch: why, from which engine to which, how long the
+ * failed attempt ran, and the start of what the engine said. Secrets are
+ * masked before the cut, so a key is never left half-printed, and the words
+ * are quoted on one line. */
+export function failoverLogLine(turn: Pick<FailoverTurn, "threadId" | "startedAt" | "failure">, from: string, to: string, attempt: number,
+  where = "", now = Date.now()): string {
+  const said = redactSecretsInText(turn.failure?.message ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  return `[omb-failover] ${where}thread=${turn.threadId} ${turn.failure?.kind}: ${from} -> ${to} (attempt ${attempt}, ${Math.max(0, now - turn.startedAt)}ms) ${JSON.stringify(said)}`;
 }
 
 /** Where the person fixes an account's sign-in or key. */
@@ -331,6 +373,14 @@ export function restingLine(engines: ReadonlyArray<{ label: string; until: numbe
   return `Every engine this bot can use is resting, so this turn stopped: ${parts.join(", ")}.${hint}`;
 }
 
+/** The engine plan captured when a turn starts, retained across retries. */
+export interface EnginePlan {
+  tier: BotTier;
+  mode: EngineMode;
+  modelClass: ModelClass;
+  ladder: LadderEntry[];
+}
+
 export interface TurnFailover {
   selection: ModelSelection;
   /** Record the engine on the thread (a tier-managed thread), or run this
@@ -342,6 +392,7 @@ export interface TurnFailover {
   attempt: number;
   /** The turn's own text, before any continuation note. */
   originalText: string;
+  plan: EnginePlan;
 }
 
 /** A new harness event about the same provider turn as `event`. */

@@ -134,6 +134,7 @@ export function withGoogleDomainHint(url: string, domain: string | null | undefi
 export type StepId =
   | "google"
   | "welcome"
+  | "access"
   | "about"
   | "plans"
   | "connect"
@@ -147,7 +148,7 @@ export type StepId =
   | "chibi";
 
 /** Steps in order. `connect` expands to one screen per picked plan. */
-export const STEP_ORDER: readonly StepId[] = ["google", "welcome", "about", "plans", "connect", "atomicEngine", "localAi", "apiKeys", "accounts", "computers", "permissions", "phone", "chibi"];
+export const STEP_ORDER: readonly StepId[] = ["google", "welcome", "access", "about", "plans", "connect", "atomicEngine", "localAi", "apiKeys", "accounts", "computers", "permissions", "phone", "chibi"];
 
 export interface Screen {
   step: StepId;
@@ -196,7 +197,7 @@ export function screensFor(options: ScreenOptions): Screen[] {
       continue;
     }
     if (step === "apiKeys" && !options.picks.includes("apiKey")) continue;
-    if ((step === "permissions" || step === "phone") && !options.desktop) continue;
+    if ((step === "access" || step === "permissions" || step === "phone") && !options.desktop) continue;
     if (step === "permissions" && options.platform && options.platform !== "darwin") continue;
     if (step === "computers" && options.platform === "win32") continue;
     screens.push({ step });
@@ -213,7 +214,7 @@ export type StepStatus = "done" | "skipped";
 export interface SetupProgress {
   foundationRoles?: string[];
   picks?: PlanId[];
-  /** "Do you work at Chibitek?" */
+  /** Chibitek staff, known from the verified sign-in; never asked. */
   chibitek?: boolean;
   /** By screen key. Absent means not done yet. */
   steps?: Record<string, StepStatus>;
@@ -304,7 +305,7 @@ export interface WelcomeIdentity {
   /** The deployment's company logo, only when the person's organization is
    * that company, so nobody is greeted with another company's logo. */
   companyLogo?: string;
-  /** Answers "Do you work at Chibitek?" without asking. */
+  /** Whether that company is Chibitek itself. */
   chibitek?: boolean;
 }
 

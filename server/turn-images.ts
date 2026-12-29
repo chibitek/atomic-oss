@@ -28,7 +28,7 @@ type MarkdownNode = {
   };
 };
 
-type TagCandidate = { start: number; end: number; path: string };
+type TagCandidate = { start: number; end: number; path: string; name?: string };
 
 const OWNED_IMAGE_NAME =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|gif|webp)$/;
@@ -77,7 +77,7 @@ function walk(node: MarkdownNode, visit: (node: MarkdownNode) => void): void {
 /** Find only exact, standalone HTML transport tags. mdast keeps examples in
  * code fences/code spans out of HTML nodes; the line boundary check keeps
  * prose containing a tag literal from becoming an attachment capability.
- * `pattern` captures the encoded path attribute first. */
+ * `pattern` captures the encoded path attribute first, then the name. */
 export function attachmentTagCandidates(text: string, pattern: RegExp): TagCandidate[] {
   const candidates: TagCandidate[] = [];
   walk(fromMarkdown(text) as MarkdownNode, (node) => {
@@ -91,7 +91,7 @@ export function attachmentTagCandidates(text: string, pattern: RegExp): TagCandi
     if (text.slice(lineStart, start).trim() || text.slice(end, lineEnd).trim()) return;
     const match = pattern.exec(node.value);
     if (!match) return;
-    candidates.push({ start, end, path: decodeAttachmentAttribute(match[1]!) });
+    candidates.push({ start, end, path: decodeAttachmentAttribute(match[1]!), ...(match[2] ? { name: decodeAttachmentAttribute(match[2]) } : {}) });
   });
   return candidates;
 }

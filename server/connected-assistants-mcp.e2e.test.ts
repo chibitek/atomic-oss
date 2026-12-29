@@ -219,7 +219,8 @@ describe("Claude Code through the assistant MCP", () => {
     await api("PATCH", `/api/assistants/${assistantId}`, { allowCreate: false });
   });
 
-  it("refuses a token file others can read", async () => {
+  // POSIX permission bits; on Windows readAssistantToken relies on the profile ACL.
+  it.skipIf(process.platform === "win32")("refuses a token file others can read", async () => {
     const loose = join(mkdtempSync(join(tmpdir(), "omb-loose-")), "t.token");
     writeFileSync(loose, readFileSync(tokenFile, "utf8"));
     chmodSync(loose, 0o644);

@@ -64,6 +64,7 @@ posixOnly("a delegated teammate waiting on the person", () => {
     const data = join(home, ".atomic-app");
     mkdirSync(data, { recursive: true });
     writeFileSync(join(data, "config.json"), JSON.stringify({
+      features: { allBotCollaboration: true },
       instances: { grok: { driver: "grokAgent", environment: { FAKE_ACP_MODE: "permission" }, config: { cli: FAKE_CLI, fullAuto: false } } },
     }));
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {

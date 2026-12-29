@@ -237,14 +237,28 @@ posixOnly("Subscription bots e2e", () => {
     expect(ledger().filter((row) => row.botId === ids.co).some((row) => row.instanceId === "helper" || row.instanceId === "claudeMine")).toBe(false);
   }, 60_000);
 
-  it("stops with its one line, on no other provider, when every account of its own is resting", async () => {
+  // 2026-12-16: the quota page as the reply moves a subscription bot to its provider's other account, never to another provider.
+  it.each(["quota-page", "quota-page-markdown", "quota-page-after-text"])("moves to its provider's other account when an account sends its quota page (%s)", async (shape) => {
+    await unrest("claudeCo");
+    writeFileSync(mode.claudeCo!, shape);
+    const moved = await turn(ids.co, "Recap the week (" + shape + ").");
+    expect(errorChips(moved)).toEqual([]);
+    expect(JSON.stringify(moved.map((m) => [m.text, m.tool?.name, m.tool?.output]))).not.toMatch(/usage limit|current quota|limit will reset/i);
+    await expect.poll(() => ledger().filter((row) => row.botId === ids.co).some((row) => row.failover?.to === "claudeCo2")).toBe(true);
+    expect(ledger().filter((row) => row.botId === ids.co).some((row) => row.instanceId === "helper" || row.instanceId === "claudeMine")).toBe(false);
+    rmSync(mode.claudeCo!, { force: true });
+    await unrest("claudeCo");
+    await unrest("claudeCo2");
+  }, 60_000);
+
+  it("uses another company provider when every own account is resting, then returns to its provider", async () => {
     expect((await rest("claudeCo")).status).toBe(200);
     expect((await rest("claudeCo2")).status).toBe(200);
     const ownDefault = (await getBot(ids.co)).modelSelection;
-    const refused = await api("POST", `/api/bots/${ids.co}/messages`, { text: "Anything urgent?" });
-    expect(refused.status).toBe(409);
-    expect(refused.body.error).toMatch(/^Claude \(Company\) is resting until/);
-    expect(ledger().filter((row) => row.botId === ids.co).some((row) => row.instanceId === "helper" || row.failover?.to === "helper")).toBe(false);
+    const continued = await turn(ids.co, "Anything urgent?");
+    expect(errorChips(continued)).toEqual([]);
+    await lastRow(ids.co).toMatchObject({ instanceId: "helper" });
+    expect(ledger().filter((row) => row.botId === ids.co).some((row) => row.instanceId === "claudeMine")).toBe(false);
     expect((await getBot(ids.co)).modelSelection).toEqual(ownDefault);
     const view = await api("GET", "/api/subscription-bots");
     expect(view.body.bots.find((row: any) => row.botId === ids.co)).toMatchObject({ state: "resting" });

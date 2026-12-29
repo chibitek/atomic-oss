@@ -1,16 +1,21 @@
+import { collectAvoidHosts, hostingProvider } from "./hosting-provider.ts";
+export { failedHostingProviders, hostingProvider, inferHostingProviderFromError } from "./hosting-provider.ts";
+import { canRetainLadderModel } from "./engine-ladder-retained-model.ts";
 // Engine tiers (docs/chibitek/engine-tiers.md). A bot's tier owns an ordered
 // ladder of engines; a bot that is not pinned runs each new turn on the first
 // engine of its ladder that is ready. Everything here is pure except the
 // snapshot cache, so the server wires it to the live registry and the tests
 // drive it with plain candidates.
-import { ATOMIC_AUTO_RUNG, BOT_TIERS, CHIBI_DEFAULT_RUNG, DEFAULT_LADDERS, DEFAULT_TIER_CLASSES, MODEL_CLASSES, classBelow, isBotTier, rungAccounts, toModelClass, type BotTier, type EngineHealth,
+import { ATOMIC_AUTO_RUNG, BOT_TIERS, CHIBI_DEFAULT_RUNG, DEFAULT_LADDERS, DEFAULT_TIER_CLASSES, MODEL_CLASSES, atomicAutoFirst, classBelow, isBotTier, rungAccounts, toModelClass, type BotTier, type EngineHealth,
   type LadderEntry, type ModelClass, type RebalanceEngine, type RebalanceLocalOption, type RebalanceRow } from "../shared/engine-tiers.ts";
-
 export { DEFAULT_LADDERS };
+import { failoverExtras, mergeSkipped } from "./failover-extras.ts";
+import { wasTried } from "./tried-routes.ts";
 import { expandAnySubscription, orderRungs, type ClassedModel } from "./ladder-order.ts";
 export type { ClassedModel };
 import type { ModelSelection } from "../shared/wire.ts";
-import { ATOMIC_ENGINE_INSTANCE, engineIntent, freeCandidate, localModel, modelBilling, modelProvider, paidCandidate, perTokenModel, type EngineCandidate } from "./harness-import/engine-policy.ts";
+import { supportsWorkspaceFiles } from "./workspace.ts";
+import { ATOMIC_ENGINE_INSTANCE, accountModel, engineIntent, freeCandidate, localModel, paidCandidate, perTokenModel, type EngineCandidate } from "./harness-import/engine-policy.ts";
 export { needsWiderWalk, takeWider } from "./ladder-pick.ts";
 
 /** Engines a tier tries first after Atomic Engine (Auto), whatever the
@@ -131,13 +136,13 @@ export type Ladders = Readonly<Record<BotTier, readonly LadderEntry[]>>;
 const configObject = (engineTiers: unknown): Record<string, unknown> =>
   engineTiers && typeof engineTiers === "object" && !Array.isArray(engineTiers) ? engineTiers as Record<string, unknown> : {};
 
-/** The workspace's ladders: the defaults (the generated ones), with any
- * tier the person edited replaced by their list. `engineTiers` is config.json's raw value. */
+/** The workspace's ladders: the defaults (the generated ones), with any tier the person edited replaced by their
+ * list, each led by Atomic Engine (Auto) (atomicAutoFirst). `engineTiers` is config.json's raw value. */
 export function engineTierLadders(engineTiers: unknown, defaults: Ladders = DEFAULT_LADDERS): Record<BotTier, LadderEntry[]> {
   const stored = configObject(engineTiers).ladders;
   const ladders = stored && typeof stored === "object" && !Array.isArray(stored) ? stored as Record<string, unknown> : {};
   return Object.fromEntries(BOT_TIERS.map((tier) => [tier,
-    parseLadder(ladders[tier]) ?? defaults[tier].map((entry) => ({ ...entry }))])) as Record<BotTier, LadderEntry[]>;
+    atomicAutoFirst(parseLadder(ladders[tier]) ?? defaults[tier]).slice(0, MAX_LADDER_LENGTH)])) as Record<BotTier, LadderEntry[]>;
 }
 
 /** The class each tier asks for: the defaults, with any a person changed
@@ -156,7 +161,7 @@ export type EngineTiersConfig = {
   includeFree?: boolean;
 } & Record<string, unknown>;
 
-/** "Include free models in Auto" (config.json engineTiers.includeFree): off by default. */
+/** "Allow free models" (config.json engineTiers.includeFree): off by default. */
 export function engineTiersIncludeFree(engineTiers: unknown): boolean {
   return configObject(engineTiers).includeFree === true;
 }
@@ -171,14 +176,14 @@ function withClasses(engineTiers: unknown, ladders: EngineTiersConfig["ladders"]
   return Object.keys(classes).length ? { ...kept, ladders, classes } : { ...kept, ladders };
 }
 
-/** The config value to store after one tier's ladder changes. A ladder equal
+/** The config value to store after one tier's ladder changes, as it will be read (atomicAutoFirst). A ladder equal
  * to its default is not stored, so later default changes (a refresh) still reach it; null resets the tier. */
 export function withLadder(engineTiers: unknown, tier: BotTier, ladder: LadderEntry[] | null, defaults: Ladders = DEFAULT_LADDERS): EngineTiersConfig {
   const stored = configObject(engineTiers).ladders;
   const raw = stored && typeof stored === "object" && !Array.isArray(stored) ? stored as Record<string, unknown> : {};
   const next: Partial<Record<BotTier, LadderEntry[]>> = {};
   for (const name of BOT_TIERS) {
-    const value = name === tier ? ladder : parseLadder(raw[name]) ?? null;
+    const value = name === tier ? ladder && atomicAutoFirst(ladder).slice(0, MAX_LADDER_LENGTH) : parseLadder(raw[name]) ?? null;
     if (value && JSON.stringify(value) !== JSON.stringify(defaults[name])) next[name] = value.map((entry) => ({ ...entry }));
   }
   return withClasses(engineTiers, next, storedClasses(engineTiers));
@@ -226,7 +231,7 @@ export const matchesEngine = (entry: LadderEntry, candidate: EngineCandidate) =>
  * ids contain it (one model offered by many providers on Hermes), one that is
  * not billed per token comes first. */
 function entryModel(entry: LadderEntry, candidate: EngineCandidate): string | undefined {
-  if (!entry.model) return candidate.models.default || undefined;
+  if (!entry.model) return accountModel(candidate);
   const needle = entry.model.toLowerCase();
   const ids = [candidate.models.default, ...candidate.models.options.map((option) => option.id)].filter(Boolean);
   const exact = ids.find((id) => id.toLowerCase() === needle);
@@ -248,10 +253,10 @@ const atomicFirst = (candidate: EngineCandidate) => (candidate.instanceId === AT
 
 /** Why a rung's engine was passed over for this turn. */
 export type LadderSkipReason =
-  | "unavailable" | "signed-out" | "no-model" | "cannot-delegate" | "chat-only" | "refused" | "approval" | "resting"
+  | "unavailable" | "signed-out" | "no-model" | "cannot-delegate" | "no-file-tools" | "chat-only" | "refused" | "approval" | "resting"
   // the person paused pay-per-use until a subscription is back (PayPerUseEpisodes)
   | "paused"
-  // "Include free models in Auto" is off (docs/specs/free-models-in-auto):
+  // "Allow free models" is off (docs/specs/free-models-in-auto):
   // the free band is never tried
   | "free-off"
   // the engine's account is on the other side of the personal line: the
@@ -292,6 +297,7 @@ export interface LadderContext {
   /** The orchestrator, and any Chief of Staff, must be able to reach
    * teammates (delegate_bot, create_bot). */
   needsDelegation: boolean;
+  needsWorkspaceFiles?: boolean;
   /** The computer the turn must drive (canDriveComputer); an engine that
    * cannot is passed over like a signed-out one. */
   computer?: TurnComputer;
@@ -306,8 +312,8 @@ export interface LadderContext {
   resting?: (candidate: EngineCandidate, model: string) => boolean;
   /** The person paused pay-per-use: the key band is passed over. `own`: the bot's own account, a provider rung's first choice (rungAccounts). */
   keyBandPaused?: boolean; own?: string;
-  /** "Include free models in Auto" (docs/specs/free-models-in-auto): the
-   * free band is walked only when this is true. */
+  /** "Allow free models" (docs/specs/free-models-in-auto): the free band is
+   * walked only when this is true. */
   includeFree?: boolean;
   /** Failover's own test of a rung's model (resolveFailover): not an engine
    * this turn already tried, and in the class the turn needs. `named` is
@@ -330,8 +336,9 @@ export interface LadderResolution {
 }
 
 /** Walk a ladder in three bands. First the subscription engines its rungs
- * name, in rung order, and flat plans (Ollama Cloud) named or not; then free
- * models; then every key-based engine (named first, then the rest). A rung on an engine that runs
+ * name, in rung order, and flat plans (Ollama Cloud) named or not; then, when
+ * "Allow free models" is on, free accounts (Erick, 2026-12-29); then every
+ * key-based engine (named first, then the rest). A rung on an engine that runs
  * many providers is in the band its model is paid in: a DeepInfra model on
  * Hermes is a key, a Nous Portal one a subscription. An engine is taken when
  * it is available, signed in, has a model, can delegate when the bot must,
@@ -343,8 +350,7 @@ export function resolveLadder(ladder: readonly LadderEntry[], stored: ModelSelec
   const skipped: LadderResolution["skipped"] = [];
   type Attempt = { step: number; entry: LadderEntry; candidate: EngineCandidate; band: LadderChoice["band"]; index: number };
   const subscription: Attempt[] = [];
-  const key: Attempt[] = [];
-  const free: Attempt[] = [];
+  const free: Attempt[] = [], key: Attempt[] = [];
   // The engine the bot is already on goes first among equals.
   const storedFirst = (a: EngineCandidate, b: EngineCandidate) =>
     Number(b.instanceId === stored.instanceId) - Number(a.instanceId === stored.instanceId);
@@ -367,34 +373,24 @@ export function resolveLadder(ladder: readonly LadderEntry[], stored: ModelSelec
     if ((candidate.driverKind === "ollamaCloud" || planAccount) && !keyBased(candidate) && !subscription.some((attempt) => attempt.candidate === candidate)) {
       subscription.push({ step: ladder.length, entry: { engine: candidate.instanceId }, candidate, band: "subscription", index });
     }
-    // A free-tier account joins every ladder by itself, in its own
-    // last-resort band (gated by includeFree below): no rung ever names
-    // one, same as how a key-based engine joins automatically.
-    if (freeCandidate(candidate)) {
-      const step = rungOf(candidate);
-      free.push({ step, entry: ownRung(ladder[step], candidate), candidate, band: "free", index });
-      continue;
-    }
-    if (!keyBased(candidate) || candidate.driverKind === "boxAgent") continue;
+    // A free account joins every ladder by itself, as a key does; includeFree gates it below.
+    const band = freeCandidate(candidate) ? "free" : "key";
+    if (band === "key" && (!keyBased(candidate) || candidate.driverKind === "boxAgent")) continue;
     const step = rungOf(candidate);
-    key.push({ step, entry: ownRung(ladder[step], candidate), candidate, band: "key", index });
+    (band === "free" ? free : key).push({ step, entry: ownRung(ladder[step], candidate), candidate, band, index });
   }
   subscription.sort((a, b) => atomicFirst(a.candidate) - atomicFirst(b.candidate) || a.step - b.step);
   key.sort((a, b) => a.step - b.step || storedFirst(a.candidate, b.candidate) || a.index - b.index);
   free.sort((a, b) => Number(Boolean(a.candidate.keyless)) - Number(Boolean(b.candidate.keyless)) || a.step - b.step || storedFirst(a.candidate, b.candidate) || a.index - b.index);
-  for (const { step, entry, candidate, band } of [...subscription, ...free, ...key]) { // free before pay-per-use (Erick, 2026-11-15)
+  for (const { step, entry, candidate, band } of [...subscription, ...free, ...key]) {
     // "paused" names a key kept off this turn by policy alone: a key that could not take it anyway (signed out, resting, refused) keeps its real reason.
-    const reason = band === "free" && !context.includeFree ? "free-off"
-      : skipReason(entry, candidate, context, step < ladder.length) ?? (band === "key" && context.keyBandPaused ? "paused" : undefined);
+    const reason = band === "free" && !context.includeFree ? "free-off" : skipReason(entry, candidate, context, step < ladder.length) ?? (band === "key" && context.keyBandPaused ? "paused" : undefined);
     if (reason) {
       skipped.push({ step, instanceId: candidate.instanceId, reason, band });
       continue;
     }
     const model = entryModel(entry, candidate)!;
-    const keep = candidate.instanceId === stored.instanceId &&
-      (!entry.model || stored.model.toLowerCase().includes(entry.model.toLowerCase())) &&
-      (stored.model === candidate.models.default || candidate.models.options.some((option) => option.id === stored.model)) &&
-      (band !== "subscription" || !perTokenModel(candidate, stored.model));
+    const keep = canRetainLadderModel(entry, candidate, stored, context, band, step < ladder.length);
     return { choice: { selection: keep ? { ...stored } : { instanceId: candidate.instanceId, model }, candidate, step, band }, skipped };
   }
   return { skipped };
@@ -407,6 +403,7 @@ function skipReason(entry: LadderEntry, candidate: EngineCandidate, context: Lad
   if (!model) return "no-model";
   if (candidate.capabilities?.chatOnly === true) return "chat-only";
   if (context.needsDelegation && candidate.capabilities?.agentsMcp !== true) return "cannot-delegate";
+  if (context.needsWorkspaceFiles && !supportsWorkspaceFiles(candidate.driverKind)) return "no-file-tools";
   if (!canDriveComputer(candidate, context.computer)) return "computer";
   const refusal = context.refuse?.(candidate);
   if (refusal) return refusal;
@@ -425,8 +422,8 @@ export interface FailoverRequest {
   failed: ModelSelection;
   /** Candidates, delegation need, per-bot refusals (the personal line
    * included) and resting engines, exactly as a turn start would apply them. */
-  context: Omit<LadderContext, "accept">;
-  /** Instances this turn already ran on (the failed one included). */
+  context: LadderContext;
+  /** What this turn already failed on (tried-routes.ts). */
   tried: ReadonlySet<string>;
   /** The class the turn needs. */
   modelClass: ModelClass;
@@ -437,60 +434,29 @@ export interface FailoverRequest {
   /** A model's class, when a source (or a person's override) grades it;
    * undefined when nothing does. */
   classOf: (candidate: EngineCandidate, model: string) => ModelClass | undefined;
-  /** A local Ollama model: a normal rung when a ladder names it, otherwise
-   * only for Añejo work of a tier that may drop a class (Writing, Routine). */
+  /** A model this machine serves. Graded with its class; taken after subscriptions, before a key. */
   isLocal?: (candidate: EngineCandidate, model: string) => boolean;
+  /** Ignored. Locals are their own stage for every tier (Erick, 2026-12-22). */
   localAllowed?: boolean;
+  avoidProviders?: ReadonlySet<string>;
 }
 
-export interface FailoverChoice extends LadderChoice {
-  modelClass: ModelClass;
-  /** True when the turn left its class to find an engine. */
-  dropped: boolean;
-}
 
-/** The classes a turn walks, in order: its own, then the ones below it
- * (closest first), then the ones above it (closest first). */
+export interface FailoverChoice extends LadderChoice { modelClass: ModelClass; dropped: boolean; }
+
 export function failoverClassOrder(modelClass: ModelClass): ModelClass[] {
   const index = MODEL_CLASSES.indexOf(modelClass);
   return [modelClass, ...MODEL_CLASSES.slice(index + 1), ...MODEL_CLASSES.slice(0, index).reverse()];
 }
 
-/** The next engine for a turn whose engine ran out, was signed out or
- * stalled (docs/chibitek/engine-tiers.md, "Automatic failover"). Every
- * subscription the person has comes before any pay-per-use key:
- *
- *   1. subscriptions in the required class (its ladder, then any other
- *      subscription engine whose model is graded in it);
- *   2. subscriptions in each class below it, closest first, then above it;
- *   3. free models when allowed, then 4. pay-per-use keys: each in the
- *      required class, then the other classes in the same order.
- *
- * A rung's class is the one written on it, else the model's graded class,
- * else, for an engine the required class's ladder names, the class the turn
- * needs (whoever put it on this tier's ladder vouched for it). An engine
- * nothing grades or names counts as Añejo. The per-bot refusal in `context`
- * (policy, approval level, the personal line) applies to every pass. */
+/** Next engine after one ran out, signed out or stalled. Every subscription,
+ * class by class, then local models graded in those classes, then free models
+ * when "Allow free models" is on, then pay-per-use keys. A rung's class is
+ * the one written on it, else the model's grade, else the class a ladder
+ * vouched, else Añejo. `context.refuse` applies on every pass. */
 export function resolveFailover(request: FailoverRequest): { choice?: FailoverChoice; skipped: LadderResolution["skipped"] } {
   const classes = request.mayDrop ? failoverClassOrder(request.modelClass) : [request.modelClass];
-  // Every subscription engine the person has, as a rung of its model's class:
-  // a turn falls to any of them, not only to those its ladders name.
-  const extras = new Map<ModelClass, LadderEntry[]>();
-  for (const candidate of request.context.candidates) {
-    if (keyBased(candidate) || freeCandidate(candidate) || candidate.driverKind === "boxAgent") continue;
-    // An engine that runs many providers (Hermes, Atomic Engine) offers each
-    // flat plan's models; its key-billed and unlabelled ones are not a plan.
-    const ids = candidate.models.options.map((option) => option.id);
-    const multi = ids.some((id) => modelProvider(candidate, id) !== undefined);
-    // (A local host's model, Ollama Cloud tags included, is not one of them:
-    // it joins when a ladder names it, else by Ollama Cloud or local rules.)
-    const models = multi ? ids.filter((id) => modelProvider(candidate, id) !== undefined && modelBilling(candidate, id) === "subscription")
-      : candidate.models.default && modelBilling(candidate, candidate.models.default) === undefined ? [candidate.models.default] : [];
-    for (const model of models) {
-      const modelClass = request.classOf(candidate, model) ?? "Añejo";
-      extras.set(modelClass, [...(extras.get(modelClass) ?? []), { engine: candidate.instanceId, ...(multi ? { model } : {}), modelClass }]);
-    }
-  }
+  const extras = failoverExtras(request.context.candidates, request.classOf, request.isLocal);
   // Each class's ladder, and how many of its first rungs are vouched for at
   // that class: the tier's own ladder for the class the turn needs (and, as
   // before, for the class just below when no ladder of its own is given).
@@ -498,58 +464,51 @@ export function resolveFailover(request: FailoverRequest): { choice?: FailoverCh
     const below = modelClass === classBelow(request.modelClass);
     const base = modelClass === request.modelClass ? request.ladder
       : request.classLadder?.(modelClass) ?? (below ? request.dropLadder ?? request.ladder : []);
-    const seen = new Set(base.map(entryKey));
-    return { ladder: [...base, ...(extras.get(modelClass) ?? []).filter((entry) => !seen.has(entryKey(entry)))],
+    // The class's other models follow a ladder a person saved, which may name
+    // only a few of them.
+    const rest = base === request.ladder ? request.classLadder?.(modelClass) ?? [] : [];
+    const seen = new Set([...base, ...rest].map(entryKey));
+    return { ladder: [...base, ...rest.filter((entry) => !base.some((held) => entryKey(held) === entryKey(entry))), ...(extras.get(modelClass) ?? []).filter((entry) => !seen.has(entryKey(entry)))],
       vouched: base === request.ladder ? base.length : 0 };
   };
   const ladders = new Map(classes.map((modelClass) => [modelClass, ladderOf(modelClass)]));
-  const all: LadderResolution["skipped"] = [];
-  let lastPassSkipped: LadderResolution["skipped"] | undefined;
-  for (const stage of ["subscription", "free", "key"] as const) {
-    for (const modelClass of classes) {
-      const { ladder, vouched } = ladders.get(modelClass)!;
-      const effective = (candidate: EngineCandidate, model: string, entry: LadderEntry | undefined, step: number): ModelClass =>
-        entry?.modelClass ?? request.classOf(candidate, model) ?? (step < vouched ? modelClass : "Añejo");
-      const accept: LadderContext["accept"] = (candidate, model, entry, named) => {
-        if (request.tried.has(candidate.instanceId)) return "tried";
-        // Free models have their own pass, after subscriptions and before
-        // pay-per-use keys in every class (Erick, 2026-11-15).
-        if (freeCandidate(candidate) !== (stage === "free")) return "key-later";
-        if (stage === "subscription" && (keyBased(candidate) || perTokenModel(candidate, model))) return "key-later";
-        // a ladder-named local model is a normal rung (Erick, 2026-10-24)
-        if (!named && request.isLocal?.(candidate, model) && !(request.localAllowed && modelClass === "Añejo")) return "local";
-        const step = named ? ladder.indexOf(entry) : ladder.length;
-        return effective(candidate, model, named ? entry : undefined, step) === modelClass ? undefined : "class";
-      };
-      const resolution = resolveLadder(ladder, request.failed, { ...request.context, accept });
-      all.push(...resolution.skipped);
-      if (stage === "key" && modelClass === request.modelClass) lastPassSkipped = resolution.skipped;
-      if (resolution.choice) {
-        const { choice } = resolution;
-        const named = choice.step < ladder.length;
-        const chosenClass = effective(choice.candidate, choice.selection.model, named ? ladder[choice.step] : undefined, choice.step);
-        return { choice: { ...choice, modelClass: chosenClass, dropped: chosenClass !== request.modelClass }, skipped: mergeSkipped(all) };
+  const avoidHosts = collectAvoidHosts(request.context.candidates, request.failed, request.tried, request.avoidProviders); const passes = avoidHosts.size > 0 ? [avoidHosts, undefined] : [undefined];
+  const all: LadderResolution["skipped"] = []; let lastPassSkipped: LadderResolution["skipped"] | undefined;
+  // Another company's plan first, then another account at the same company,
+  // and only then a key: a paid key never goes ahead of a plan.
+  for (const stage of ["subscription", "local", "free", "key"] as const) {
+    for (const excludedHosts of passes) {
+      for (const modelClass of classes) {
+        const { ladder, vouched } = ladders.get(modelClass)!;
+        const effective = (candidate: EngineCandidate, model: string, entry: LadderEntry | undefined, step: number): ModelClass =>
+          entry?.modelClass ?? request.classOf(candidate, model) ?? (step < vouched ? modelClass : "Añejo");
+        const accept: LadderContext["accept"] = (candidate, model, entry, named) => {
+          if (wasTried(request.tried, candidate, model)) return "tried"; if (freeCandidate(candidate) !== (stage === "free")) return "key-later";
+          const hosted = localModel(candidate, model) || request.isLocal?.(candidate, model) === true;
+          const paid = keyBased(candidate) || perTokenModel(candidate, model);
+          // key-later is weak, so a later stage can still take the engine.
+          if (stage === "subscription" ? hosted || paid : stage === "local" ? !hosted : stage === "key" && (!paid || hosted)) return "key-later";
+          if (excludedHosts && !hosted && !(named && entry?.anyAccount) && excludedHosts.has(hostingProvider(candidate, model))) return "key-later";
+          const step = named ? ladder.indexOf(entry) : ladder.length;
+          return request.context.accept?.(candidate, model, entry, named) ?? (effective(candidate, model, named ? entry : undefined, step) === modelClass ? undefined : "class");
+        };
+        const resolution = resolveLadder(ladder, request.failed, { ...request.context, accept });
+        all.push(...resolution.skipped);
+        if (!excludedHosts && stage === "key" && modelClass === request.modelClass) lastPassSkipped = resolution.skipped;
+        if (resolution.choice) {
+          const { choice } = resolution;
+          const named = choice.step < ladder.length;
+          const chosenClass = effective(choice.candidate, choice.selection.model, named ? ladder[choice.step] : undefined, choice.step);
+          return { choice: { ...choice, modelClass: chosenClass, dropped: chosenClass !== request.modelClass }, skipped: mergeSkipped(all) };
+        }
       }
     }
   }
   return { skipped: lastPassSkipped ? mergeSkipped([...lastPassSkipped, ...all]) : mergeSkipped(all) };
 }
 
-/** One skip per engine, the most telling reason kept: a resting, paused or
- * refused engine says more than "not this class" or "a key, later". */
-function mergeSkipped(skipped: LadderResolution["skipped"]): LadderResolution["skipped"] {
-  const weak = new Set<LadderSkipReason>(["class", "key-later"]);
-  const out = new Map<string, LadderResolution["skipped"][number]>();
-  for (const skip of skipped) {
-    const held = out.get(skip.instanceId);
-    if (!held || (weak.has(held.reason) && !weak.has(skip.reason))) out.set(skip.instanceId, skip);
-  }
-  return [...out.values()];
-}
-
-export function needsDelegation(tier: BotTier, bot: { chiefOfStaff?: boolean; builtin?: string }): boolean {
-  return tier === "orchestrator" || Boolean(bot.chiefOfStaff) || bot.builtin === "chibi";
-}
+export const needsDelegation = (tier: BotTier, bot: { chiefOfStaff?: boolean; builtin?: string }): boolean => tier === "orchestrator" || Boolean(bot.chiefOfStaff) || bot.builtin === "chibi";
+export const needsWorkspaceFiles = (tier: BotTier, bot?: { repoIds?: readonly string[] }): boolean => tier === "engineering" || Boolean(bot?.repoIds?.length);
 
 export function engineLabel(candidates: readonly EngineCandidate[], selection: ModelSelection): string {
   const candidate = candidates.find((entry) => entry.instanceId === selection.instanceId);
@@ -559,14 +518,13 @@ export function engineLabel(candidates: readonly EngineCandidate[], selection: M
 }
 
 /** The account an engine is signed in to, as resting keys it. */
-export const engineAccount = (candidate: EngineCandidate): string | undefined =>
-  candidate.snapshot.account?.email ?? candidate.snapshot.account?.organization;
+export const engineAccount = (candidate: EngineCandidate): string | undefined => candidate.snapshot.account?.email ?? candidate.snapshot.account?.organization;
 
 /** One bot's rebalance preview row. `refuse` carries the same per-bot
  * refusals a turn would apply (policy, approval level). */
 export function rebalanceRow(
   bot: { id: string; name: string; title: string; soul?: string; description?: string; builtin?: string; chiefOfStaff?: boolean;
-    tier?: unknown; enginePin?: boolean; modelSelection: ModelSelection },
+    tier?: unknown; enginePin?: boolean; modelSelection: ModelSelection; repoIds?: readonly string[] },
   engineTiers: unknown,
   candidates: readonly EngineCandidate[],
   refuse?: LadderContext["refuse"],
@@ -575,7 +533,7 @@ export function rebalanceRow(
   const ladders = engineTierLadders(engineTiers, defaults);
   const toEngine = (selection: ModelSelection): RebalanceEngine => ({ ...pick(selection), label: engineLabel(candidates, selection) });
   const proposals = Object.fromEntries(BOT_TIERS.map((tier) => {
-    const choice = resolveLadder(ladders[tier], bot.modelSelection, { candidates, needsDelegation: needsDelegation(tier, bot), refuse }).choice;
+    const choice = resolveLadder(ladders[tier], bot.modelSelection, { candidates, needsDelegation: needsDelegation(tier, bot), needsWorkspaceFiles: needsWorkspaceFiles(tier, bot), refuse }).choice;
     return [tier, choice ? toEngine(choice.selection) : null];
   })) as Record<BotTier, RebalanceEngine | null>;
   return {

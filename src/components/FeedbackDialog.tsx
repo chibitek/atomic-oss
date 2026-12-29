@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bug, Lightbulb, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { OPEN_FEEDBACK_EVENT, feedbackDescriptionFrom, feedbackKindFrom, type FeedbackKind } from "@/lib/feedback";
+import { OPEN_FEEDBACK_EVENT, feedbackDescriptionFrom, feedbackEmailSeed, feedbackKindFrom, type FeedbackKind } from "@/lib/feedback";
 import { useStore } from "@/state/store";
 
 type Phase = "editing" | "sending" | "sent";
@@ -28,6 +28,11 @@ export function FeedbackDialog() {
   const privateOnScreen = state.bots.find((candidate) => candidate.id === state.selectedId)?.personal === true;
   const privateRef = useRef(privateOnScreen);
   privateRef.current = privateOnScreen;
+  // The profile email from Settings, so Mochii can name who found the bug
+  // instead of "anonymous". The field stays editable: clear it before
+  // sending and no email goes with the report.
+  const profileEmailRef = useRef(state.config?.profile?.email ?? "");
+  profileEmailRef.current = state.config?.profile?.email ?? "";
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const show = useCallback(async (next: FeedbackKind, startText = "") => {
@@ -43,6 +48,7 @@ export function FeedbackDialog() {
     }
     setKind(next);
     if (startText) setDescription(startText);
+    setEmail((current) => feedbackEmailSeed(current, profileEmailRef.current));
     setScreenshot(shot);
     setIncludeScreenshot(Boolean(shot) && !privateRef.current);
     setIncludeDiagnostics(next === "bug");

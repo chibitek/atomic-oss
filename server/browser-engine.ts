@@ -18,6 +18,7 @@ import { sweepRoot, type SweepRoot } from "../electron/bundle-process-sweep.mjs"
 import { writeFileAtomic } from "./atomic.ts";
 import { readBodyCapped } from "./capped-body.ts";
 import { DATA_DIR } from "./config.ts";
+import { killBrowserDaemon } from "./browser-daemon-kill.ts";
 import { browserBundlePaths } from "./browser-bundle-release.ts";
 import { browserRuntimeEnv } from "./browser-runtime.ts";
 import { SIGN_IN_PROMPT } from "./system-prompt.ts";
@@ -100,7 +101,9 @@ export async function closeBrowserSession(binaryPath: string, env: NodeJS.Proces
     // exit can precede the last piped stdout chunk; close follows stdio.
     child.on("close", (code) => { exited = true; clearTimeout(timer); clearTimeout(killTimer); finish(code === 0); });
   });
-  if (!(await run(["close"])).ok) return false;
+  // A daemon that does not answer `close` keeps running with its Chrome,
+  // detached from us, and every later restart failed the same way (milind-soni/OpenMausBot#2603).
+  if (!(await run(["close"])).ok) return killBrowserDaemon(binaryPath, env);
   // Native close acknowledges before the daemon exits. Observe its actual
   // removal through the launch-free inventory command before reconnecting.
   while (Date.now() < deadline) {
@@ -114,7 +117,7 @@ export async function closeBrowserSession(binaryPath: string, env: NodeJS.Proces
     } catch { return false; }
     await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(1, deadline - Date.now()))));
   }
-  return false;
+  return killBrowserDaemon(binaryPath, env);
 }
 
 const preparedBrowserSessions = new Map<string, Promise<void>>();
@@ -444,7 +447,17 @@ export function agentBrowserIntegration(input: {
       ...(sourceEnv.USERPROFILE ? { USERPROFILE: sourceEnv.USERPROFILE } : {}),
     })),
   };
-  if (input.headless !== false) env.AGENT_BROWSER_HEADLESS = "1";
+  // A Linux host with no display cannot run headed Chrome, and OMB's managed
+  // browser is headless automation (docs/browser-packaging.md). Pin headless
+  // there even for a headed-capable caller. The engine's own flag is
+  // AGENT_BROWSER_HEADED; an explicit "0" pins the default so a daemon that
+  // kept a headed launch config still comes back headless instead of failing
+  // every launch until it is killed by hand (milind-soni/OpenMausBot#1383).
+  const displayless = (input.platform ?? process.platform) === "linux" && !sourceEnv.DISPLAY && !sourceEnv.WAYLAND_DISPLAY;
+  if (input.headless !== false || displayless) {
+    env.AGENT_BROWSER_HEADLESS = "1";
+    env.AGENT_BROWSER_HEADED = "0";
+  }
   if (input.attachCdpUrl) env.AGENT_BROWSER_CDP = input.attachCdpUrl;
   // MCP clients may filter the parent environment. Carry the configured
   // Chrome path explicitly without forwarding unrelated secrets or flags.

@@ -1,5 +1,5 @@
-// Build the Apple data helper (Calendar, Reminders, Contacts, iCloud Drive,
-// read only) as a small background app bundle for each Mac arch, staged under
+// Build the Apple data helper (Calendar, Reminders, Contacts, iCloud Drive)
+// as a small background app bundle for each Mac arch, staged under
 // dist-native/<arch> for electron-builder (electron-builder.yml,
 // mac.extraResources). macOS 14 is the floor: EventKit's full-access requests
 // start there, so an older Mac ships the helper but cannot start it and the

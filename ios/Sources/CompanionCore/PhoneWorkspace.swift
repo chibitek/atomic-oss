@@ -53,18 +53,23 @@ public struct PhoneWorkspace: Codable, Equatable, Sendable {
         threads.filter { $0.requiredAccounts.isSubset(of: authorizedAccounts.union(account.map { [$0] } ?? [])) }
     }
 
+    /// Every photo and file still named by a conversation.
+    public var attachmentIDs: Set<String> {
+        Set(threads.flatMap { $0.log.messages.flatMap { ($0.attachments ?? []).map(\.id) } })
+    }
+
     public func thread(_ id: String, account: String?, authorizedAccounts: Set<String> = []) -> Thread? {
         visibleThreads(account: account, authorizedAccounts: authorizedAccounts).first { $0.id == id }
     }
 
     @discardableResult
-    public mutating func create(title: String? = nil, model: String = "apple", account: String? = nil) -> Thread {
+    public mutating func create(title: String? = nil, model: String = "apple", account: String? = nil, select: Bool = true) -> Thread {
         let now = Date().timeIntervalSince1970 * 1000
         let thread = Thread(id: UUID().uuidString,
                             title: ComputerNaming.cleaned(title) ?? "New thread",
                             accountScope: account, model: model, createdAt: now, updatedAt: now)
         threads.append(thread)
-        selectedID = thread.id
+        if select || selectedID == nil { selectedID = thread.id }
         return thread
     }
 
@@ -122,7 +127,7 @@ public struct PhoneWorkspace: Codable, Equatable, Sendable {
             $0.log.append(message)
             $0.updatedAt = message.createdAt.timeIntervalSince1970 * 1000
             if $0.title == "New thread", message.role == .user {
-                $0.title = Self.title(for: message.text) ?? "New thread"
+                $0.title = Self.title(for: message.text) ?? ComputerNaming.cleaned(message.attachments?.first?.name) ?? "New thread"
             }
         }
     }
@@ -210,9 +215,10 @@ public struct PhoneWorkspace: Codable, Equatable, Sendable {
                     modelSelection: ModelSelection(instanceId: thread.usesCloud ? (thread.providerID ?? "ollama") : "on-device", model: thread.model),
                     projectId: thread.folderID, archivedAt: thread.archivedAt, pinned: thread.pinned, updatedAt: thread.updatedAt)
         }
-        var bot = Bot(id: "iphone-chibi", threadId: selected.id, name: "Chibi", title: "", description: "Your assistant on this iPhone",
+        let selection = ModelSelection(instanceId: selected.usesCloud ? (selected.providerID ?? "ollama") : "on-device", model: selected.model)
+        var bot = Bot(id: "iphone-chibi", threadId: selected.id, name: "Chibi", title: "", description: PhoneRunLocation(selection).summary,
                       notifications: false, color: "#f97316", unread: false,
-                      modelSelection: ModelSelection(instanceId: selected.usesCloud ? (selected.providerID ?? "ollama") : "on-device", model: selected.model),
+                      modelSelection: selection,
                       createdAt: threads.first?.createdAt ?? selected.createdAt)
         bot.builtin = "chibi"
         bot.pinned = true

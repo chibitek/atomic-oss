@@ -2,6 +2,8 @@
   {
     "id": "LiquidAI/LFM2.5-2.6B-MLX-4bit",
     "label": "LFM 2.5 2.6B",
+    "maker": "Liquid AI",
+    "description": "Liquid AI's mid-size model. Good everyday answers with quick replies on recent iPhones.",
     "revision": "04efa23776ce61ec34ec95ec34c859854c89542b",
     "files": [
       {
@@ -44,6 +46,8 @@
   {
     "id": "lmstudio-community/gemma-4-E4B-it-MLX-4bit",
     "label": "Gemma 4 E4B",
+    "maker": "Google",
+    "description": "The standard Gemma 4 E4B. Strong writing and general knowledge, but a large download that needs a newer iPhone.",
     "revision": "ce713a0013bb7090305edfb8e3773a07ccae35c1",
     "files": [
       {
@@ -91,6 +95,8 @@
   {
     "id": "LiquidAI/LFM2.5-8B-A1B-MLX-4bit",
     "label": "LFM 2.5 8B-A1B",
+    "maker": "Liquid AI",
+    "description": "A mixture-of-experts model: broad knowledge, but only a small part of it runs for each word, so it stays quick. Needs a Pro iPhone's memory.",
     "revision": "2e92b640a63d47ad4dcf81a19a366b902356b3bc",
     "files": [
       {
@@ -131,8 +137,49 @@
     ]
   },
   {
+    "id": "mlx-community/Dolphin3.0-Llama3.1-8B-4bit",
+    "label": "Dolphin 3.0 Llama 3.1 8B",
+    "maker": "Cognitive Computations (Llama 3.1 by Meta)",
+    "description": "Dolphin 3.0 is a general assistant built on Meta's Llama 3.1 8B and tuned to follow your instructions closely. About 4.5 GB; meant for Pro iPhones.",
+    "revision": "46a2bd5d6477fe88372f75ff68338076939a5e80",
+    "files": [
+      {
+        "name": "config.json",
+        "bytes": 1135,
+        "sha256": "1ec37fa86f4cc25cd2bbb8ab23bf13d4da2625a075f57910fcf5790b821d01fc"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 4517498253,
+        "sha256": "951cf8c00268b22ed2fa3ec9a7f78aefc2f4d191bff5d371ef77b695baf70edc"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 52381,
+        "sha256": "e174526a203a2a857805d078426d9bc0ab0e8f661cfef9b030159df2c41117af"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 444,
+        "sha256": "2df2c4620bb1a9eb877bc7c90c7fa04608bda9fa7c0cf2cdcc0a17b849649683"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 17210297,
+        "sha256": "cca43616769fed4807470fb41ccf7f5eebdd08624e7b9adafc09d99332cf31eb"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 51233,
+        "sha256": "6904ee7bd56e31526feba43e7ec8a3a73a7b2c59d6fb4de5c09d4398c25acb97"
+      }
+    ]
+  },
+  {
     "id": "mlx-community/gemma-4-E2B-it-qat-4bit",
     "label": "Gemma 4 E2B",
+    "maker": "Google",
+    "description": "The smaller Gemma 4, trained to stay accurate after compression.",
     "revision": "42f62737af7a9fd8c1d55d79666c1a217be4e2e2",
     "files": [
       {
@@ -175,6 +222,8 @@
   {
     "id": "mlx-community/gemma-4-E4B-it-qat-mobile",
     "label": "Gemma 4 Mobile E4B",
+    "maker": "Google",
+    "description": "Gemma 4 E4B packaged for phones, about half the download of the standard version.",
     "revision": "659820526b0c35dc548eca973741b3efe8ae8a35",
     "files": [
       {
@@ -217,6 +266,8 @@
   {
     "id": "mlx-community/gemma-4-E2B-it-qat-mobile",
     "label": "Gemma 4 Mobile E2B",
+    "maker": "Google",
+    "description": "The smaller Gemma 4 packaged for phones. A good balance of quality and size.",
     "revision": "0548ff6ddfb85b478bbb7d3294545e8974d47f1c",
     "files": [
       {
@@ -257,8 +308,49 @@
     ]
   },
   {
+    "id": "mlx-community/NVIDIA-Nemotron-3-Nano-4B-4bit",
+    "label": "Nemotron 3 Nano 4B",
+    "maker": "NVIDIA",
+    "description": "NVIDIA's small hybrid model, built for fast replies on the device.",
+    "revision": "c4d79ba1901d99806ef757642a552acebb851a35",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "bytes": 10504,
+        "sha256": "ab7813c3abdd9cb655905a410728b26c7884eca45ddfab8d9f931553485a7862"
+      },
+      {
+        "name": "config.json",
+        "bytes": 1772,
+        "sha256": "8ce56fadc46e425aa3a7350cd8faa32f8aaf12b3d99bd395b44040c20010cf85"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 2237078664,
+        "sha256": "8750133f3cbe7a0f3eeffbdd3b0a4ba5287d1abca86b5d9afbd8e827373dfe29"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 31344,
+        "sha256": "42c5a9e03e377104a4c63c6833bbc53569bb771c440ac86337b17e0de5ad887f"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 17077484,
+        "sha256": "623c34567aebb18582765289fbe23d901c62704d6518d71866e0e58db892b5b7"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 372,
+        "sha256": "2440a4b36fd030f0c610c75bc8f5563af193e73c1da5130471300f4ff277b99d"
+      }
+    ]
+  },
+  {
     "id": "lmstudio-community/LFM2.5-1.2B-Instruct-MLX-4bit",
     "label": "LFM 2.5 1.2B",
+    "maker": "Liquid AI",
+    "description": "Small and quick. Good for short answers, rewrites and summaries on most iPhones.",
     "revision": "273d9c018a22efd2fca5f1d7fd73a79d3833cd8d",
     "files": [
       {
@@ -296,6 +388,8 @@
   {
     "id": "mlx-community/Qwen3-1.7B-4bit",
     "label": "Qwen 3 1.7B",
+    "maker": "Alibaba",
+    "description": "A small Qwen 3 that handles many languages well.",
     "revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
     "files": [
       {
@@ -343,6 +437,8 @@
   {
     "id": "mlx-community/Qwen3-0.6B-4bit",
     "label": "Qwen 3 0.6B",
+    "maker": "Alibaba",
+    "description": "The smallest Qwen 3. Runs on older iPhones; best for simple questions.",
     "revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
     "files": [
       {
@@ -384,6 +480,45 @@
         "name": "vocab.json",
         "bytes": 2776833,
         "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ]
+  },
+  {
+    "id": "LiquidAI/LFM2.5-350M-MLX-4bit",
+    "label": "LFM 2.5 350M",
+    "maker": "Liquid AI",
+    "description": "Liquid AI's tiniest model, about 230 MB. Runs on any supported iPhone; keep requests simple.",
+    "revision": "f6cb4e006bb7a2d8a6afa14ec0a53e0586f65a5b",
+    "files": [
+      {
+        "name": "chat_template.jinja",
+        "bytes": 2607,
+        "sha256": "1a2d8281b5477abb5bb1cebd69d7d1ee389e074656ca5f5e0ef6ae56d6ae65c1"
+      },
+      {
+        "name": "config.json",
+        "bytes": 1714,
+        "sha256": "9a8d76fffac255e7aeba7f154fd493e5b42c55b8bf150cc3478484adec6a98ed"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 221809325,
+        "sha256": "f17b51362f7aa11a8dffafa6f44c625d5d695b2f76122eed11525104810ae809"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 23413,
+        "sha256": "be372bf2e03a849a8f01821a2e35ffc44840a86d3132ad7e8f2cef5ea655b50f"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 4733389,
+        "sha256": "df1d8d5ec5d091b460562ffd545e4a5e91d17d4a0db7ebe733be34ed374377bd"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 489,
+        "sha256": "75c287923e252b08b0a0f1c367bbe557ab23a681d0b71c5a34e0932ddbe2f5ee"
       }
     ]
   }

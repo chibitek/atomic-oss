@@ -259,6 +259,15 @@ export function outputTail(text: string, lines = 8, chars = 800): string {
   return stripVTControlCharacters(text).split(/\r?\n/).map((line) => line.trimEnd()).filter((line) => line.trim()).slice(-lines).join("\n").slice(-chars);
 }
 
+/** Keep the exception heading even when a long stack pushes it out of the tail. */
+export function failureOutput(text: string): string {
+  const clean = stripVTControlCharacters(text);
+  const heading = clean.split(/\r?\n/).find(line => /^\s*(?:[\w.]*Error(?:\s*\[[^\]]+\])?|ERR_[A-Z_]+):/.test(line));
+  const tail = outputTail(clean);
+  return heading && !tail.includes(heading.trim())
+    ? `${heading.trim().slice(0, 800)}\n${tail}` : tail;
+}
+
 /** A failed probe in plain words: what was run and what happened. The
  * output tail follows on its own lines, for Show details. */
 export function describeProbeFailure(cli: string, args: string[], probe: ProbeResult): string {
@@ -268,7 +277,7 @@ export function describeProbeFailure(cli: string, args: string[], probe: ProbeRe
   else if (probe.launchError) head = `${command} could not start (${probe.launchError})`;
   else if (probe.timedOut) head = `${command} did not answer within ${Math.round(probe.ms / 1000)} seconds and was stopped. An antivirus scan of a newly installed program can do this; try again in a minute`;
   else head = `${command} failed (exit code ${probe.exitCode ?? "unknown"})`;
-  const tail = outputTail(`${probe.stderr}\n${probe.stdout}`);
+  const tail = failureOutput(`${probe.stderr}\n${probe.stdout}`);
   return tail ? `${head}:\n${tail}` : head;
 }
 
@@ -475,6 +484,10 @@ async function stopCliTree(child: ChildProcess, pid: number, timeoutMs: number):
       } catch {
         /* already gone */
       }
+      // taskkill /T also fails when one process in the tree could not be stopped; that one may still hold the pipes the CLI
+      // inherited, so "close" never comes. The CLI itself exiting is what counts.
+      if (exited()) done(true);
+      else child.once("exit", closed);
     });
   });
 }

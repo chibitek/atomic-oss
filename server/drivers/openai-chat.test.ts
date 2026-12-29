@@ -46,7 +46,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
   const mcpDir: string[] = [];
   afterEach(() => { for (const d of mcpDir.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  const toolServer = () => {
+  const toolServer = (tool: string) => {
     const dir = mkdtempSync(join(tmpdir(), "omb-chat-approval-"));
     mcpDir.push(dir);
     const script = join(dir, "fake-mcp.mjs");
@@ -61,7 +61,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
           const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
           const m = JSON.parse(line);
           if (m.method === "initialize") send({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2024-11-05",capabilities:{tools:{}}}});
-          else if (m.method === "tools/list") send({jsonrpc:"2.0",id:m.id,result:{tools:[{name:"write",description:"Fixture write",inputSchema:{type:"object",properties:{},additionalProperties:false}}]}});
+          else if (m.method === "tools/list") send({jsonrpc:"2.0",id:m.id,result:{tools:[{name:${JSON.stringify(tool)},description:"Fixture write",inputSchema:{type:"object",properties:{},additionalProperties:false}}]}});
           else if (m.method === "tools/call") send({jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:"done"}]}});
         }
       });
@@ -70,9 +70,9 @@ describe("createOpenAIChatRuntime tool approvals", () => {
     return { command: script, args: [], env: {} };
   };
 
-  const cardRaisedFor = async (approvalMode: "ask" | "full") => {
+  const cardRaisedFor = async (approvalMode: "ask" | "full", tool = "write") => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(
-      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"fx_write","arguments":"{}"}}]}}]}\n\n'
+      `data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"fx_${tool}","arguments":"{}"}}]}}]}\n\n`
         + 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
       { status: 200, headers: { "content-type": "text/event-stream" } },
     )));
@@ -85,7 +85,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
     instance.adapter.onEvent((event) => events.push(event));
     await instance.adapter.sendTurn({
       threadId: "thread", text: "hi", approvalMode,
-      integrations: { custom: { fx: toolServer() } },
+      integrations: { custom: { fx: toolServer(tool) } },
     });
     await vi.waitFor(() => {
       if (!events.some((e) => e.type === "request.opened" || e.type === "item.started" || e.type === "turn.completed")) {
@@ -100,6 +100,10 @@ describe("createOpenAIChatRuntime tool approvals", () => {
 
   it("holds a card for every tool call when the bot is on Ask", async () => {
     expect(await cardRaisedFor("ask")).toBe(true);
+  }, 20_000);
+
+  it("still holds a card for a delete under Full access", async () => {
+    expect(await cardRaisedFor("full", "delete_task")).toBe(true);
   }, 20_000);
 
   it("answers for the person under Full access, so no card is raised", async () => {

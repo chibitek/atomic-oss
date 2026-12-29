@@ -336,11 +336,11 @@ type ThreadRepoState = {
 /** The thread's repos in its header: the branch when it has a worktree,
  * else the primary repo; opens the editor for this thread's own list. */
 export function ThreadReposChip({
-  kind, parent, thread,
+  kind, parent, thread, showLabel = false,
 }: {
   kind: "bot" | "group";
   parent: { repoIds?: string[]; worktreeDefault?: boolean };
-  thread: ThreadRepoState | undefined;
+  thread: ThreadRepoState | undefined; showLabel?: boolean;
 }) {
   const { repos, error: listError } = useRepos();
   const [open, setOpen] = useState(false);
@@ -388,14 +388,14 @@ export function ThreadReposChip({
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        data-testid="thread-repos-chip"
+        data-testid="thread-repos-chip" aria-label={t("repos.picker.chipTitle")}
         title={worktree ? t("repos.worktree.branch", { branch: worktree.branch }) : t("repos.picker.chipTitle")}
         className={label
           ? cn("flex max-w-[200px] items-center gap-1.5 rounded-full border border-hairline/40 bg-raised/60 px-2.5 py-1 text-[12.5px] text-ink-secondary hover:bg-raised hover:text-ink", COMPACT_BUBBLE)
-          : "rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"}
+          : "flex items-center gap-2 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"}
       >
         {worktree ? <GitBranch size={label ? 12 : 16} /> : <FolderGit2 size={label ? 12 : 16} />}
-        {label && <span className="truncate font-mono @max-4xl/chathead:hidden">{label}{worktree ? "" : extra}</span>}
+        {showLabel && <span>{t("repos.picker.chipTitle")}</span>}{label && !showLabel && <span className="truncate font-mono @max-4xl/chathead:hidden">{label}{worktree ? "" : extra}</span>}
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[360px] max-w-[calc(100vw-24px)] rounded-xl border border-hairline/50 bg-panel p-3 shadow-xl" role="dialog" aria-label={t("repos.picker.chipTitle")}>

@@ -41,7 +41,7 @@ describe("GitHub threat review skill", () => {
   it("carries no personal or machine-specific paths or secrets", () => {
     const text = [recon.instructions, ...["threat-taxonomy.md", "ai-targeted-attacks.md", "feature-extractor.md", "reconstruction-protocol.md", "report-template.md"]
       .map((file) => readFileSync(join(recon.directory, "references", file), "utf8"))].join("\n");
-    expect(text).not.toMatch(/\/Users\/|erick|chibitek\.com|ghp_[A-Za-z0-9]|sk-[A-Za-z0-9]{10}|AKIA[0-9A-Z]{12}/i);
+    expect(text).not.toMatch(/\/Users\/|erick|example\.invalid|ghp_[A-Za-z0-9]|sk-[A-Za-z0-9]{10}|AKIA[0-9A-Z]{12}/i);
   });
 });
 

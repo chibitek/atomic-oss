@@ -85,6 +85,18 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         winKeys: ["Shift", "Enter"],
       },
       {
+        id: "steer-running-turn",
+        description: "Steer: send into the running turn (while a turn is running)",
+        macKeys: ["⌘", "Return"],
+        winKeys: ["Ctrl", "Enter"],
+      },
+      {
+        id: "queue-after-turn",
+        description: "Queue: send after the running turn finishes (while a turn is running)",
+        macKeys: ["⌥", "Return"],
+        winKeys: ["Alt", "Enter"],
+      },
+      {
         id: "dictation",
         description: "Start or stop dictation (change it in Settings > General > Basics)",
         macKeys: ["⌘", "D"],

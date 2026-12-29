@@ -300,7 +300,7 @@ final class LocalChatUITests: XCTestCase {
         var app = launchPreview(reset: true, extraArguments: ["-activity-preference-reset"])
         app.buttons["Settings"].firstMatch.tap()
         var toggle = app.switches["show-background-activity"]
-        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        for _ in 0..<8 where !toggle.isHittable { app.swipeUp() }
         XCTAssertEqual(toggle.value as? String, "0")
         let settingsShot = XCTAttachment(screenshot: app.screenshot())
         settingsShot.name = "Activity settings before toggle"
@@ -313,7 +313,7 @@ final class LocalChatUITests: XCTestCase {
         app = launchPreview(reset: false)
         app.buttons["Settings"].firstMatch.tap()
         toggle = app.switches["show-background-activity"]
-        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        for _ in 0..<8 where !toggle.isHittable { app.swipeUp() }
         XCTAssertEqual(toggle.value as? String, "1")
         toggle.switches.firstMatch.tap()
         expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: toggle)

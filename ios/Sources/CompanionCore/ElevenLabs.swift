@@ -46,6 +46,21 @@ public enum ElevenLabs {
         return request
     }
 
+    /// Raw 16-bit mono speech, delivered while it is being made.
+    public static func streamRequest(text: String, voiceId: String, key: String, speed: Double = 1, rate: Int = PocketChibi.downlinkRate) throws -> URLRequest {
+        var request = try speechRequest(text: text, voiceId: voiceId, key: key)
+        guard let url = request.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
+        components.percentEncodedPath += "/stream"
+        components.queryItems = [URLQueryItem(name: "output_format", value: "pcm_\(rate)")]
+        request.url = components.url
+        request.setValue("audio/pcm", forHTTPHeaderField: "accept")
+        // Left out at the normal speed, so the voice's own saved settings apply untouched.
+        if speed != 1 {
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["text": text, "model_id": model, "voice_settings": ["speed": speed]])
+        }
+        return request
+    }
+
     public static func voicesRequest(key: String) -> URLRequest {
         var request = URLRequest(url: api.appendingPathComponent("voices"))
         request.timeoutInterval = 20

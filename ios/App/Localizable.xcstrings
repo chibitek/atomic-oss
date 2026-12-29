@@ -1,22 +1,62 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "completed": {
+    "%@ (away)": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "concluído"
+            "value": "%@ (ausente)"
           }
         }
       }
     },
-    "not completed": {
+    "%@ The on-device voice read it instead.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "não concluído"
+            "value": "%@ A voz no aparelho leu no lugar."
+          }
+        }
+      }
+    },
+    "%@ at %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@ às %2$@"
+          }
+        }
+      }
+    },
+    "%@ is back %@.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@ volta %2$@."
+          }
+        }
+      }
+    },
+    "%@ is working, but not on a screen right now.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está trabalhando, mas não em uma tela agora."
+          }
+        }
+      }
+    },
+    "%@ of %@ received": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de %@ recebidos"
           }
         }
       }
@@ -44,12 +84,42 @@
         }
       }
     },
+    "A bot is answering": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um bot está respondendo"
+          }
+        }
+      }
+    },
+    "A picture appears here when it uses its computer or browser.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma imagem aparece aqui quando ele usa o computador ou o navegador."
+          }
+        }
+      }
+    },
     "A section can have one Chief. Go back and choose one Chief, or use a section without one.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Uma seção pode ter um Chefe. Volte e escolha um Chefe, ou use uma seção sem nenhum."
+          }
+        }
+      }
+    },
+    "A subscription is back %@.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Uma assinatura volta %@."
           }
         }
       }
@@ -74,6 +144,26 @@
         }
       }
     },
+    "Add a service": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar um serviço"
+          }
+        }
+      }
+    },
+    "Add by address": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar por endereço"
+          }
+        }
+      }
+    },
     "Add Quick Reply": {
       "localizations": {
         "pt-BR": {
@@ -94,12 +184,42 @@
         }
       }
     },
+    "Add a network": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar uma rede"
+          }
+        }
+      }
+    },
     "Add a photo to this message": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Adicionar uma foto a esta mensagem"
+          }
+        }
+      }
+    },
+    "Add an ElevenLabs key in Atomic, Settings, Voice mode. If the iPhone just restarted, unlock it first.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicione uma chave da ElevenLabs no Atomic, Ajustes, Voice mode. Se o iPhone acabou de reiniciar, desbloqueie-o primeiro."
+          }
+        }
+      }
+    },
+    "Add an ElevenLabs key in Settings, Voice mode.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicione uma chave da ElevenLabs em Ajustes, Voice mode."
           }
         }
       }
@@ -130,6 +250,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adicionar à seção"
+          }
+        }
+      }
+    },
+    "Adding to your calendar": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionando ao seu calendário"
           }
         }
       }
@@ -224,6 +354,26 @@
         }
       }
     },
+    "All your subscriptions have hit their limits. Atomic is now using your pay-per-use API keys, which cost per request.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Todas as suas assinaturas atingiram o limite. O Atomic agora está usando suas chaves de API pagas por uso, que são cobradas por solicitação."
+          }
+        }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir"
+          }
+        }
+      }
+    },
     "Allow camera access to scan the pairing QR code shown by Atomic.": {
       "localizations": {
         "pt-BR": {
@@ -244,12 +394,52 @@
         }
       }
     },
+    "Always allow this in %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sempre permitir isto em %@"
+          }
+        }
+      }
+    },
     "Always allow this tool": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Sempre permitir esta ferramenta"
+          }
+        }
+      }
+    },
+    "Always allowed": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sempre permitido"
+          }
+        }
+      }
+    },
+    "Answer length": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamanho da resposta"
+          }
+        }
+      }
+    },
+    "Answers": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respostas"
           }
         }
       }
@@ -284,12 +474,75 @@
         }
       }
     },
+    "Ask me again": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perguntar de novo"
+          }
+        }
+      }
+    },
+    "Asking Chibi on your computer": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perguntando ao Chibi no seu computador"
+          }
+        }
+      }
+    },
     "Asks for permission to send notifications": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Pede permissão para enviar notificações"
+          }
+        }
+      }
+    },
+    "Atomic": {
+      "shouldTranslate": false
+    },
+    "Atomic is trying the saved connection automatically.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Atomic está tentando a conexão salva automaticamente."
+          }
+        }
+      }
+    },
+    "Atomic isn't allowed to use Bluetooth. Turn it on in iOS Settings, Apps, Atomic.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Atomic não tem permissão para usar o Bluetooth. Ative em Ajustes do iOS, Apps, Atomic."
+          }
+        }
+      }
+    },
+    "Attach a screenshot of this screen": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anexar uma captura desta tela"
+          }
+        }
+      }
+    },
+    "Attach diagnostics": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anexar diagnóstico"
           }
         }
       }
@@ -320,6 +573,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voltar aos bots"
+          }
+        }
+      }
+    },
+    "Battery": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bateria"
+          }
+        }
+      }
+    },
+    "Before it can answer": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes que ele possa responder"
+          }
+        }
+      }
+    },
+    "Bluetooth is off. Turn it on in Control Center.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Bluetooth está desligado. Ligue-o na Central de Controle."
           }
         }
       }
@@ -374,6 +657,26 @@
         }
       }
     },
+    "Brightness": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brilho"
+          }
+        }
+      }
+    },
+    "Bug": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bug"
+          }
+        }
+      }
+    },
     "Built-in Mac voices are unavailable": {
       "localizations": {
         "pt-BR": {
@@ -390,6 +693,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "As vozes nativas do Mac não precisam de chave, e este computador não tem nenhuma disponível. Troque o motor de voz para ElevenLabs no perfil deste agente no computador para continuar usando voz."
+          }
+        }
+      }
+    },
+    "Calendar": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendário"
+          }
+        }
+      }
+    },
+    "Calendar access": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acesso ao calendário"
           }
         }
       }
@@ -474,6 +797,16 @@
         }
       }
     },
+    "Charge Pocket Chibi to at least 30 percent, or plug it in, then try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregue o Pocket Chibi até pelo menos 30 por cento, ou ligue-o na tomada, e tente de novo."
+          }
+        }
+      }
+    },
     "Chat": {
       "localizations": {
         "pt-BR": {
@@ -494,12 +827,112 @@
         }
       }
     },
+    "Checking %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultando %@"
+          }
+        }
+      }
+    },
     "Checking Cloud VM availability…": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Verificando a disponibilidade da Cloud VM…"
+          }
+        }
+      }
+    },
+    "Checking with Chibi on your computer": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultando o Chibi no seu computador"
+          }
+        }
+      }
+    },
+    "Checking your calendar": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultando seu calendário"
+          }
+        }
+      }
+    },
+    "Chibi": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chibi"
+          }
+        }
+      }
+    },
+    "Chibi can look up events from every account in this iPhone's Calendar app, and adds new ones right away when you ask, here and on Pocket Chibi. It can't change or delete events. The events it looks up go to the AI model that answers you.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Chibi pode consultar eventos de todas as contas do app Calendário deste iPhone e adiciona novos na hora quando você pede, aqui e no Pocket Chibi. Ele não pode alterar nem excluir eventos. Os eventos consultados vão para o modelo de IA que responde a você."
+          }
+        }
+      }
+    },
+    "Chibi needs your OK": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Chibi precisa do seu OK"
+          }
+        }
+      }
+    },
+    "Chibi uses these here and on Pocket Chibi. It looks things up on its own and asks you before a change, except for Mochii tasks you ask Pocket Chibi to change. Services you add by address always ask. Nexus and Mochii use your Chibitek sign-in.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Chibi usa estes serviços aqui e no Pocket Chibi. Ele consulta sozinho e pergunta antes de uma alteração, exceto em tarefas do Mochii que você pede ao Pocket Chibi para alterar. Serviços adicionados por endereço sempre perguntam. O Nexus e o Mochii usam seu login da Chibitek."
+          }
+        }
+      }
+    },
+    "Chibi's voice": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz do Chibi"
+          }
+        }
+      }
+    },
+    "Chibitek chat isn't available, and no on-device model can answer now. Open Atomic, or turn on Apple Intelligence.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O chat da Chibitek não está disponível e nenhum modelo no dispositivo pode responder agora. Abra o Atomic ou ative o Apple Intelligence."
+          }
+        }
+      }
+    },
+    "Chibitek chat isn't available, so this iPhone gave the last answer itself.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O chat da Chibitek não está disponível, então este iPhone deu a última resposta."
           }
         }
       }
@@ -520,6 +953,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escolher arquivo"
+          }
+        }
+      }
+    },
+    "Choose Low where it is noisy, so noise is less likely to interrupt Chibi. Choose a longer wait if Chibi answers before you finish.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha Baixa em lugares barulhentos, para que o ruído interrompa menos o Chibi. Escolha uma espera maior se o Chibi responder antes de você terminar."
           }
         }
       }
@@ -654,6 +1097,16 @@
         }
       }
     },
+    "Command": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comando"
+          }
+        }
+      }
+    },
     "Completed": {
       "localizations": {
         "pt-BR": {
@@ -734,6 +1187,16 @@
         }
       }
     },
+    "Connect %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar %@"
+          }
+        }
+      }
+    },
     "Connect a computer": {
       "localizations": {
         "pt-BR": {
@@ -750,6 +1213,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conectar outro computador"
+          }
+        }
+      }
+    },
+    "Connect by Bluetooth to change networks.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecte por Bluetooth para alterar as redes."
           }
         }
       }
@@ -800,6 +1273,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conectado"
+          }
+        }
+      }
+    },
+    "Connected by Bluetooth": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectado por Bluetooth"
+          }
+        }
+      }
+    },
+    "Connected by Wi-Fi": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectado por Wi-Fi"
           }
         }
       }
@@ -966,6 +1459,26 @@
         }
       }
     },
+    "Could not send: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível enviar: %@"
+          }
+        }
+      }
+    },
+    "Couldn't connect": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível conectar"
+          }
+        }
+      }
+    },
     "Couldn't load": {
       "localizations": {
         "pt-BR": {
@@ -982,6 +1495,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Não foi possível abrir o link"
+          }
+        }
+      }
+    },
+    "Couldn't reach ElevenLabs. Check the iPhone's connection.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível acessar a ElevenLabs. Verifique a conexão do iPhone."
+          }
+        }
+      }
+    },
+    "Couldn't remove the Wi-Fi link key from this iPhone. Unlock it and try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível remover deste iPhone a chave da conexão Wi-Fi. Desbloqueie-o e tente novamente."
+          }
+        }
+      }
+    },
+    "Couldn't start the Wi-Fi link. Bluetooth still works.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível iniciar a conexão Wi-Fi. O Bluetooth continua funcionando."
           }
         }
       }
@@ -1032,6 +1575,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Crie um bot primeiro e depois volte para agrupá-lo em uma seção."
+          }
+        }
+      }
+    },
+    "Create a room or join one with an invite link on your computer.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crie uma sala ou entre em uma com um link de convite no seu computador."
           }
         }
       }
@@ -1126,6 +1679,16 @@
         }
       }
     },
+    "Customers and sales": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clientes e vendas"
+          }
+        }
+      }
+    },
     "Default": {
       "localizations": {
         "pt-BR": {
@@ -1162,6 +1725,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agente excluído"
+          }
+        }
+      }
+    },
+    "Describe the idea and how it would help you.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descreva a ideia e como ela ajudaria você."
+          }
+        }
+      }
+    },
+    "Design and media": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design e mídia"
+          }
+        }
+      }
+    },
+    "Diagnostics are the app version, iOS version, iPhone model and whether your computer is connected. Nothing else from this iPhone is sent.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O diagnóstico inclui a versão do app, a versão do iOS, o modelo do iPhone e se o seu computador está conectado. Nada mais deste iPhone é enviado."
           }
         }
       }
@@ -1216,6 +1809,16 @@
         }
       }
     },
+    "Don't allow": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não permitir"
+          }
+        }
+      }
+    },
     "Done": {
       "localizations": {
         "pt-BR": {
@@ -1242,6 +1845,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toque duas vezes para remover este bot"
+          }
+        }
+      }
+    },
+    "Download %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixar %@"
           }
         }
       }
@@ -1326,22 +1939,12 @@
         }
       }
     },
-    "Fish Audio": {
+    "ElevenLabs took too long. Try again.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fish Audio"
-          }
-        }
-      }
-    },
-    "Fish Audio is not configured": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O Fish Audio não está configurado"
+            "value": "A ElevenLabs demorou demais. Tente novamente."
           }
         }
       }
@@ -1372,6 +1975,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Criptografado e enviado ao seu computador."
+          }
+        }
+      }
+    },
+    "End of input": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fim da entrada"
+          }
+        }
+      }
+    },
+    "Engine switch banner": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aviso de troca de motor"
           }
         }
       }
@@ -1449,6 +2072,16 @@
         }
       }
     },
+    "Escape": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esc"
+          }
+        }
+      }
+    },
     "Every X minutes": {
       "localizations": {
         "pt-BR": {
@@ -1479,6 +2112,26 @@
         }
       }
     },
+    "Finance": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finanças"
+          }
+        }
+      }
+    },
+    "Finish talking to Chibi, then try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termine de falar com o Chibi e tente de novo."
+          }
+        }
+      }
+    },
     "Finished work and important updates": {
       "localizations": {
         "pt-BR": {
@@ -1499,6 +2152,26 @@
         }
       }
     },
+    "Fish Audio": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fish Audio"
+          }
+        }
+      }
+    },
+    "Fish Audio is not configured": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Fish Audio não está configurado"
+          }
+        }
+      }
+    },
     "Follow the system": {
       "localizations": {
         "pt-BR": {
@@ -1515,6 +2188,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Por exemplo, Pesquisa"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De"
           }
         }
       }
@@ -1619,12 +2302,32 @@
         }
       }
     },
+    "High": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alta"
+          }
+        }
+      }
+    },
     "How often this routine runs": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Com que frequência esta rotina roda"
+          }
+        }
+      }
+    },
+    "I need your OK in Atomic on your iPhone.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preciso do seu OK no Atomic, no iPhone."
           }
         }
       }
@@ -1645,6 +2348,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ícone"
+          }
+        }
+      }
+    },
+    "Idea": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideia"
           }
         }
       }
@@ -1679,6 +2392,16 @@
         }
       }
     },
+    "Install version %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalar a versão %@"
+          }
+        }
+      }
+    },
     "Interactive VNC session. Access must be enabled for this device in the Mac's Phone settings.": {
       "localizations": {
         "pt-BR": {
@@ -1699,12 +2422,52 @@
         }
       }
     },
+    "IT services": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serviços de TI"
+          }
+        }
+      }
+    },
     "It will appear on both this device and your computer.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Ela vai aparecer neste dispositivo e no seu computador."
+          }
+        }
+      }
+    },
+    "Keep Pocket Chibi close. Continue only when iPhone asks for the six digits on its screen.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenha o Pocket Chibi por perto. Continue somente se o iPhone pedir os seis dígitos mostrados na tela dele."
+          }
+        }
+      }
+    },
+    "Keep Pocket Chibi near this iPhone. You can't talk to it during the update. If the new version doesn't work, it goes back to this one by itself.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenha o Pocket Chibi perto deste iPhone. Não dá para falar com ele durante a atualização. Se a nova versão não funcionar, ele volta para esta sozinho."
+          }
+        }
+      }
+    },
+    "Keep going": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Continuar"
           }
         }
       }
@@ -1725,6 +2488,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Idioma"
+          }
+        }
+      }
+    },
+    "Large": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande"
+          }
+        }
+      }
+    },
+    "Leave the password empty for an open network. It is sent to Pocket Chibi once and not kept on this iPhone. Someone holding Pocket Chibi could read it over USB.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deixe a senha em branco para uma rede aberta. Ela é enviada ao Pocket Chibi uma vez e não fica neste iPhone. Quem estiver com o Pocket Chibi em mãos poderia lê-la por USB."
+          }
+        }
+      }
+    },
+    "Let Chibi do this?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deixar o Chibi fazer isso?"
+          }
+        }
+      }
+    },
+    "Liquid AI's LFM 2.5 Audio reads replies on this phone, with no account and no internet, when ElevenLabs isn't set up or doesn't answer. English only; other languages use the phone's voice.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O LFM 2.5 Audio da Liquid AI lê as respostas neste telefone, sem conta e sem internet, quando o ElevenLabs não está configurado ou não responde. Só em inglês; outros idiomas usam a voz do telefone."
+          }
+        }
+      }
+    },
+    "Listening": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuta"
+          }
+        }
+      }
+    },
+    "Listening sounds": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sons de escuta"
           }
         }
       }
@@ -1769,6 +2592,16 @@
         }
       }
     },
+    "Local VM": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VM local"
+          }
+        }
+      }
+    },
     "Local discovery isn't available right now. Enter the address shown in Phone settings.": {
       "localizations": {
         "pt-BR": {
@@ -1789,12 +2622,32 @@
         }
       }
     },
+    "Long": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longa"
+          }
+        }
+      }
+    },
     "Looking for computers": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Procurando computadores"
+          }
+        }
+      }
+    },
+    "Low": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixa"
           }
         }
       }
@@ -1819,6 +2672,26 @@
         }
       }
     },
+    "Medium": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Médio"
+          }
+        }
+      }
+    },
+    "Mention a bot": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mencionar um bot"
+          }
+        }
+      }
+    },
     "Message": {
       "localizations": {
         "pt-BR": {
@@ -1829,12 +2702,32 @@
         }
       }
     },
+    "Message the room. @mention a bot to ask it.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escreva para a sala. @mencione um bot para perguntar a ele."
+          }
+        }
+      }
+    },
     "Messages": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Mensagens"
+          }
+        }
+      }
+    },
+    "Microphone sensitivity": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sensibilidade do microfone"
           }
         }
       }
@@ -1869,6 +2762,16 @@
         }
       }
     },
+    "Mute": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciar"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "pt-BR": {
@@ -1889,12 +2792,32 @@
         }
       }
     },
+    "Nearby": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por perto"
+          }
+        }
+      }
+    },
     "Nearby computers": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Computadores por perto"
+          }
+        }
+      }
+    },
+    "Needs a password": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precisa de senha"
           }
         }
       }
@@ -1915,6 +2838,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Precisa de você"
+          }
+        }
+      }
+    },
+    "Network name": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome da rede"
           }
         }
       }
@@ -1999,6 +2932,26 @@
         }
       }
     },
+    "Next command": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo comando"
+          }
+        }
+      }
+    },
+    "No Pocket Chibi found. Hold its button for 8 seconds until it shows pairing, then try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum Pocket Chibi encontrado. Segure o botão dele por 8 segundos até aparecer o emparelhamento e tente novamente."
+          }
+        }
+      }
+    },
     "No activity, only messages.": {
       "localizations": {
         "pt-BR": {
@@ -2069,12 +3022,42 @@
         }
       }
     },
+    "No rooms yet": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma sala ainda"
+          }
+        }
+      }
+    },
     "No routines": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Nenhuma rotina"
+          }
+        }
+      }
+    },
+    "No sign-in needed": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não precisa entrar"
+          }
+        }
+      }
+    },
+    "No sound and a dim screen. Answers still show as text.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem som e com a tela escurecida. As respostas ainda aparecem como texto."
           }
         }
       }
@@ -2229,6 +3212,16 @@
         }
       }
     },
+    "Off": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desligado"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "pt-BR": {
@@ -2239,12 +3232,12 @@
         }
       }
     },
-    "Opening your workspace…": {
+    "Open Atomic to allow what you asked Pocket Chibi to do.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrindo seu espaço de trabalho…"
+            "value": "Abra o Atomic para permitir o que você pediu ao Pocket Chibi."
           }
         }
       }
@@ -2309,6 +3302,16 @@
         }
       }
     },
+    "On-device voice": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz no aparelho"
+          }
+        }
+      }
+    },
     "One time": {
       "localizations": {
         "pt-BR": {
@@ -2325,6 +3328,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Só continue em uma rede em que você confia. As conexões locais são autenticadas, mas não são criptografadas pelo Atomic."
+          }
+        }
+      }
+    },
+    "Open Atomic on your iPhone and sign in with Chibitek.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra o Atomic no iPhone e entre com a Chibitek."
           }
         }
       }
@@ -2429,15 +3442,12 @@
         }
       }
     },
-    "Atomic": {
-      "shouldTranslate": false
-    },
-    "Atomic is trying the saved connection automatically.": {
+    "Opening your workspace…": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Atomic está tentando a conexão salva automaticamente."
+            "value": "Abrindo seu espaço de trabalho…"
           }
         }
       }
@@ -2512,12 +3522,32 @@
         }
       }
     },
+    "Payments": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamentos"
+          }
+        }
+      }
+    },
     "PNG, JPEG, GIF, or WebP, up to 10 MB. Images are stored on your paired computer and loaded with this device's pairing token.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "PNG, JPEG, GIF ou WebP, até 10 MB. As imagens ficam no computador pareado e são carregadas com o token de pareamento deste dispositivo."
+          }
+        }
+      }
+    },
+    "Pair Pocket Chibi": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emparelhar o Pocket Chibi"
           }
         }
       }
@@ -2562,6 +3592,26 @@
         }
       }
     },
+    "Pairing didn't finish. Try again and type the six digits shown on Pocket Chibi.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O emparelhamento não terminou. Tente novamente e digite os seis dígitos mostrados no Pocket Chibi."
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senha"
+          }
+        }
+      }
+    },
     "Past run receipts remain available.": {
       "localizations": {
         "pt-BR": {
@@ -2578,6 +3628,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pausar"
+          }
+        }
+      }
+    },
+    "Pause for now": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pausar por enquanto"
+          }
+        }
+      }
+    },
+    "Pause until %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pausar até %@"
           }
         }
       }
@@ -2652,6 +3722,96 @@
         }
       }
     },
+    "Play a sample": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvir uma amostra"
+          }
+        }
+      }
+    },
+    "Pocket Chibi": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pocket Chibi"
+          }
+        }
+      }
+    },
+    "Pocket Chibi and Atomic need matching versions. Update both, then try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Pocket Chibi e o Atomic precisam de versões compatíveis. Atualize os dois e tente novamente."
+          }
+        }
+      }
+    },
+    "Pocket Chibi is up to date": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Pocket Chibi está atualizado"
+          }
+        }
+      }
+    },
+    "Pocket Chibi is restarting": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Pocket Chibi está reiniciando"
+          }
+        }
+      }
+    },
+    "Pocket Chibi couldn't install the update. It still has the version that worked.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Pocket Chibi não conseguiu instalar a atualização. Ele continua com a versão que funcionava."
+          }
+        }
+      }
+    },
+    "Pocket Chibi no longer knows this iPhone. Forget it here and in iOS Settings, Bluetooth, then pair again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Pocket Chibi não reconhece mais este iPhone. Esqueça-o aqui e em Ajustes do iOS, Bluetooth, e emparelhe novamente."
+          }
+        }
+      }
+    },
+    "Pocket Chibi stopped answering. Bring it closer and try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Pocket Chibi parou de responder. Aproxime-o e tente de novo."
+          }
+        }
+      }
+    },
+    "Pocket Chibi refused this update because Chibitek did not sign it. Nothing changed.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Pocket Chibi recusou esta atualização porque ela não foi assinada pela Chibitek. Nada mudou."
+          }
+        }
+      }
+    },
     "Point the camera at the QR code on your computer": {
       "localizations": {
         "pt-BR": {
@@ -2675,6 +3835,16 @@
         }
       }
     },
+    "Press the lower button to turn talking on or off. Tap the screen to ask one question, or press the lower button twice for a live conversation that you can interrupt. The microphone is on only while the screen says it is listening. Your voice goes from Pocket Chibi to this iPhone, then to ElevenLabs to become text, and the answer comes back the same way. Atomic does not save the recordings. The conversation is kept on this iPhone: open Pocket Chibi in your chats list. Questions can look things up in Nexus and Mochii without asking you. When you ask, Chibi also closes, creates and edits Mochii tasks, adds comments to them, and passes your instructions to Chibi on your paired computers, and that computer's own approvals still apply. Anything else that changes or sends something needs Atomic open.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pressione o botão inferior para ligar ou desligar a conversa. Toque na tela para fazer uma pergunta, ou pressione o botão inferior duas vezes para uma conversa ao vivo que você pode interromper. O microfone fica ligado somente enquanto a tela diz que está ouvindo. Sua voz vai do Pocket Chibi para este iPhone e depois para a ElevenLabs para virar texto, e a resposta volta pelo mesmo caminho. O Atomic não salva as gravações. A conversa fica neste iPhone: abra Pocket Chibi na lista de conversas. As perguntas podem consultar o Nexus e o Mochii sem pedir sua aprovação. Quando você pede, o Chibi também conclui, cria e edita tarefas do Mochii, adiciona comentários a elas e repassa suas instruções ao Chibi nos seus computadores pareados, e as aprovações desses computadores continuam valendo. Qualquer outra coisa que altera ou envia algo exige o Atomic aberto."
+          }
+        }
+      }
+    },
     "Preview": {
       "localizations": {
         "pt-BR": {
@@ -2691,6 +3861,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ouvir a voz"
+          }
+        }
+      }
+    },
+    "Previous command": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comando anterior"
+          }
+        }
+      }
+    },
+    "Private": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privado"
           }
         }
       }
@@ -2745,6 +3935,16 @@
         }
       }
     },
+    "Quiet hours": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horário silencioso"
+          }
+        }
+      }
+    },
     "Quietly on": {
       "localizations": {
         "pt-BR": {
@@ -2771,6 +3971,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mudanças recentes"
+          }
+        }
+      }
+    },
+    "Reconnect": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectar"
           }
         }
       }
@@ -2825,6 +4035,16 @@
         }
       }
     },
+    "Remove service": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover serviço"
+          }
+        }
+      }
+    },
     "Remove this computer?": {
       "localizations": {
         "pt-BR": {
@@ -2871,6 +4091,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Repetições"
+          }
+        }
+      }
+    },
+    "Report a bug or suggest an idea to the Chibitek team.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relate um bug ou sugira uma ideia para a equipe da Chibitek."
           }
         }
       }
@@ -3095,12 +4325,72 @@
         }
       }
     },
+    "Search and data": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca e dados"
+          }
+        }
+      }
+    },
+    "Search services": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar serviços"
+          }
+        }
+      }
+    },
+    "Security": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segurança"
+          }
+        }
+      }
+    },
+    "Services": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serviços"
+          }
+        }
+      }
+    },
     "SLASH COMMANDS": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "COMANDOS DE BARRA"
+          }
+        }
+      }
+    },
+    "Same as Atomic": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A mesma do Atomic"
+          }
+        }
+      }
+    },
+    "Same as iPhone": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O mesmo do iPhone"
           }
         }
       }
@@ -3205,6 +4495,26 @@
         }
       }
     },
+    "Screen turns off after": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tela desliga após"
+          }
+        }
+      }
+    },
+    "Screenshot that will be attached": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura que será anexada"
+          }
+        }
+      }
+    },
     "Search": {
       "localizations": {
         "pt-BR": {
@@ -3215,12 +4525,32 @@
         }
       }
     },
+    "Search again": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurar novamente"
+          }
+        }
+      }
+    },
     "Search chats": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Buscar conversas"
+          }
+        }
+      }
+    },
+    "Search voices": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar vozes"
           }
         }
       }
@@ -3271,6 +4601,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enviar"
+          }
+        }
+      }
+    },
+    "Send Feedback": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar feedback"
+          }
+        }
+      }
+    },
+    "Sending the update": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando a atualização"
           }
         }
       }
@@ -3335,6 +4685,16 @@
         }
       }
     },
+    "Short": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Curta"
+          }
+        }
+      }
+    },
     "Show diff": {
       "localizations": {
         "pt-BR": {
@@ -3375,6 +4735,36 @@
         }
       }
     },
+    "Sign in on your computer": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entre no seu computador"
+          }
+        }
+      }
+    },
+    "Sign in with Chibitek at the top of Settings.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entre com a Chibitek no topo dos Ajustes."
+          }
+        }
+      }
+    },
+    "Signed in on your computer as %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectado no seu computador como %@"
+          }
+        }
+      }
+    },
     "Slash commands": {
       "localizations": {
         "pt-BR": {
@@ -3385,12 +4775,62 @@
         }
       }
     },
+    "Small": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pequeno"
+          }
+        }
+      }
+    },
+    "So we can follow up with you. Atomic does not send your name or account with the report.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para podermos responder. O Atomic não envia seu nome nem sua conta com o relato."
+          }
+        }
+      }
+    },
+    "Software development": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desenvolvimento de software"
+          }
+        }
+      }
+    },
+    "Software update": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualização de software"
+          }
+        }
+      }
+    },
     "Something went wrong": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Algo deu errado"
+          }
+        }
+      }
+    },
+    "Sound and screen": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Som e tela"
           }
         }
       }
@@ -3425,6 +4865,16 @@
         }
       }
     },
+    "Speaking speed": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velocidade da fala"
+          }
+        }
+      }
+    },
     "Square": {
       "localizations": {
         "pt-BR": {
@@ -3441,6 +4891,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Iniciar o ditado"
+          }
+        }
+      }
+    },
+    "Status": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
           }
         }
       }
@@ -3575,6 +5035,16 @@
         }
       }
     },
+    "Tab": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab"
+          }
+        }
+      }
+    },
     "Tailscale connection": {
       "localizations": {
         "pt-BR": {
@@ -3611,6 +5081,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toque nos bots um a um, ou segure e deslize pela grade."
+          }
+        }
+      }
+    },
+    "Tap to close": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Toque para fechar"
           }
         }
       }
@@ -3665,6 +5145,46 @@
         }
       }
     },
+    "Team Rooms": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team Rooms"
+          }
+        }
+      }
+    },
+    "Team Rooms are off": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team Rooms estão desativadas"
+          }
+        }
+      }
+    },
+    "Team Rooms are off on your computer.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team Rooms estão desativadas no seu computador."
+          }
+        }
+      }
+    },
+    "Team Rooms use your computer's Chibitek sign-in. Sign in there first.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team Rooms usam o login Chibitek do seu computador. Entre nele primeiro."
+          }
+        }
+      }
+    },
     "Temporarily on": {
       "localizations": {
         "pt-BR": {
@@ -3675,12 +5195,62 @@
         }
       }
     },
+    "Terminal": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal"
+          }
+        }
+      }
+    },
+    "Text only": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somente texto"
+          }
+        }
+      }
+    },
+    "Text size": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamanho do texto"
+          }
+        }
+      }
+    },
+    "Thank you, it's sent": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrigado, enviado"
+          }
+        }
+      }
+    },
     "That address doesn't look right. Copy it from Phone settings and try again.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Esse endereço não parece certo. Copie-o dos ajustes de Telefone e tente de novo."
+          }
+        }
+      }
+    },
+    "That did not work: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Não deu certo: %@"
           }
         }
       }
@@ -3725,6 +5295,16 @@
         }
       }
     },
+    "The connection to the computer ended.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conexão com o computador terminou."
+          }
+        }
+      }
+    },
     "The connection was removed on your computer. Pair again to keep using your chats here.": {
       "localizations": {
         "pt-BR": {
@@ -3765,12 +5345,72 @@
         }
       }
     },
+    "The new version didn't work, so Pocket Chibi went back to the one before it.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A nova versão não funcionou, então o Pocket Chibi voltou para a anterior."
+          }
+        }
+      }
+    },
+    "The on-device voice produced no audio.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A voz no aparelho não gerou áudio."
+          }
+        }
+      }
+    },
+    "The shell exited (%@).": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O shell foi encerrado (%@)."
+          }
+        }
+      }
+    },
+    "The update arrived damaged, so Pocket Chibi did not install it. Try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A atualização chegou danificada, então o Pocket Chibi não a instalou. Tente de novo."
+          }
+        }
+      }
+    },
     "The voice choice belongs to this agent. Workspace default uses the shared voice selected on your computer.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "A escolha de voz pertence a este agente. Padrão do espaço de trabalho usa a voz compartilhada selecionada no seu computador."
+          }
+        }
+      }
+    },
+    "Then remove Pocket Chibi in iOS Settings, Bluetooth too. iOS doesn't let apps do that part. Forgetting it while it isn't connected leaves its side paired: hold its button for 8 seconds, then pair it again within two minutes.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depois, remova o Pocket Chibi também em Ajustes do iOS, Bluetooth. O iOS não permite que apps façam essa parte. Se você o esquecer sem ele estar conectado, o lado dele continua emparelhado: segure o botão por 8 segundos e emparelhe novamente em até dois minutos."
+          }
+        }
+      }
+    },
+    "There isn't enough available memory for the on-device voice right now.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não há memória disponível suficiente para a voz no aparelho agora."
           }
         }
       }
@@ -3785,12 +5425,32 @@
         }
       }
     },
+    "This also erases the Wi-Fi networks saved on it, if it is connected now.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isso também apaga as redes Wi-Fi salvas nele, se estiver conectado agora."
+          }
+        }
+      }
+    },
     "This bot's computer is only captured while it is working.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "O computador deste bot só é capturado enquanto ele está trabalhando."
+          }
+        }
+      }
+    },
+    "This can change something in your account, so Chibi needs your OK.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isso pode mudar algo na sua conta, então o Chibi precisa da sua confirmação."
           }
         }
       }
@@ -3831,6 +5491,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Isto cria uma nova versão e continua a partir dela."
+          }
+        }
+      }
+    },
+    "This device doesn't support Bluetooth LE.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo não é compatível com Bluetooth LE."
           }
         }
       }
@@ -3895,6 +5565,16 @@
         }
       }
     },
+    "This iPhone couldn't start its audio decoder.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPhone não conseguiu iniciar o decodificador de áudio."
+          }
+        }
+      }
+    },
     "This image couldn't be previewed.": {
       "localizations": {
         "pt-BR": {
@@ -3955,6 +5635,16 @@
         }
       }
     },
+    "This room includes people from other companies: %@.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta sala inclui pessoas de outras empresas: %@."
+          }
+        }
+      }
+    },
     "This routine uses a schedule added by a newer Atomic. Choose One time, Selected days, or Every X minutes before saving.": {
       "localizations": {
         "pt-BR": {
@@ -4001,6 +5691,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Título (opcional)"
+          }
+        }
+      }
+    },
+    "To": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Até"
           }
         }
       }
@@ -4105,6 +5805,76 @@
         }
       }
     },
+    "Try to connect": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentar conectar"
+          }
+        }
+      }
+    },
+    "Turn on calendar access": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar acesso ao calendário"
+          }
+        }
+      }
+    },
+    "Type the code it shows": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite o código mostrado"
+          }
+        }
+      }
+    },
+    "UK female": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feminina (Reino Unido)"
+          }
+        }
+      }
+    },
+    "UK male": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masculina (Reino Unido)"
+          }
+        }
+      }
+    },
+    "US female": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feminina (EUA)"
+          }
+        }
+      }
+    },
+    "US male": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masculina (EUA)"
+          }
+        }
+      }
+    },
     "Unknown": {
       "localizations": {
         "pt-BR": {
@@ -4175,6 +5945,16 @@
         }
       }
     },
+    "Use local models (free)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Usar modelos locais (grátis)"
+          }
+        }
+      }
+    },
     "Use mascot": {
       "localizations": {
         "pt-BR": {
@@ -4225,12 +6005,72 @@
         }
       }
     },
+    "Use the on-device voice": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar a voz no aparelho"
+          }
+        }
+      }
+    },
+    "Used only when Bluetooth is out of reach, with this iPhone on the same network. It works only while Atomic is open on screen. With the iPhone locked, Pocket Chibi needs Bluetooth.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usado somente quando o Bluetooth está fora de alcance, com este iPhone na mesma rede. Funciona apenas com o Atomic aberto na tela. Com o iPhone bloqueado, o Pocket Chibi precisa do Bluetooth."
+          }
+        }
+      }
+    },
     "Uses this agent's selected model and computer setting on the paired computer.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Usa o modelo e a configuração de computador selecionados para este agente no computador pareado."
+          }
+        }
+      }
+    },
+    "Uses your Chibitek sign-in": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa seu login do Chibitek"
+          }
+        }
+      }
+    },
+    "Using pay-per-use keys": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Usando chaves pagas por uso"
+          }
+        }
+      }
+    },
+    "VPS": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPS"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versão"
           }
         }
       }
@@ -4265,12 +6105,72 @@
         }
       }
     },
+    "Voice and text": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz e texto"
+          }
+        }
+      }
+    },
+    "Volume": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
+    "Wait when you pause": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperar quando você faz uma pausa"
+          }
+        }
+      }
+    },
+    "Waiting for %@ to approve: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando a aprovação de %1$@: %2$@"
+          }
+        }
+      }
+    },
     "Waiting for a frame…": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Aguardando um quadro…"
+          }
+        }
+      }
+    },
+    "Waiting for the bot's owner to approve": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando a aprovação do dono do bot"
+          }
+        }
+      }
+    },
+    "Waiting for you to approve: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando sua aprovação: %@"
           }
         }
       }
@@ -4301,6 +6201,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Webhooks"
+          }
+        }
+      }
+    },
+    "What are you sending?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que você está enviando?"
+          }
+        }
+      }
+    },
+    "What did you do, what did you expect, and what happened instead?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que você fez, o que esperava e o que aconteceu no lugar?"
           }
         }
       }
@@ -4355,6 +6275,36 @@
         }
       }
     },
+    "What went wrong?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que deu errado?"
+          }
+        }
+      }
+    },
+    "What would you like Atomic to do?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que você gostaria que o Atomic fizesse?"
+          }
+        }
+      }
+    },
+    "What you said to it, on this iPhone": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que você disse, neste iPhone"
+          }
+        }
+      }
+    },
     "What's next?": {
       "localizations": {
         "pt-BR": {
@@ -4375,12 +6325,32 @@
         }
       }
     },
+    "When a turn moves to another engine, a short line in the chat names the new engine and when the old one resets, then fades. On this iPhone only.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Quando uma resposta passa para outro motor, uma linha curta no chat mostra o novo motor e quando o anterior volta, e depois some. Só neste iPhone."
+          }
+        }
+      }
+    },
     "Where does it run?": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Onde ela roda?"
+          }
+        }
+      }
+    },
+    "Where the shell runs": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onde o shell roda"
           }
         }
       }
@@ -4405,6 +6375,16 @@
         }
       }
     },
+    "Wi-Fi": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi"
+          }
+        }
+      }
+    },
     "Won't": {
       "localizations": {
         "pt-BR": {
@@ -4425,12 +6405,32 @@
         }
       }
     },
+    "Work and notes": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabalho e anotações"
+          }
+        }
+      }
+    },
     "Working": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Trabalhando"
+          }
+        }
+      }
+    },
+    "Working on it": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabalhando nisso"
           }
         }
       }
@@ -4465,6 +6465,16 @@
         }
       }
     },
+    "You can also ask Chibi, for example “turn it down”, or swipe down from the top of Pocket Chibi’s screen.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você também pode pedir ao Chibi, por exemplo “abaixe o volume”, ou deslizar para baixo a partir do topo da tela do Pocket Chibi."
+          }
+        }
+      }
+    },
     "You choose which trusted computer this device connects to.": {
       "localizations": {
         "pt-BR": {
@@ -4485,212 +6495,12 @@
         }
       }
     },
-    "a custom interval": {
+    "Your email (optional)": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "um intervalo personalizado"
-          }
-        }
-      }
-    },
-    "minutes": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "minutos"
-          }
-        }
-      }
-    },
-    "Using pay-per-use keys": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Usando chaves pagas por uso"
-          }
-        }
-      }
-    },
-    "All your subscriptions have hit their limits. Atomic is now using your pay-per-use API keys, which cost per request.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Todas as suas assinaturas atingiram o limite. O Atomic agora está usando suas chaves de API pagas por uso, que são cobradas por solicitação."
-          }
-        }
-      }
-    },
-    "%@ is back %@.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%1$@ volta %2$@."
-          }
-        }
-      }
-    },
-    "A subscription is back %@.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Uma assinatura volta %@."
-          }
-        }
-      }
-    },
-    "Keep going": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Continuar"
-          }
-        }
-      }
-    },
-    "Use local models (free)": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Usar modelos locais (grátis)"
-          }
-        }
-      }
-    },
-    "Pause until %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Pausar até %@"
-          }
-        }
-      }
-    },
-    "Pause for now": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Pausar por enquanto"
-          }
-        }
-      }
-    },
-    "That did not work: %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Não deu certo: %@"
-          }
-        }
-      }
-    },
-    "at %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "às %@"
-          }
-        }
-      }
-    },
-    "tomorrow at %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "amanhã às %@"
-          }
-        }
-      }
-    },
-    "%@ at %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%1$@ às %2$@"
-          }
-        }
-      }
-    },
-    "Send Feedback": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enviar feedback"
-          }
-        }
-      }
-    },
-    "Report a bug or suggest an idea to the Chibitek team.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Relate um bug ou sugira uma ideia para a equipe da Chibitek."
-          }
-        }
-      }
-    },
-    "Thank you, it's sent": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obrigado, enviado"
-          }
-        }
-      }
-    },
-    "Your report reached the Chibitek team. A person reviews every bug before it is fixed.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seu relato chegou à equipe da Chibitek. Uma pessoa revisa cada bug antes da correção."
-          }
-        }
-      }
-    },
-    "What are you sending?": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O que você está enviando?"
-          }
-        }
-      }
-    },
-    "Bug": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bug"
-          }
-        }
-      }
-    },
-    "Idea": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ideia"
+            "value": "Seu e-mail (opcional)"
           }
         }
       }
@@ -4705,462 +6515,562 @@
         }
       }
     },
-    "What went wrong?": {
+    "Your report reached the Chibitek team. A person reviews every bug before it is fixed.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O que deu errado?"
+            "value": "Seu relato chegou à equipe da Chibitek. Uma pessoa revisa cada bug antes da correção."
           }
         }
       }
     },
-    "What would you like Atomic to do?": {
+    "a custom interval": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O que você gostaria que o Atomic fizesse?"
+            "value": "um intervalo personalizado"
           }
         }
       }
     },
-    "What did you do, what did you expect, and what happened instead?": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O que você fez, o que esperava e o que aconteceu no lugar?"
-          }
-        }
-      }
-    },
-    "Describe the idea and how it would help you.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descreva a ideia e como ela ajudaria você."
-          }
-        }
-      }
-    },
-    "Your email (optional)": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seu e-mail (opcional)"
-          }
-        }
-      }
-    },
-    "So we can follow up with you. Atomic does not send your name or account with the report.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para podermos responder. O Atomic não envia seu nome nem sua conta com o relato."
-          }
-        }
-      }
-    },
-    "Attach a screenshot of this screen": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anexar uma captura desta tela"
-          }
-        }
-      }
-    },
-    "Screenshot that will be attached": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Captura que será anexada"
-          }
-        }
-      }
-    },
-    "Attach diagnostics": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anexar diagnóstico"
-          }
-        }
-      }
-    },
-    "Diagnostics are the app version, iOS version, iPhone model and whether your computer is connected. Nothing else from this iPhone is sent.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O diagnóstico inclui a versão do app, a versão do iOS, o modelo do iPhone e se o seu computador está conectado. Nada mais deste iPhone é enviado."
-          }
-        }
-      }
-    },
-    "Could not send: %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não foi possível enviar: %@"
-          }
-        }
-      }
-    },
-    "Private": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Privado"
-          }
-        }
-      }
-    },
-    "Team Rooms are off": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Team Rooms estão desativadas"
-          }
-        }
-      }
-    },
-    "Team Rooms are off on your computer.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Team Rooms estão desativadas no seu computador."
-          }
-        }
-      }
-    },
-    "Sign in on your computer": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entre no seu computador"
-          }
-        }
-      }
-    },
-    "Team Rooms use your computer's Chibitek sign-in. Sign in there first.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Team Rooms usam o login Chibitek do seu computador. Entre nele primeiro."
-          }
-        }
-      }
-    },
-    "No rooms yet": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nenhuma sala ainda"
-          }
-        }
-      }
-    },
-    "Create a room or join one with an invite link on your computer.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crie uma sala ou entre em uma com um link de convite no seu computador."
-          }
-        }
-      }
-    },
-    "Signed in on your computer as %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectado no seu computador como %@"
-          }
-        }
-      }
-    },
-    "Team Rooms": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Team Rooms"
-          }
-        }
-      }
-    },
-    "This room includes people from other companies: %@.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta sala inclui pessoas de outras empresas: %@."
-          }
-        }
-      }
-    },
-    "Waiting for you to approve: %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aguardando sua aprovação: %@"
-          }
-        }
-      }
-    },
-    "Waiting for %@ to approve: %@": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aguardando a aprovação de %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Message the room. @mention a bot to ask it.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escreva para a sala. @mencione um bot para perguntar a ele."
-          }
-        }
-      }
-    },
-    "Mention a bot": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mencionar um bot"
-          }
-        }
-      }
-    },
-    "Waiting for the bot's owner to approve": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aguardando a aprovação do dono do bot"
-          }
-        }
-      }
-    },
-    "A bot is answering": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Um bot está respondendo"
-          }
-        }
-      }
-    },
-    "%@ (away)": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (ausente)"
-          }
-        }
-      }
-    },
-    "%@ is working, but not on a screen right now.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ está trabalhando, mas não em uma tela agora."
-          }
-        }
-      }
-    },
-    "A picture appears here when it uses its computer or browser.": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uma imagem aparece aqui quando ele usa o computador ou o navegador."
-          }
-        }
-      }
-    },
-    "Engine switch banner": {
+    "at %@": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Aviso de troca de motor"
+            "value": "às %@"
           }
         }
       }
     },
-    "When a turn moves to another engine, a short line in the chat names the new engine and when the old one resets, then fades. On this iPhone only.": {
+    "completed": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "concluído"
+          }
+        }
+      }
+    },
+    "minutes": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "minutos"
+          }
+        }
+      }
+    },
+    "not completed": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "não concluído"
+          }
+        }
+      }
+    },
+    "tomorrow at %@": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Quando uma resposta passa para outro motor, uma linha curta no chat mostra o novo motor e quando o anterior volta, e depois some. Só neste iPhone."
+            "value": "amanhã às %@"
           }
         }
       }
     },
-    "Tap to close": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Toque para fechar"
-          }
-        }
-      }
-    },
-    "Terminal": {
+    "Only answer “Hey Chibi”": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Terminal"
+            "value": "Responder só a “Hey Chibi”"
           }
         }
       }
     },
-    "Where the shell runs": {
+    "Live conversation": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Onde o shell roda"
+            "value": "Conversa ao vivo"
           }
         }
       }
     },
-    "Reconnect": {
+    "Checking the weather": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconectar"
+            "value": "Consultando o clima"
           }
         }
       }
     },
-    "The shell exited (%@).": {
+    "Weather": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O shell foi encerrado (%@)."
+            "value": "Clima"
           }
         }
       }
     },
-    "Command": {
+    "Weather where you are": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comando"
+            "value": "Clima onde você está"
           }
         }
       }
     },
-    "Tab": {
+    "Turn on weather where you are": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab"
+            "value": "Ativar o clima onde você está"
           }
         }
       }
     },
-    "Escape": {
+    "Chibi looks up US forecasts from the National Weather Service. You can always name a city. With this on, your approximate location goes to that service, and the name of your town to the AI model that answers you.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esc"
+            "value": "O Chibi consulta previsões dos EUA no National Weather Service. Você sempre pode dizer uma cidade. Com isto ativado, sua localização aproximada vai para esse serviço, e o nome da sua cidade vai para o modelo de IA que responde a você."
           }
         }
       }
     },
-    "Previous command": {
+    "Timer": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comando anterior"
+            "value": "Temporizador"
           }
         }
       }
     },
-    "Next command": {
+    "Alarm": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Próximo comando"
+            "value": "Alarme"
           }
         }
       }
     },
-    "End of input": {
+    "Ringing": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fim da entrada"
+            "value": "Tocando"
           }
         }
       }
     },
-    "Local VM": {
+    "Snooze": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "VM local"
+            "value": "Adiar"
           }
         }
       }
     },
-    "VPS": {
+    "Stop": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "VPS"
+            "value": "Parar"
           }
         }
       }
     },
-    "The connection to the computer ended.": {
+    "%@ is up.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A conexão com o computador terminou."
+            "value": "Fim do tempo: %@."
+          }
+        }
+      }
+    },
+    "It's time.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Está na hora."
+          }
+        }
+      }
+    },
+    "Not set yet. Open Atomic on your iPhone and ask again, so iOS can ask about alarms.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não foi definido. Abra o Atomic no iPhone e peça de novo, para o iOS perguntar sobre alarmes."
+          }
+        }
+      }
+    },
+    "Not set yet. Tap Allow on your iPhone, then ask again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não foi definido. Toque em Permitir no iPhone e peça de novo."
+          }
+        }
+      }
+    },
+    "Not set. Turn on alarms or notifications for Atomic in iOS Settings, then ask again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi definido. Ative os alarmes ou as notificações do Atomic nos Ajustes do iOS e peça de novo."
+          }
+        }
+      }
+    },
+    "Not added yet. Open Atomic on your iPhone and ask again, so iOS can ask about Reminders.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não foi adicionado. Abra o Atomic no iPhone e peça de novo, para o iOS perguntar sobre os Lembretes."
+          }
+        }
+      }
+    },
+    "Not added yet. Tap Allow on your iPhone, then ask again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não foi adicionado. Toque em Permitir no iPhone e peça de novo."
+          }
+        }
+      }
+    },
+    "Not added. Turn on Reminders for Atomic in iOS Settings, Privacy & Security, Reminders.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi adicionado. Ative os Lembretes para o Atomic nos Ajustes do iOS, Privacidade e Segurança, Lembretes."
+          }
+        }
+      }
+    },
+    "Not added. The Reminders app has no list that takes new reminders.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi adicionado. O app Lembretes não tem uma lista que aceite novos lembretes."
+          }
+        }
+      }
+    },
+    "Not added. Reminders said: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi adicionado. O app Lembretes respondeu: %@"
+          }
+        }
+      }
+    },
+    "Forget this device": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquecer este dispositivo"
+          }
+        }
+      }
+    },
+    "Forget this device?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquecer este dispositivo?"
+          }
+        }
+      }
+    },
+    "Last ignored": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última fala ignorada"
+          }
+        }
+      }
+    },
+    "Looking at the picture": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olhando a imagem"
+          }
+        }
+      }
+    },
+    "Take Photo": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tirar foto"
+          }
+        }
+      }
+    },
+    "Use the camera": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar a câmera"
+          }
+        }
+      }
+    },
+    "Chibi ignores other talk, but for 12 seconds after an answer you can go on without saying “Hey Chibi”. Say “Stop” or “Hey Chibi” to interrupt an answer. After “Stop” or “Be quiet”, Chibi stays quiet until you say “Hey Chibi”. If any talk can interrupt, other people nearby can too. What Pocket Chibi hears in a live conversation still goes to ElevenLabs to be turned into text.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Chibi ignora outras conversas, mas por 12 segundos depois de uma resposta você pode continuar sem dizer “Hey Chibi”. Diga “Stop” ou “Hey Chibi” para interromper uma resposta. Depois de “Stop” ou “Be quiet”, o Chibi fica em silêncio até você dizer “Hey Chibi”. Se qualquer conversa puder interromper, outras pessoas por perto também podem. O que o Pocket Chibi ouve em uma conversa ao vivo ainda vai para a ElevenLabs para virar texto."
+          }
+        }
+      }
+    },
+    "Add a device": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar um dispositivo"
+          }
+        }
+      }
+    },
+    "Any talk interrupts an answer": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualquer conversa interrompe uma resposta"
+          }
+        }
+      }
+    },
+    "Setting a timer": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciando um timer"
+          }
+        }
+      }
+    },
+    "Stopping a timer": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parando um timer"
+          }
+        }
+      }
+    },
+    "Timer done": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timer concluído"
+          }
+        }
+      }
+    },
+    "Timer done: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timer concluído: %@"
+          }
+        }
+      }
+    },
+    "Timers": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timers"
+          }
+        }
+      }
+    },
+    "Stop timer": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar timer"
+          }
+        }
+      }
+    },
+    "Alarm sound": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Som de alarme"
+          }
+        }
+      }
+    },
+    "Turn on alarm sound": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar som de alarme"
+          }
+        }
+      }
+    },
+    "Ask Chibi for a timer here or on Pocket Chibi. It rings on this iPhone, and on Pocket Chibi too. Without the alarm sound, this iPhone shows a notification instead.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peça um timer ao Chibi aqui ou no Pocket Chibi. Ele toca neste iPhone e também no Pocket Chibi. Sem o som de alarme, este iPhone mostra uma notificação."
+          }
+        }
+      }
+    },
+    "Glasses": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Óculos"
+          }
+        }
+      }
+    },
+    "Pair glasses": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parear óculos"
+          }
+        }
+      }
+    },
+    "Match": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "São iguais"
+          }
+        }
+      }
+    },
+    "Different": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diferentes"
+          }
+        }
+      }
+    },
+    "Compare the digits": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare os dígitos"
+          }
+        }
+      }
+    },
+    "Now tap the glasses": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agora toque nos óculos"
+          }
+        }
+      }
+    },
+    "Looking for your device": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurando seu dispositivo"
+          }
+        }
+      }
+    },
+    "Camera test": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teste da câmera"
+          }
+        }
+      }
+    },
+    "The codes were different, so nothing was paired. Try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os códigos eram diferentes, então nada foi pareado. Tente de novo."
           }
         }
       }

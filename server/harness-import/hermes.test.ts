@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { HERMES_CONFIG_MODEL_ID } from "../drivers/acp/hermes.ts";
@@ -16,6 +16,9 @@ import { applyHistory, previewHistory } from "./history.ts";
 import { createSecretReferencer } from "./secrets.ts";
 import type { ReaderFs } from "./source-reader.ts";
 import { CANARY, FAKE, fakeHistoryDeps, fakeImportDeps, makeHermesFixture } from "./test-fixtures.ts";
+
+/** Recorded paths in one spelling, so the allowlists read the same on Windows. */
+const posixPath = (path: string) => path.split(sep).join("/");
 
 const cleanup: string[] = [];
 afterEach(() => {
@@ -138,7 +141,7 @@ describe("Hermes adapter", () => {
     const root = fixture();
     const recorder = recordingFs();
     readHermesHome(root, { fs: recorder.fs, vendorSkillFiles: true });
-    const touched = recorder.paths.map((path) => path.slice(root.length));
+    const touched = recorder.paths.map((path) => posixPath(path.slice(root.length)));
     expect(touched.filter((path) => /auth\.json|mcp-tokens|pairing|logs|sessions|request_dump|state\.db/.test(path))).toEqual([]);
     expect(touched).toContain("/.env");
   });

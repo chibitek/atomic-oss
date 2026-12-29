@@ -66,10 +66,27 @@ export const DEFAULT_CLASS_BANDS: Readonly<ClassBands> = { Mezcal: 50, Plata: 44
 /** Atomic Engine (Auto): the first rung of every tier's ladder, hand-written
  * or generated, and the model Chibi and new bots are made on (Erick,
  * 2026-11-15, replacing 2026-10-13's "Chibi runs on Claude"). The engine
- * walks its own accounts (subscriptions, then local models, then pay per
- * use) and fails over by itself; the rungs after it are the fallback when
+ * walks subscriptions by class, then local models, free accounts when "Allow
+ * free models" is on, then API keys. The rungs after it are the fallback when
  * Atomic Engine is not installed, signed out or refused. */
 export const ATOMIC_AUTO_RUNG: Readonly<LadderEntry> = Object.freeze({ engine: "atomic-engine", model: "atomic/auto" });
+
+const isAtomicAuto = (entry: LadderEntry) => entry.engine === ATOMIC_AUTO_RUNG.engine && entry.model?.toLowerCase() === ATOMIC_AUTO_RUNG.model;
+
+/** A ladder led by Atomic Engine (Auto), every bot's default engine (Erick,
+ * 2026-12-23): the one place that orders it. A saved ladder that names the
+ * rung lower has it moved up, never repeated; one that leaves it out gets
+ * it. The other rungs keep their order, and an Atomic Engine rung on one
+ * named model is another rung, left where it is. A person's ladder used to
+ * replace the default whole, so one saved before 2026-11-15 never started a
+ * turn on Atomic Engine. A pinned bot walks no ladder and is not touched. */
+export function atomicAutoFirst(ladder: readonly LadderEntry[]): LadderEntry[] {
+  const auto = ladder.find(isAtomicAuto) ?? ATOMIC_AUTO_RUNG;
+  return [{ ...auto }, ...ladder.filter((entry) => !isAtomicAuto(entry)).map((entry) => ({ ...entry }))];
+}
+
+/** Shown wherever a person adds, picks or allows free models. */
+export const FREE_SESSION_WARNING = "Using free may cause data from that session to be trained on by a vendor.";
 
 /** Chibi's fallback on an install without Atomic Engine (Erick, 2026-11-13):
  * Automatic, the Plata class, on Claude. It is the Orchestrator's rung right
@@ -81,11 +98,21 @@ export const ATOMIC_AUTO_RUNG: Readonly<LadderEntry> = Object.freeze({ engine: "
  * Plata here. */
 export const CHIBI_DEFAULT_RUNG: Readonly<LadderEntry> = Object.freeze({ engine: "claudeAgent", model: "claude-opus-5", modelClass: "Plata" });
 
+/** The class Chibi is put in by default, on every platform (Erick,
+ * 2026-12-15): Plata, as the bot's own class rather than Automatic, so it
+ * holds whatever the Orchestrator tier is later set to. While the
+ * Orchestrator asks for Plata (its default), Chibi's ladder is that tier's
+ * (ladderForClass), led by Atomic Engine (Auto), which runs each
+ * subscription's best Plata model and fails over by class
+ * (server/atomic-engine-classes.ts); CHIBI_DEFAULT_RUNG and the graded Plata
+ * models are the fallback without the engine. */
+export const CHIBI_DEFAULT_CLASS: ModelClass = "Plata";
+
 /** Raised whenever Chibi's default changes: each install whose Chibi holds
  * an older number is put back on the default once, whatever it was set to
- * (BotRecord.chibiDefaults, server/store.ts applyChibiDefaults). 2: Atomic
- * Engine (Auto) (2026-11-15). */
-export const CHIBI_DEFAULTS_VERSION = 2;
+ * (server/chibi-defaults.ts applyChibiDefaults). 2: Atomic Engine (Auto)
+ * (2026-11-15). 3: the Plata class (CHIBI_DEFAULT_CLASS, 2026-12-15). */
+export const CHIBI_DEFAULTS_VERSION = 3;
 
 export const DEFAULT_LADDERS: Readonly<Record<BotTier, readonly LadderEntry[]>> = {
   orchestrator: [
@@ -103,15 +130,12 @@ export const DEFAULT_LADDERS: Readonly<Record<BotTier, readonly LadderEntry[]>> 
   ],
   engineering: [
     { ...ATOMIC_AUTO_RUNG },
-    { engine: "codex", model: "gpt-6-astra", modelClass: "Mezcal" },
+    { engine: "codex", model: "gpt-6-sol" },
     { engine: "claude", model: "claude-opus-5-5" },
     { engine: "claudeAgent", model: "claude-opus-5-5" },
     { engine: "opencodeGo", model: "opencode-go/gemini-4-argon" },
-    { engine: "ollamaCloud", model: "kimi-k3" },
-    { engine: "grok", model: "grok-4.7" },
     { engine: "grokAgent", model: "grok-4.7" },
     { engine: "kimi", model: "kimi-code/k3" },
-    { engine: "openai-compat", model: "qwen3.7-plus" },
     { engine: "hermesAgent", model: "nous:anthropic/claude-opus-5.5" },
     { engine: "cursorAgent", model: "auto" },
   ],
@@ -157,7 +181,7 @@ export const DEFAULT_TIER_CLASSES: Readonly<Record<BotTier, ModelClass>> = {
   // Chibi runs on Claude at Plata (Erick, 2026-10-13); server/engine-tiers.ts
   // puts CHIBI_DEFAULT_RUNG, then Claude's other rungs, first in its ladder.
   orchestrator: "Plata",
-  engineering: "Mezcal",
+  engineering: "Plata", // Erick, 2026-12-23: Plata on Atomic Engine (Auto); it was Mezcal
   // Research and Routine ask for the cheapest class (Erick, 2026-10-25).
   research: "Añejo",
   writing: "Plata",
@@ -296,9 +320,10 @@ export interface EngineRestRecord {
   at: number;
   until: number;
   /** When it ended early: a person cleared it, the engine signed in again,
-   * or a silent probe found the engine has room again. */
+   * a silent probe found the engine has room again, or a person's Test of
+   * the account passed. */
   endedAt?: number;
-  endedBy?: "person" | "signed-in" | "probe";
+  endedBy?: "person" | "signed-in" | "probe" | "test";
   /** How `until` is known (EngineRestBasis). Absent on records written
    * before 0.1.122: read `resetStated`. */
   known?: EngineRestBasis;
@@ -343,6 +368,9 @@ export interface PayPerUseEpisode {
    * keys are used only after the person chooses "Keep going"; the company's
    * episodes never cover it. Absent on the company's episodes. */
   scope?: "personal";
+  /** The Private Bot's episode asks for a company pay-per-use key rather than
+   * a personal one. A yes to one never covers the other. */
+  company?: true;
 }
 
 /** One rung of a ladder. `engine` names an instance id ("atomic-engine") or a

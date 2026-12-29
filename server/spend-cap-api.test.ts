@@ -22,6 +22,7 @@ describe("spend cap and prices through real turns", () => {
     mkdirSync(join(layerDir, "server"));
     writeFileSync(join(layerDir, "server", "index.js"), 'export async function register() { return { customer: "Fixture Co", features: ["budgets", "billing"], expiresAt: "2099-01-01" }; }\n');
     session = await launchVerificationServer(process.env, undefined, undefined, undefined, { dir: layerDir, licenseKey: "fixture-key" });
+    expect((await put({ features: { allBotCollaboration: true } })).ok).toBe(true);
   }, 60_000);
 
   afterEach(async () => {
@@ -106,7 +107,7 @@ describe("spend cap and prices through real turns", () => {
       ]),
       FAKE_CLAUDE_REPLY_STATE: replyState,
     }, undefined, undefined, undefined, { dir: layerDir, licenseKey: "fixture-key" });
-    expect((await put({ budgets: { monthlyUsd: allowedTurns * 0.01 } })).status).toBe(200);
+    expect((await put({ features: { allBotCollaboration: true }, budgets: { monthlyUsd: allowedTurns * 0.01 } })).status).toBe(200);
     const lead = (await control(["new-bot", "--name", "Lead"])).bot;
     const worker = (await control(["new-bot", "--name", "Worker"])).bot;
     const created = await api("/api/groups", {

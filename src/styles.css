@@ -14,6 +14,10 @@
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+::highlight(search-result-text) {
+  color: var(--color-ink);
+  background-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
 .mention-editor-mirror {
   /* Match the native textarea's direction independently for each paragraph. */
   unicode-bidi: plaintext;
@@ -596,6 +600,18 @@
    re-tokenizing. Scope the scheme to code; native controls keep their styling. */
 .chat-md .shiki {
   color-scheme: var(--code-color-scheme);
+}
+
+/* KaTeX lays a formula out as one unbreakable line. Long display math scrolls
+   inside the bubble, and long inline math wraps, instead of running past it. */
+.chat-md .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.chat-md .katex {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Plain-text message bodies (user turns, webhook tasks, error fallbacks) are

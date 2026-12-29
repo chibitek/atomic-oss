@@ -49,7 +49,7 @@ describe("the Private Bot's company-document check", () => {
 
   it("uses where the file was before it was attached", () => {
     const attachments = dir();
-    const verdict = companyCheck([{ name: "Q4.xlsx", path: join(attachments, "x.xlsx"), sourcePath: "/Users/e/Library/CloudStorage/GoogleDrive-erick@example.invalid/Shared drives/Sales/Q4.xlsx" }], context, attachments);
+    const verdict = companyCheck([{ name: "Q4.xlsx", path: join(attachments, "x.xlsx"), sourcePath: "/Users/e/Library/CloudStorage/GoogleDrive-user@example.invalid/Shared drives/Sales/Q4.xlsx" }], context, attachments);
     expect(verdict).toMatchObject({ company: true, reasons: ["company_drive"] });
   });
 

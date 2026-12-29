@@ -3,7 +3,7 @@
 // bounded prompt section. Company bots read the work scope; the Private Bot
 // reads only its personal scope.
 
-import type { NexusToolClient } from "./client.ts";
+import { NexusUnavailableError, type NexusToolClient } from "./client.ts";
 import type { NexusScope } from "./policy.ts";
 
 export interface ReadBackItem {
@@ -146,4 +146,23 @@ export function formatReadBack(items: ReadBackItem[], budgetChars = DEFAULT_BUDG
     for (const item of files) if (!add(line(item))) break;
   }
   return out === header ? "" : out.trimEnd();
+}
+
+/** `promise`, or a timeout failure after `ms`: a slow Nexus never holds a turn
+ * up, the turn starts without the section. */
+export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolvePromise, reject) => {
+    const timer = setTimeout(() => reject(new NexusUnavailableError("Nexus read-back timed out")), ms);
+    timer.unref?.();
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolvePromise(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }

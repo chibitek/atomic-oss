@@ -30,7 +30,7 @@ import { accountProvider } from "../shared/provider-accounts.ts";
 import type { EngineOwner } from "../shared/personal-bot.ts";
 import { configuredAccountDirectory } from "./claude-accounts.ts";
 import type { InstanceConfig, InstanceConfigMap } from "./contracts.ts";
-import { classPick } from "./atomic-engine-classes.ts";
+import { classPick, runnableOnProvider } from "./atomic-engine-classes.ts";
 import { rememberedLocalModels, type LocalPick } from "./atomic-engine-local.ts";
 import { hostApiKey } from "./drivers/local-inject.ts";
 import type { ClassedModel } from "./ladder-order.ts";
@@ -184,6 +184,11 @@ export function atomicEngineAccounts(input: AtomicEngineAccountsInput): AtomicEn
     if (resting && resting > Date.now()) found.account.restingUntil = resting;
     const pick = input.classModels && input.classOrder ? classPick(found.account.provider, input.classModels, input.classOrder) : undefined;
     if (pick) Object.assign(found.account, pick);
+    // Never hand a ChatGPT (Codex) account an Ollama ':cloud' model: ChatGPT rejects it and the turn dies.
+    if (found.account.model && !runnableOnProvider(found.account.provider, found.account.model)) {
+      found.account.model = FAILOVER_MODEL[found.account.provider];
+      delete found.account.modelClass;
+    }
     rows.push({ ...found, order: order++ });
   }
   // Class Auto: the asked-for class first across every account, then the
@@ -236,18 +241,29 @@ export function writeAtomicEngineAccountsFile(engineHome: string, accounts: read
 
 // The server registers where the live instance map, owners and rests come
 // from (server/index.ts); the Atomic Engine driver asks at every launch.
-let source: (() => AtomicEngineAccountsInput) | null = null;
+let source: ((modelClass?: ModelClass) => AtomicEngineAccountsInput) | null = null;
 
-export function bindAtomicEngineAccountSource(next: (() => AtomicEngineAccountsInput) | null): void {
+export function bindAtomicEngineAccountSource(next: ((modelClass?: ModelClass) => AtomicEngineAccountsInput) | null): void {
   source = next;
 }
 
-export function currentAtomicEngineAccounts(): AtomicEngineAccounts | null {
+/** The accounts now, those of `modelClass` first (Chibi's class without one). */
+export function currentAtomicEngineAccounts(modelClass?: ModelClass): AtomicEngineAccounts | null {
   if (!source) return null;
   try {
-    return atomicEngineAccounts(source());
+    return atomicEngineAccounts(source(modelClass));
   } catch (error) {
     console.warn(`[atomic-engine] could not list the engine's accounts: ${(error as Error).message}`);
     return null;
   }
+}
+
+/** Re-order a launch's account list for the class its turn asks for. Does
+ * nothing on an engine that was given no list. */
+export function listAccountsForClass(env: Record<string, string | undefined>, modelClass: ModelClass, accounts = currentAtomicEngineAccounts): void {
+  if (env[ACCOUNTS_ENV] === undefined) return;
+  const listed = accounts(modelClass);
+  if (!listed) return;
+  for (const name of Object.keys(env)) if (name.startsWith(KEY_ENV_PREFIX)) delete env[name];
+  Object.assign(env, listed.env);
 }

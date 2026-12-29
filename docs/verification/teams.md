@@ -63,6 +63,12 @@ likewise stores its canvas position without changing membership. Both orders
 and positions survive reload. Panning, zoom controls, and fitting teams to view
 are checked against the rendered layout. Leaving a pending gesture permits the
 next bot click, and Escape during arrangement restores the original position.
+The map stacks teams from Chibi down until someone arranges them by hand;
+**Arrange by who is in charge** goes back to that chart. Dropping a Chief's **+**
+on another team puts it in charge there (`managedSections`) and draws a solid
+line; **x** on the line takes it off, and **Undo** reverses either. Chibi's
+lines are fixed: it has no **+** and no **x**, and no Chief can be put in
+charge of Chibi's own team from the map.
 Idle cards omit the redundant Ready label. A computer shortcut appears only on
 the selected bot and opens that bot's access settings while Team map remains
 mounted.

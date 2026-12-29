@@ -12,7 +12,7 @@ struct SettingsView: View {
     @AppStorage(PrefKey.islandIntro) private var islandIntro = IslandIntro.oncePerBot.rawValue
     @AppStorage(PrefKey.language) private var language = AppLanguage.system.rawValue
     @AppStorage(PrefKey.onDeviceIntelligence) private var onDeviceEnabled = true
-    @AppStorage(PrefKey.engineSwitchBanner) private var engineSwitchBanner = true
+    @AppStorage(PrefKey.engineSwitchBanner) private var engineSwitchBanner = false
     @State private var feedbackScreenshot: Data?
     @State private var showingFeedback = false
     private let onConnect: (() -> Void)?
@@ -23,6 +23,8 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            StikiAccountSection()
+            PocketChibiSection()
             Section("Help") {
                 NavigationLink("Atomic handbook") { HandbookView() }
             }
@@ -32,6 +34,8 @@ struct SettingsView: View {
                         .accessibilityIdentifier("phone-skills-tools-link")
                     NavigationLink("AI & accounts") { PhoneProviderAccountsView() }
                         .accessibilityIdentifier("phone-ai-accounts-link")
+                    NavigationLink("Personalization") { PhonePersonalizationView() }
+                        .accessibilityIdentifier("phone-personalization-link")
                 }
 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-legacy-local-chat-preview") {
@@ -40,7 +44,7 @@ struct SettingsView: View {
 #endif
                 NavigationLink("On-device models") { DownloadedModelsView(session: session) }
                     .accessibilityIdentifier("local-models-link")
-                NavigationLink("Voice mode") { WalkieVoiceSheet { session.voice.sample() } }
+                NavigationLink("Voice mode") { WalkieVoiceSheet(models: session.downloadedModels) { session.voice.sample(session: session) } }
                     .accessibilityIdentifier("voice-mode-link")
             }
             Section("Appearance") {
@@ -52,7 +56,13 @@ struct SettingsView: View {
                 .accessibilityIdentifier("appearance-picker")
             }
             if !session.isPhoneWorkspace {
-                Section("Bot modes") { NavigationLink("Available modes") { WorkModeSettingsView() } }
+                Section {
+                    NavigationLink("Marketplace") { RemoteMarketplaceView() }
+                        .accessibilityIdentifier("remote-marketplace-link")
+                    NavigationLink("Available bot modes") { WorkModeSettingsView() }
+                    NavigationLink("Bot collaboration") { CollaborationSettingsView() }
+                } header: { Text("On \(session.connection?.displayTitle ?? "your computer")") }
+                footer: { Text("Settings for the connected computer, separate from this iPhone.") }
             }
             Section("Computer") {
                 if let connection = session.connection {
@@ -193,7 +203,11 @@ struct SettingsView: View {
             } header: {
                 Text("Apple Intelligence on this iPhone")
             } footer: {
-                Text("Rewrite, Summarize, Translate and Draft a reply in the + menu, and Answer on this iPhone while your computer is unreachable. Runs on this iPhone and puts results in the composer for you to send. Your messages still go to your computer as always.")
+                if session.isPhoneWorkspace {
+                    Text("Rewrite, Summarize, Translate and Draft a reply in the + menu, and chat with Apple Intelligence as a model on this iPhone. Everything runs on this iPhone.")
+                } else {
+                    Text("Rewrite, Summarize, Translate and Draft a reply in the + menu, and Answer on this iPhone while your computer is unreachable. Runs on this iPhone and puts results in the composer for you to send. Your messages still go to your computer as always.")
+                }
             }
 
             if session.connection != nil {

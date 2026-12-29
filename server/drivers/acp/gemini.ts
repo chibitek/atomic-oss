@@ -29,6 +29,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { geminiAccount, withAccountIdentity } from "../account-identity.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
 // Prefer an explicit key method, then personal OAuth, then Vertex — but fall
@@ -79,6 +80,7 @@ export function geminiIsAuthenticated(env: Record<string, string | undefined>): 
 export function geminiApprovalArgs(fullAuto: boolean, approvalMode: string | undefined): string[] {
   if (fullAuto) return ["--yolo"];
   if (approvalMode === "edits") return ["--approval-mode", "auto_edit"];
+  if (approvalMode === "full") return ["--approval-mode", "default"]; // Atomic answers, whatever Gemini's own settings say
   return [];
 }
 
@@ -123,4 +125,4 @@ const support: AcpSupport = {
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
 };
 
-export const GeminiAgentDriver = createAcpDriver(support);
+export const GeminiAgentDriver = withAccountIdentity(createAcpDriver(support), geminiAccount);

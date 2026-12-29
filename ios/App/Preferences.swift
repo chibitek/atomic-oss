@@ -18,8 +18,12 @@ enum PrefKey {
     static let onDeviceIntelligence = "companion.prefs.onDeviceIntelligence"
     /// Pay-per-use episodes already announced on this phone (`PayPerUseShown`).
     static let payPerUseShown = "companion.prefs.payPerUseShown"
-    /// Show the engine-switch banner in a chat (`EngineSwitch`). On by default.
+    /// Show the engine-switch banner in a chat (EngineSwitch). Off by default: falling back is silent (Erick, 2026-12-16).
     static let engineSwitchBanner = "companion.prefs.engineSwitchBanner"
+    /// Custom instructions for This iPhone chats: what the model should know
+    /// about the person, and how it should answer.
+    static let phoneAboutMe = "companion.prefs.phoneAboutMe"
+    static let phoneResponseStyle = "companion.prefs.phoneResponseStyle"
 }
 
 /// The set of chats whose island intro has already played.

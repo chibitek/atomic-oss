@@ -98,17 +98,23 @@ public struct CompanionState: Sendable {
         // Unopened threads have no branch to reconstruct. Avoid a fleet-wide
         // owner/task search for every empty transcript during each roster fold.
         guard !all.isEmpty else { return [] }
-        guard let leafId = activeLeafIds[threadId] ?? bot(forThread: threadId)?.activeLeafId else { return all }
+        guard let leafId = activeLeafIds[threadId] ?? mainThreadLeafId(threadId) else { return all }
         let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { _, newest in newest })
         guard var current = byId[leafId] else { return all }
         var visible: [Message] = []
         var visited = Set<String>()
         while visited.insert(current.id).inserted {
-            visible.append(current)
+            if !current.isRetiredFailure { visible.append(current) }
             guard let parentId = current.parentId, let parent = byId[parentId] else { break }
             current = parent
         }
         return visible.reversed()
+    }
+
+    /// By index, because the roster asks this for every thread and copying each bot to look at it is slow.
+    private func mainThreadLeafId(_ threadId: String) -> String? {
+        for index in bots.indices where bots[index].threadId == threadId { return bots[index].activeLeafId }
+        return nil
     }
 
     public func bot(_ id: String) -> Bot? {
@@ -218,7 +224,7 @@ public struct CompanionState: Sendable {
     public var pendingApprovals: [(threadId: String, message: Message)] {
         var out: [(threadId: String, message: Message)] = []
         let activeThreads = Set(bots.flatMap { [$0.threadId] + ($0.tasks ?? []).map(\.threadId) } + rooms.map(\.threadId))
-        for threadId in activeThreads {
+        for threadId in activeThreads where messages[threadId]?.contains(where: { $0.card?.isPending == true }) == true {
             for message in visibleTranscript(forThread: threadId) where message.card?.isPending == true {
                 out.append((threadId: threadId, message: message))
             }

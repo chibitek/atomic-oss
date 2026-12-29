@@ -21,6 +21,8 @@ import { openBotAction } from "@/lib/open-bot";
 /** Nine tiles fill three rows; the tenth slot is "+N". */
 export const PINNED_GRID_LIMIT = 9;
 const TILE_AVATAR = 58;
+/** Compact density: the same three columns with smaller avatars and padding. */
+const COMPACT_TILE_AVATAR = 40;
 const LONG_PRESS_MS = 500;
 const PIN_DRAG_TYPE = "application/x-atomic-pinned-tile";
 
@@ -39,7 +41,8 @@ export interface PinOrder {
 }
 
 /** Reordering state for the pinned tiles, shared by the grid and the rail. */
-export function usePinOrder(pinned: Entry[]): PinOrder {
+/** reorderAllowed is false while a sort other than Manual orders the tiles. */
+export function usePinOrder(pinned: Entry[], reorderAllowed = true): PinOrder {
   const { dispatch } = useStore();
   const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const [pending, setPending] = useState<string[] | null>(null);
@@ -54,7 +57,7 @@ export function usePinOrder(pinned: Entry[]): PinOrder {
     const shared = server.filter((key) => pending.includes(key));
     if (shared.join("\n") === pending.filter((key) => server.includes(key)).join("\n")) setPending(null);
   }, [naturalKey, pending]);
-  const reorderable = !remoteClient && natural.length > 1;
+  const reorderable = reorderAllowed && !remoteClient && natural.length > 1;
   const commit = (keys: string[] | null, moved: Entry) => {
     if (!keys) return;
     setPending(keys);
@@ -198,8 +201,9 @@ export function pinMoveDirection(event: { altKey: boolean; key: string }): -1 | 
 
 type DropTarget = { key: string; place: SectionDropPlace };
 
-function PinnedTile({ entry, selected, status, bots, order, drag, onMenu }: {
+function PinnedTile({ entry, selected, status, bots, order, drag, onMenu, compact }: {
   entry: Entry;
+  compact: boolean;
   selected: boolean;
   status: Status;
   bots: Bot[];
@@ -267,7 +271,8 @@ function PinnedTile({ entry, selected, status, bots, order, drag, onMenu }: {
       }}
       {...press.handlers}
       className={cn(
-        "group relative flex min-w-0 select-none flex-col items-center gap-1.5 rounded-xl px-1 pb-1.5 pt-2 outline-none focus-visible:ring-1 focus-visible:ring-accent/60",
+        "group relative flex min-w-0 select-none flex-col items-center rounded-xl px-1 outline-none focus-visible:ring-1 focus-visible:ring-accent/60",
+        compact ? "gap-1 pb-1 pt-1" : "gap-1.5 pb-1.5 pt-2",
         selected ? "bg-raised/70" : "hover:bg-raised/40",
         drag.dragging === key && "opacity-40",
       )}
@@ -275,15 +280,15 @@ function PinnedTile({ entry, selected, status, bots, order, drag, onMenu }: {
       {target && <span aria-hidden="true" data-pin-drop={target}
         className={cn("absolute inset-y-2 w-0.5 rounded-full bg-accent", target === "before" ? "-left-0.5" : "-right-0.5")} />}
       <span className={cn("relative flex rounded-full", selected && "ring-2 ring-accent ring-offset-2 ring-offset-panel")}>
-        <OwnerAvatar bot={entry.kind === "bot" ? entry.bot : undefined} group={entry.kind === "room" ? entry.group : undefined} bots={bots} size={TILE_AVATAR} />
+        <OwnerAvatar bot={entry.kind === "bot" ? entry.bot : undefined} group={entry.kind === "room" ? entry.group : undefined} bots={bots} size={compact ? COMPACT_TILE_AVATAR : TILE_AVATAR} />
         <StatusDot status={status} size="lg" />
       </span>
-      <span className={cn("w-full truncate text-center text-[12px] leading-4", status.unread || selected ? "font-semibold text-ink" : "text-ink-secondary")}>{name}</span>
+      <span className={cn("w-full truncate text-center leading-4", compact ? "text-[11px]" : "text-[12px]", status.unread || selected ? "font-semibold text-ink" : "text-ink-secondary")}>{name}</span>
     </button>
   );
 }
 
-export function PinnedGrid({ order, onMenu }: { order: PinOrder; onMenu: (menu: TileMenu) => void }) {
+export function PinnedGrid({ order, onMenu, compact = false }: { order: PinOrder; onMenu: (menu: TileMenu) => void; compact?: boolean }) {
   const { state } = useStore();
   const [expanded, setExpanded] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -302,15 +307,15 @@ export function PinnedGrid({ order, onMenu }: { order: PinOrder; onMenu: (menu: 
   return (
     <div role="group" aria-label={t("sidebar.section.pinned")} data-sidebar-pinned-grid className="grid grid-cols-3 gap-x-1 gap-y-1 px-1 pb-2">
       {shown.map((entry) => (
-        <PinnedTile key={pinEntryKey(entry)} entry={entry} bots={state.bots} order={order} drag={drag} onMenu={onMenu}
+        <PinnedTile key={pinEntryKey(entry)} entry={entry} bots={state.bots} order={order} drag={drag} onMenu={onMenu} compact={compact}
           selected={state.activeView === "chat" && state.selectedId === entry.id}
           status={pinnedEntryStatus(entry, state.bots, state.pendingQueued)} />
       ))}
       {overflow && (
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}
           aria-label={expanded ? t("sidebar.chats.showFewerPinned") : t("sidebar.chats.morePinned", { count: hidden })}
-          className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-1 pb-1.5 pt-2 text-ink-secondary outline-none hover:bg-raised/40 hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60">
-          <span className="flex items-center justify-center rounded-full bg-raised text-[15px] font-semibold" style={{ width: TILE_AVATAR, height: TILE_AVATAR }}>
+          className={cn("flex min-w-0 flex-col items-center rounded-xl px-1 text-ink-secondary outline-none hover:bg-raised/40 hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60", compact ? "gap-1 pb-1 pt-1" : "gap-1.5 pb-1.5 pt-2")}>
+          <span className="flex items-center justify-center rounded-full bg-raised text-[15px] font-semibold" style={{ width: compact ? COMPACT_TILE_AVATAR : TILE_AVATAR, height: compact ? COMPACT_TILE_AVATAR : TILE_AVATAR }}>
             {expanded ? <ChevronUp size={20} aria-hidden="true" /> : `+${hidden}`}
           </span>
           <span className="w-full truncate text-center text-[12px] leading-4">{expanded ? t("sidebar.chats.showFewer") : t("sidebar.chats.more")}</span>

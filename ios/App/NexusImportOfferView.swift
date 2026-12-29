@@ -37,7 +37,7 @@ struct NexusImportOfferView: View {
                     ? "Sign in again to finish connecting Nexus."
                     : "Sign in to finish connecting Nexus.")
                     .font(.system(size: 15, weight: .semibold))
-                Text("Open Atomic on your computer and sign in with Chibitek there. This will appear again when you are back.")
+                Text("Open Atomic on your computer and sign in with chieOS there. This will appear again when you are back.")
                     .font(.system(size: 14))
                     .foregroundStyle(Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -83,8 +83,8 @@ describe("the Artificial Analysis response", () => {
     const seen: Array<{ url: string; headers?: Record<string, string> }> = [];
     const ok: FetchLike = async (url, init) => { seen.push({ url, headers: init?.headers }); return reply(response); };
     const snapshot = await fetchArtificialAnalysis("aa-test-key-123", { fetch: ok, now: () => new Date("2026-09-25T12:00:00Z") });
-    expect(seen).toEqual([{ url: AA_MODELS_URL, headers: { accept: "application/json", "x-api-key": "aa-test-key-123" } }]);
-    expect(AA_MODELS_URL).toBe("https://artificialanalysis.ai/api/v2/data/llms/models");
+    expect(seen).toEqual([{ url: `${AA_MODELS_URL}?page=1`, headers: { accept: "application/json", "x-api-key": "aa-test-key-123" } }]);
+    expect(AA_MODELS_URL).toBe("https://artificialanalysis.ai/api/v2/language/models/free");
     expect(snapshot).toMatchObject({ fetchedAt: "2026-09-25T12:00:00.000Z" });
     expect(snapshot.rows).toHaveLength(29);
     const refused = fetchArtificialAnalysis("aa-test-key-123", { fetch: async () => reply({}, 401) });
@@ -264,13 +264,13 @@ describe("refresh and the API key", () => {
 
   it("fetches Artificial Analysis with the key, keeps the bundled cost per task, and never stores or reports the key", async () => {
     const urls: string[] = [];
-    const { dir, levels } = setup("aa-secret-value", async (url) => { urls.push(url); return url.includes("model-rankings.json") ? reply({}, 404) : url === AA_MODELS_URL ? reply(aaResponse) : lmPage; });
+    const { dir, levels } = setup("aa-secret-value", async (url) => { urls.push(url); return url.includes("model-rankings.json") ? reply({}, 404) : url.startsWith(AA_MODELS_URL) ? reply(aaResponse) : lmPage; });
     let changes = 0;
     levels.onChange(() => { changes += 1; });
     const result = await levels.refresh();
     expect(result).toMatchObject({ ok: true, updated: ["artificial-analysis", "lmarena:agent"], errors: [] });
     expect(urls[0]).toContain("model-rankings.json");
-    expect(urls[1]).toBe(AA_MODELS_URL);
+    expect(urls[1]).toBe(`${AA_MODELS_URL}?page=1`);
     expect(changes).toBe(1);
     const report = levels.report();
     expect(report.models.find((entry) => entry.id === "a")!.modelClass).toMatchObject({
@@ -300,7 +300,7 @@ describe("refresh and the API key", () => {
   });
 
   it("keeps LMArena and the baseline when Artificial Analysis fails", async () => {
-    const { levels } = setup("aa-secret-value", async (url) => (url.includes("model-rankings.json") ? reply({}, 404) : url === AA_MODELS_URL ? reply({}, 429) : lmPage));
+    const { levels } = setup("aa-secret-value", async (url) => (url.includes("model-rankings.json") ? reply({}, 404) : url.startsWith(AA_MODELS_URL) ? reply({}, 429) : lmPage));
     const result = await levels.refresh();
     expect(result.ok).toBe(false);
     expect(result.errors).toEqual(["artificial-analysis: HTTP 429 (the daily request limit was reached)"]);
@@ -349,7 +349,7 @@ describe("the bundled baseline", () => {
   });
 
   it("classes the frontier as Mezcal and the rest by their medium and high scores", () => {
-    expect(report.classes.Mezcal).toEqual(["claude-opus-5-5", "gpt-6-astra", "claude-fable-5-1", "claude-fable-5-2", "gpt-6.2-astra"]);
+    expect(report.classes.Mezcal).toEqual(["claude-opus-5-5", "gpt-6.2-astra", "gpt-6-astra", "claude-fable-5-2", "claude-fable-5-1"]);
     // The bundled rows are older than Claude Fable 5.2 and GPT-6.2 Astra.
     expect(grade("claude-fable-5-2")).toMatchObject({ modelClass: "Mezcal", source: "inherited", inheritedFrom: "claude-fable-5-1" });
     expect(grade("gpt-6.2-astra")).toMatchObject({ modelClass: "Mezcal", source: "inherited", inheritedFrom: "gpt-6-astra" });

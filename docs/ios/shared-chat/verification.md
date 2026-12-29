@@ -2,7 +2,7 @@
 
 Source commit: `ec0d211254306458df556bb4ca9395bb43d599b4`.
 Branch: `Dev_Erick-ios-quiet-activity`.
-Worktree: `/Users/erick/repos/atomic-ios-quiet-activity`.
+Worktree: `/Users/user/repos/atomic-ios-quiet-activity`.
 
 ## Local evidence
 

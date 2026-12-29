@@ -37,7 +37,7 @@ Use the isolated control:omb fixture for server/UI acceptance.
 `server/vault/`: encrypted persistence, grants and trusted fill execution.
 Settings and server routes will consume these contracts. A module existing
 on a branch does not establish that Settings or autofill works.
-Worktree: `/Users/erick/repos/atomic-native-vault`, branch `Dev_Erick-native-vault`.
+Worktree: `/Users/user/repos/atomic-native-vault`, branch `Dev_Erick-native-vault`.
 
 ## Code style
 

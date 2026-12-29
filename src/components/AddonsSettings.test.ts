@@ -24,7 +24,7 @@ describe("Settings → Add-ons", () => {
   it("lists Ponytail with its source, version and licence, switched on by default", () => {
     const html = settings(null);
     expect(html).toContain("Ponytail");
-    expect(html).toContain("Version 4.8.4 · MIT license");
+    expect(html).toContain("Version 5.4.0 · MIT license");
     expect(html).toContain('href="https://github.com/DietrichGebert/ponytail"');
     expect(html).toContain('aria-label="Use Ponytail" type="button" role="switch" aria-checked="true"');
     expect(html).toContain("bots whose tier is Engineering");
@@ -42,7 +42,7 @@ describe("Settings → Add-ons", () => {
 describe("Settings → Add-ons, bundled batch", () => {
   it("lists every add-on with its own switch and the owner's defaults", () => {
     const html = settings(null);
-    for (const [name, on] of [["Ponytail", true], ["RTK", true], ["GitHub threat review", true], ["UI design skills", false], ["Reticle", false], ["SkillSpector", false], ["Impeccable", false]] as const) {
+    for (const [name, on] of [["Ponytail", true], ["RTK", true], ["GitHub threat review", true], ["UI design skills", false], ["SkillSpector", false], ["Impeccable", false]] as const) {
       expect(html, name).toContain(`aria-label="Use ${name}" type="button" role="switch" aria-checked="${on}"`);
     }
     expect(html).toContain("Scan skills before install (SkillSpector)");
@@ -57,13 +57,16 @@ describe("Settings → Add-ons, bundled batch", () => {
     expect(settings({ addons: { rtk: { enabled: true, available: false } } })).toContain("does not include the RTK program");
   });
 
-  it("walks Reticle through its on-demand install", () => {
-    expect(settings(null)).toContain("Turning it on installs the official Reticle 3.3.0 package on this Mac");
-    expect(settings({ addons: { reticle: { enabled: true, install: { state: "installing" } } } })).toContain("Installing Reticle 3.3.0 on this Mac...");
-    expect(settings({ addons: { reticle: { enabled: true, install: { state: "installed", version: "3.3.0" } } } })).toContain("Reticle 3.3.0 is installed on this Mac. It works with web and Electron apps only.");
-    const failed = settings({ addons: { reticle: { enabled: true, install: { state: "failed", error: "npm is not installed." } } } });
-    expect(failed).toContain('role="alert"');
-    expect(failed).toContain("Reticle could not be installed: npm is not installed.");
+  it("does not show Reticle even when an old host reports it enabled", () => {
+    expect(settings({ addons: { reticle: { enabled: true } } })).not.toContain("Reticle");
+  });
+
+  it("shows a machine-readable upstream release timestamp and an honest missing state", () => {
+    expect(settings(null)).toContain("Not available yet");
+    const html = settings({ addons: { ponytail: { enabled: true, upstreamUpdatedAt: "2026-12-01T12:30:00.000Z" } } });
+    expect(html).toContain('dateTime="2026-12-01T12:30:00.000Z"');
+    expect(html).toContain("Last updated upstream (release):");
+    expect(settings({ addons: { ponytail: { enabled: true, upstreamUpdatedAt: "invalid" } } })).not.toContain("Invalid Date");
   });
 
   it("tells the person SkillSpector needs a one-time install that is not bundled yet", () => {
@@ -75,7 +78,7 @@ describe("Settings → Add-ons, bundled batch", () => {
 describe("bot settings → Add-ons", () => {
   it("offers Default, On and Off for every add-on", () => {
     const html = botSettings({});
-    for (const name of ["Ponytail", "RTK", "GitHub threat review", "UI design skills", "Reticle", "SkillSpector"]) expect(html).toContain(`role="radiogroup" aria-label="${name}"`);
+    for (const name of ["Ponytail", "RTK", "GitHub threat review", "UI design skills", "SkillSpector"]) expect(html).toContain(`role="radiogroup" aria-label="${name}"`);
   });
 
   it("says what Default means for this bot", () => {

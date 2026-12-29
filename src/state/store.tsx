@@ -1,4 +1,5 @@
-import type { AppSettingsSection, BotSettingsSection } from "./settings-types";
+import type { AppSettingsSection, BotSettingsSection, AddonStatus } from "./settings-types";
+import type { RelayBotWire } from "../../shared/nexus-relay";
 // Server-backed store. The React app holds no transports of its own:
 // it dispatches typed commands over HTTP and folds the one SSE event
 // stream from the harness server into local state. The reducer stays
@@ -14,16 +15,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { PauseStatus } from "../../shared/pause-status";
 import type { BotVisibility, CloudBackend, EffortLevel, ServerFrame, GroupThreadUsage } from "../../shared/wire";
 import type { TurnDigest } from "../../shared/digest";
 import type { ThreadWorktree } from "../../shared/repos";
 import type { ThreadKind, WatchMessageMeta, WatchVideoRef } from "../../shared/watch-along";
-import type { ThreatScanResult } from "../../shared/threat-scan";
 import type { ModelVariantOption, RuntimeEvent } from "../../shared/runtime-events";
 import type { PayPerUseEpisode } from "../../shared/engine-tiers";
 import type { MausColor, MausMotion } from "@/lib/mascot";
 import type { BotAvatarCrop } from "../../shared/bot-avatar";
-import { approvalModeFor, type ApprovalMode, type WorkModeWire } from "../../shared/approval-mode";
+import { approvalModeFor, type ApprovalMode, type ApprovalPick, type WorkModeWire } from "../../shared/approval-mode";
+import { threadWorkMode } from "../lib/thread-work-mode"; import { isRetiredFailure } from "../lib/retired-failure";
 import type { MascotBodyId } from "../../shared/mascot-bodies";
 import type { QuestionRequestCardData } from "../../shared/ask-question";
 import type { ProfileRequestCardData } from "../../shared/profile-request";
@@ -40,7 +42,7 @@ import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib
 import { defaultLandingBotId, landingChief } from "@/lib/default-bot";
 import { answerResponse, dismissResponse } from "@/lib/card-answer";
 import { currentCall } from "@/lib/call";
-import { showNotification, type NotificationTarget } from "@/lib/notify";
+import { showNotification, type NotificationTarget } from "@/lib/notify"; import { publishTimers } from "@/lib/timers";
 import { speaker } from "@/lib/tts";
 import { roleProfilePatch, type BotRole } from "@/lib/bot-roles";
 import { t } from "@/lib/i18n";
@@ -118,7 +120,7 @@ export interface OptionCardData {
   teamSetupRequest?: import("../../shared/team-setup").TeamSetupRequest;
   /** The model's own questions and options (Claude's AskUserQuestion), so
    * the card offers choices instead of an unanswerable Allow/Deny. */
-  questionRequest?: QuestionRequestCardData;
+  questionRequest?: QuestionRequestCardData; adobeEdit?: import("../../shared/adobe-edit").AdobeEditCardData;
 }
 
 export type { SecretRequestCardData } from "../../shared/credential-request";
@@ -143,7 +145,7 @@ export interface Message {
   /** Lifecycle mirror for a routine whose real work lives in a fresh task. */
   routineRun?: RoutineRunCardData;
   /** Durable lifecycle receipt for a goal-driven channel run. */
-  goalRun?: GroupGoalRunCardData;
+  goalRun?: GroupGoalRunCardData; swarm?: import("../../shared/swarm").SwarmCardData;
   checkIn?: import("../../shared/primary-bot").CheckInData;
   /** Chibi's "Set up your new bot" card (shared/bot-interview.ts). */
   botInterview?: import("../../shared/bot-interview").BotInterviewCardData;
@@ -284,7 +286,7 @@ export interface ModelSelection {
 
 /** One of a bot's separate contexts: its own thread, transcript and
  * provider session. The bot's threadId points at the active one. */
-export interface Task {
+export interface Task extends ApprovalPick {
   /** Latest successful response and the exact response the person reviewed. */
   readyResult?: { id: string; at: number };
   reviewedResultId?: string;
@@ -381,7 +383,7 @@ export interface TaskUsage {
   context?: { tokens: number; window?: number };
 }
 
-export interface Bot extends WorkModeWire {
+export interface Bot extends WorkModeWire, RelayBotWire {
   waitingForTeammates?: boolean;
   id: string;
   threadId: string;
@@ -520,8 +522,7 @@ export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
     ...bot,
     threadId,
     modelSelection: task.modelSelection ?? bot.modelSelection,
-    approvalMode: task.approvalMode ?? (task.autoApprove === undefined ? bot.approvalMode : undefined),
-    autoApprove: task.autoApprove ?? bot.autoApprove, workMode: bot.workModeWorkspaceOverride ? "full" : approvalModeFor({ approvalMode: task.approvalMode ?? (task.autoApprove === undefined ? bot.approvalMode : undefined), autoApprove: task.autoApprove ?? bot.autoApprove }),
+    ...threadWorkMode(bot, task),
     alwaysAllow: task.alwaysAllow ?? bot.alwaysAllow,
     activity: task.activity ?? bot.activity,
     busy: task.busy ?? (task.activity ? task.activity === "working" || task.activity === "waiting-on-you" : bot.busy),
@@ -643,13 +644,13 @@ function rewindThreadUpdatedAt(state: AppState, threadId: string, messages: { at
  * to the root. Falls back to the flat list for pre-branching payloads. */
 export function visibleMessages(bot: Bot): Message[] {
   const leafId = bot.activeLeafId;
-  if (!leafId) return bot.messages;
+  if (!leafId) return bot.messages.filter((message) => !isRetiredFailure(message));
   const byId = new Map(bot.messages.map((m) => [m.id, m]));
   if (!byId.has(leafId)) return bot.messages;
   const path: Message[] = [];
   let cur = byId.get(leafId);
   while (cur) {
-    path.push(cur);
+    if (!isRetiredFailure(cur)) path.push(cur);
     cur = cur.parentId ? byId.get(cur.parentId) : undefined;
   }
   return path.reverse();
@@ -658,7 +659,7 @@ export function visibleMessages(bot: Bot): Message[] {
 export { messageVersions } from "@/lib/message-versions";
 
 /** GET /api/config — configured flags only; secrets are never echoed. */
-export interface ConfigStatus {
+export interface ConfigStatus extends PauseStatus {
   /** Workspace GOD MODE, read-only: only the desktop app's private channel
    * turns it on. `available` is false on a shared workspace. */
   godMode?: { enabled: boolean; available: boolean };
@@ -684,7 +685,7 @@ export interface ConfigStatus {
   rooms: { turnTimeoutMinutes: number };
   /** Workspace defaults for new bots; absent effort = no level is sent. */
   newBots?: { effort?: EffortLevel };
-  threads?: { maxConcurrentPerBot: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
+  threads?: { maxConcurrentPerBot: number; swarmParallel?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
   localVm: { mode: "shared" | "per-bot"; maxInstances: number };
   opencodeGo?: { configured: boolean };
   /** Voice. `configured` = the engine has what it needs (an ElevenLabs or
@@ -722,25 +723,10 @@ export interface ConfigStatus {
   /** UI language override; "" (or absent) follows the system language. */
   language?: string; timeZone?: { saved: string; effective: string; host: string };
   /** Opt-in flags. Absent means off. */
-  features?: { skillAuthoring: boolean; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; terminal?: boolean; localTerminal?: boolean; claudeUserMcp?: boolean };
+  features?: { allBotCollaboration?: boolean; skillAuthoring: boolean; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; terminal?: boolean; localTerminal?: boolean; claudeUserMcp?: boolean };
   /** Settings → Add-ons: each workspace switch, and a newer upstream release
    * when the server's daily check has seen one. Absent on older servers. */
-  addons?: Record<string, {
-    enabled: boolean;
-    update?: { version: string; url: string };
-    /** False when this build lacks what the add-on needs (the RTK program). */
-    available?: boolean;
-    /** "platform": not built for this OS yet (RTK on Windows). */
-    unavailableReason?: "platform";
-    /** An add-on Atomic installs when switched on (Reticle). */
-    install?: {
-      state: "not-installed" | "installing" | "installed" | "failed";
-      version?: string;
-      error?: string;
-      /** Atomic's threat scan of the installed package, when it found anything. */
-      threatScan?: ThreatScanResult;
-    };
-  }>;
+  addons?: Record<string, AddonStatus>;
   /** First-run progress: whether the welcome tour was finished and which
    * one-time hints were dismissed. Server-owned so it follows the workspace. */
   onboarding?: OnboardingStatus;
@@ -869,27 +855,7 @@ export interface InstanceInfo {
   /** The enrolled organisation's desktop policy does not allow bots to run on
    * this instance: shown, but disabled, with the server's reason. */
   policy?: { organizationName: string; reason: string };
-  snapshot: {
-    state: "available" | "unavailable";
-    reason?: string;
-    authenticated?: boolean;
-    account?: { email?: string; organization?: string; method?: "login" | "api-key" };
-    version?: string | null;
-    /** A newer provider version unlocks capabilities, but this installed
-     * version and its current models remain usable. */
-    update?: {
-      title: string;
-      message: string;
-      command: string;
-    };
-    /** a reported cost on a subscription is notional; the UI says so */
-    billing?: "metered" | "subscription";
-    /** a standing condition worth a look, with nothing to run */
-    warning?: {
-      title: string;
-      message: string;
-    };
-  };
+  snapshot: import("../../server/contracts").ProviderSnapshot;
   models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; variants?: ModelVariantOption[] }> };
   capabilities?: {
     cloudComputerMcp?: boolean;
@@ -1002,7 +968,7 @@ export interface AppState {
   computerControl: Record<string, { held: boolean; helpReason: string | null }>;
   /** a search hit to scroll to once its thread is on screen; nonce lets the
    * same message be focused twice in a row */
-  focusMessage: { threadId: string; messageId: string; nonce: number; consumed: boolean } | null;
+  focusMessage: { threadId: string; messageId: string; matchText?: string; nonce: number; consumed: boolean } | null;
   connected: boolean;
   error: string | null;
   /** a quiet, non-error line above the transcript; clears itself */
@@ -1185,7 +1151,7 @@ export type Action =
       sendId?: string;
       replyToId?: string;
       threadId?: string;
-      onError?: () => void;
+      onError?: () => void; followUp?: "queue" | "steer";
     }
   | { type: "pendingQueued"; threadId: string; queueId: string; text: string; reason?: "capacity" }
   | { type: "consumePendingQueued"; threadId: string; queueId: string }
@@ -1264,7 +1230,7 @@ export type Action =
   | { type: "closeBotInterview" }
   | { type: "toggleComputer"; open?: boolean }
   | { type: "toggleInspector"; open?: boolean }
-  | { type: "focusMessage"; threadId: string; messageId: string }
+  | { type: "focusMessage"; threadId: string; messageId: string; matchText?: string }
   | { type: "focusMessageConsumed"; nonce: number }
   | { type: "toggleAppSettings"; open?: boolean; section?: AppSettingsSection; focus?: string }
   | { type: "openMarketplace"; query: string; serverId?: string }
@@ -1744,7 +1710,9 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         // An HTTP create/import response and its SSE broadcast can race. Fold
         // both paths without ever showing the same bot twice.
-        bots: [action.bot, ...state.bots.filter((bot) => bot.id !== action.bot.id)],
+        // A create response without a transcript must not blank the chat
+        // (ChatView reads bot.messages): start it empty, the stream fills it.
+        bots: [action.bot.messages ? action.bot : { ...action.bot, messages: [] }, ...state.bots.filter((bot) => bot.id !== action.bot.id)],
         ...(action.preserveSelection ? {} : { activeView: "chat" as const, selectedId: action.bot.id }),
       }, action.bot.id, "arrive");
     case "deleteBot": {
@@ -2124,7 +2092,7 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         focusMessage: {
           threadId: action.threadId,
-          messageId: action.messageId,
+          messageId: action.messageId, matchText: action.matchText,
           nonce: (state.focusMessage?.nonce ?? 0) + 1,
           consumed: false,
         },
@@ -3125,10 +3093,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           api("/api/routines", { method: "POST", body: JSON.stringify(action.input) }).catch(showError);
           break;
         case "updateRoutine":
-          api(`/api/routines/${action.routineId}`, {
-            method: "PATCH",
-            body: JSON.stringify(action.patch),
-          }).catch(showError);
+          api(`/api/routines/${action.routineId}`, { method: "PATCH", body: JSON.stringify(action.patch) }).catch(showError);
           break;
         case "deleteRoutine":
           api(`/api/routines/${action.routineId}`, { method: "DELETE" }).catch(showError);
@@ -3211,7 +3176,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           void waitForExecutionSettings(botBeforeSend ? [botBeforeSend] : [], threadId)
             .then(() => api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
-                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId }),
+                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, followUp: action.followUp }),
               }))
             .then((body) => {
               if (body?.message && typeof body.threadId === "string") {
@@ -3938,7 +3903,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
         case "group.deleted":
           rawDispatch({ type: "groupDeleted", groupId: frame.groupId });
-          break;
+          break; case "timers": publishTimers(frame.timers); break;
         case "routine":
           rawDispatch({ type: "routinePatched", routine: frame.routine });
           break;

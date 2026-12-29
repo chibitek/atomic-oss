@@ -21,6 +21,7 @@ export function makeRepo(parent: string, name: string, options: { branch?: strin
   gitIn(dir, "commit", "-q", "-m", "init");
   if (options.remote) gitIn(dir, "remote", "add", "origin", options.remote);
   if (options.originHead) gitIn(dir, "symbolic-ref", "refs/remotes/origin/HEAD", `refs/remotes/origin/${options.originHead}`);
-  return realpathSync(dir);
+  // .native: on Windows it also expands 8.3 short names (RUNNER~1), as git does.
+  return realpathSync.native(dir);
 }
 

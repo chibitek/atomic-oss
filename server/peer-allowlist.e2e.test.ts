@@ -69,6 +69,7 @@ beforeAll(async () => {
   // below are exactly the bots this test makes.
   writeFileSync(join(home, "managed-prefs.json"), JSON.stringify({ SubscriptionBots: "off" }));
   writeFileSync(join(data, "config.json"), JSON.stringify({
+    features: { allBotCollaboration: true },
     instances: {
       plain: fixture("Plain fixture"),
       // the dump is the only place a test can read the real per-turn comms token
@@ -191,6 +192,30 @@ const peerNames = async (selfId: string, token: string) => {
 };
 
 describe("peer allow-list", () => {
+  it("switches live between Chibi-only and opted-in peer discovery", async () => {
+    await hideSeededBot();
+    const sender = await createBot("Policy source", "plain");
+    const target = await createBot("Policy target", "plain");
+    try {
+      await warmUp(sender.id);
+      const token = await mintCapability(sender.id, sender.threadId);
+      const set = async (enabled: boolean) => {
+        const response = await api("PATCH", "/api/config", { features: { allBotCollaboration: enabled } });
+        expect(response.status).toBe(200);
+        expect(response.body.features.allBotCollaboration).toBe(enabled);
+      };
+      await set(false);
+      expect(await peerNames(sender.id, token)).toEqual(["Chibi"]);
+      await set(true);
+      expect(await peerNames(sender.id, token)).toContain(target.name);
+      await set(false);
+      expect(await peerNames(sender.id, token)).toEqual(["Chibi"]);
+    } finally {
+      await api("PATCH", "/api/config", { features: { allBotCollaboration: true } });
+      for (const bot of [sender, target]) await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
   it.each(["rename", "delete"])("requires existing teams and never revives grants after %s and recreation", async mode => {
     await hideSeededBot();
     const clive = await createBot(`Chief ${mode}`, "plain");

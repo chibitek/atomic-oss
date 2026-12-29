@@ -54,7 +54,7 @@ export interface TourStep {
 export const TOUR_STEPS: TourStep[] = [
   { id: "tour.composer", anchor: "composer", placement: "above" },
   { id: "tour.model", anchor: "model", placement: "below" },
-  { id: "tour.computer", anchor: "computer", placement: "below", onExit: "openComputer" },
+  { id: "tour.computer", anchor: "computer", fallbackAnchor: "computer-tabs", skipIfMissing: true, placement: "below", onExit: "openComputer" },
   // every step that lives inside something the previous step opened also
   // opens it on enter, so a reload mid-tour rebuilds the scene
   { id: "tour.computer-browser", anchor: "computer-browser", fallbackAnchor: "computer-tabs", skipIfMissing: true, placement: "below", onEnter: "openComputer", onExit: "closeComputer" },

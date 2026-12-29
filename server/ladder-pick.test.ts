@@ -28,6 +28,10 @@ describe("takeWider", () => {
   it("a free model picked in class order replaces one picked by account order", () => {
     expect(takeWider(free, free)).toBe(true);
   });
+  it("a free model beats a key", () => {
+    expect(takeWider(key, free)).toBe(true);
+    expect(takeWider(key, key)).toBe(false);
+  });
   it("never trades a free model for a key, or the ladder's subscription for anything", () => {
     expect(takeWider(free, key)).toBe(false);
     expect(takeWider(sub, sub)).toBe(false);

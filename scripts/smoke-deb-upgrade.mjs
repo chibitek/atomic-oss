@@ -17,7 +17,7 @@ const candidate = path.resolve(process.argv[2] ?? "");
 if (!candidate.endsWith(".deb") || !fs.existsSync(candidate)) fail("pass the newly built DEB path");
 
 try {
-  const status = execFileSync("dpkg-query", ["-W", "-f=${db:Status-Abbrev}", "openmausbot"], {
+  const status = execFileSync("dpkg-query", ["-W", "-f=${db:Status-Abbrev}", "atomic"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   }).trim();
@@ -30,7 +30,7 @@ const temporary = fs.mkdtempSync(path.join(path.resolve(runnerTemp), "omb-deb-up
 if (path.dirname(temporary) !== path.resolve(runnerTemp)) fail("temporary fixture escaped RUNNER_TEMP");
 const legacyRoot = path.join(temporary, "legacy-package");
 const controlRoot = path.join(legacyRoot, "DEBIAN");
-const legacyApp = path.join(legacyRoot, "opt", "OpenMausBot");
+const legacyApp = path.join(legacyRoot, "opt", "Atomic");
 const legacyResources = path.join(legacyApp, "resources");
 const legacyDeb = path.join(temporary, "openmausbot_0.1.7_amd64.deb");
 
@@ -42,7 +42,7 @@ try {
   fs.writeFileSync(
     path.join(controlRoot, "control"),
     [
-      "Package: openmausbot",
+      "Package: atomic",
       "Version: 0.1.7",
       "Architecture: amd64",
       "Maintainer: OpenMausBot CI <ci@openmausbot.invalid>",
@@ -100,7 +100,7 @@ try {
   ) {
     fail(`upgraded Chromium sandbox is not root:root 4755: ${chromiumSandbox}`);
   }
-  const installedVersion = execFileSync("dpkg-query", ["-W", "-f=${Version}", "openmausbot"], {
+  const installedVersion = execFileSync("dpkg-query", ["-W", "-f=${Version}", "atomic"], {
     encoding: "utf8",
   }).trim();
   console.log(

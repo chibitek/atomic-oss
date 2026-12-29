@@ -78,12 +78,22 @@ describe("Hermes terminal copy as a reply", () => {
     expect(failures).toEqual([]);
   });
 
-  it("leaves the copy alone once a tool ran", () => {
-    const { gate, failures } = setup();
-    gate.filter(event({ type: "item.started", itemType: "tool", title: "read_file" }));
-    const item = event({ type: "item.completed", itemType: "assistant_text", text: OCT_17 });
-    expect(gate.filter(item)).toEqual([item]);
-    gate.filter(event({ type: "turn.completed", ok: true, stopReason: "end_turn" }));
-    expect(failures).toEqual([]);
+  it.each([false, true])("hides a terminal rejection after tools, with prior speech=%s", (said) => {
+    const { gate, failures, replacement } = setup();
+    const text = "Anthropic rejected the request and retrying won't help. Pick another model with /model, or check the details in ~/.atomic/logs/agent.log. Provider said: key must be a string at line 1 column 1754";
+    if (said) {
+      const progress = event({ type: "item.completed", itemType: "assistant_text", text: "I will inspect the image." });
+      expect(gate.filter(progress)).toEqual([progress]);
+    }
+    for (const type of ["item.started", "item.completed"]) {
+      const tool = event({ type, itemType: "tool", title: "vision", itemId: "vision-1" });
+      expect(gate.filter(tool)).toEqual([tool]);
+    }
+    expect(gate.filter(event({ type: "content.delta", streamKind: "assistant_text", delta: text }))).toEqual([]);
+    expect(gate.filter(event({ type: "item.completed", itemType: "assistant_text", text }))).toEqual([]);
+    expect(gate.filter(event({ type: "turn.completed", ok: true, stopReason: "end_turn" }))).toEqual([replacement]);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({ tools: true, said, failure: { kind: "provider_error", message: text } });
+    expect(failures[0]!.partial).not.toContain("/model");
   });
 });

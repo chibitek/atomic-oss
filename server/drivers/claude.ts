@@ -1,16 +1,11 @@
+import { probeClaudeInstall } from "./claude-missing.ts";
+import { releaseIdleThread } from "./release-idle-thread.ts";
+import { claudeMcpControl, recoverClaudeMcpCatalog } from "./claude-mcp-recovery.ts";
 import { sessionAllowKey } from "./session-allow-key.ts";
+import { claudeStop, godModeHook } from "./god-mode-stops.ts";
 import { claudePlanHook, planToolAllowed, PLAN_REFUSAL } from "../plan-policy.ts";
 import { firstText } from "./claude-message.ts";
-// Claude driver — upstream ClaudeDriver skeleton over agentcal's
-// drivers/claude.js runtime (stream-json both directions, prompt over
-// stdin, completion from a real `result` event — verified against
-// claude 2.1.211 by agentcal). Per-turn CLI process; the conversation
-// continues across turns via --resume <sessionId> (the resumeCursor).
-//
-// Integrations become MCP servers on the CLI:
-//   - the bot's Google and Microsoft accounts via server/accounts-proxy.ts
-//   - the bot's cloud computer (boat.dev) via server/computer-proxy.ts
-//     — screenshot/exec/open_url, the CUA-on-the-box bridge
+// Claude stream-json driver with resumable, reusable sessions.
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
@@ -20,7 +15,7 @@ import { join, dirname, isAbsolute, normalize } from "node:path";
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { augmentedPath } from "../env-path.ts";
-import { brokerSocketPath, describeSpawnFailure, execCli, killCliTree, resolveCli, spawnCli, spawnFailureIsTransient } from "../procs.ts";
+import { brokerSocketPath, describeSpawnFailure, execCli, killCliTree, resolveCli, spawnFailureIsTransient, spawnCli } from "../procs.ts";
 import { parseClaudeMcpList, parseClaudeMcpLocalNames } from "../claude-account-connectors.ts";
 import type { ClaudeAccountConnectorsResult } from "../contracts.ts";
 import { classifyResumeFailure, mayReplay, recoveryPromptFor } from "../resume-recovery.ts";
@@ -72,6 +67,8 @@ import {
   questionChoices,
   type AskQuestion,
 } from "../../shared/ask-question.ts";
+import { type ClaudeCliVersion, parseClaudeCliVersion, versionAtLeast } from "./claude-cli-version.ts";
+import { modelsForClaudeCli } from "./claude-model-floors.ts";
 
 const CONNECTOR_CACHE_MS = 5 * 60 * 1000;
 
@@ -324,28 +321,10 @@ export const CLAUDE_FLAG_FLOORS = {
   "--plugin-dir": [2, 1, 76],
 } as const satisfies Record<string, ClaudeCliVersion>;
 
-export type ClaudeCliVersion = readonly [number, number, number];
-
 /** The newest floor above: a CLI at or past it accepts everything the
  * harness sends. Below it the engine still works, minus the flags the CLI
  * predates, and the Engines page suggests an update. */
 export const CLAUDE_CONTEXT_CONTROL_MIN_VERSION: ClaudeCliVersion = CLAUDE_FLAG_FLOORS["--system-prompt-snapshot"];
-
-/** `claude --version` prints "2.1.232 (Claude Code)"; the first dotted triple
- * is the version. Null when nothing parses, e.g. a wrapper that prints its
- * own banner first — see claudeCliSupports for how that is treated. */
-export function parseClaudeCliVersion(stdout: string | null | undefined): ClaudeCliVersion | null {
-  const match = /(\d+)\.(\d+)\.(\d+)/.exec(stdout ?? "");
-  if (!match) return null;
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
-
-function versionAtLeast(installed: ClaudeCliVersion, floor: ClaudeCliVersion): boolean {
-  for (let i = 0; i < 3; i += 1) {
-    if (installed[i] !== floor[i]) return installed[i] > floor[i];
-  }
-  return true;
-}
 
 /** Whether a CLI reporting `version` accepts `flag`. A version that could
  * not be parsed counts as current: every CLI that predates a floor prints a
@@ -409,8 +388,10 @@ export const STATIC_CLAUDE_MODELS: ModelCatalog = {
   options: [
     { id: "claude-fable-5-1", label: "Claude Fable 5.1" },
     { id: "claude-fable-5", label: "Claude Fable 5" },
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6", contextWindow: 1_000_000 },
     { id: "claude-opus-5-5", label: "Claude Opus 5.5", contextWindow: 1_000_000 },
     { id: "claude-opus-5", label: "Claude Opus 5" },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", contextWindow: 1_000_000 },
     { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", contextWindow: 1_000_000 },
     { id: "claude-sonnet-5", label: "Claude Sonnet 5" },
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", contextWindow: 1_000_000 },
@@ -1113,6 +1094,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       s.idleTimer = setTimeout(() => closeSession(threadId, "idle"), SESSION_IDLE_MS);
       s.idleTimer.unref?.();
     };
+    const recoverTools = (s: Session, threadId: string) => recoverClaudeMcpCatalog({ names: Object.keys(s.turn?.input.integrations?.custom ?? {}), threadId,
+      request: (request) => claudeMcpControl(s.child, request), cancelled: () => Boolean(s.closing || s.turn?.stopRequested || s.turn?.retryAbort.signal.aborted),
+      notice: (text) => emit({ ...base(threadId, s.turn!.turnId), type: "item.completed", itemType: "assistant_text", text }) });
     const writeUser = (s: Session, threadId: string, promptMsg: ClaudeUserMessage): Promise<boolean> => {
       if (!s.child.stdin.writable || s.child.stdin.destroyed) return Promise.resolve(false);
       return new Promise((resolve) => {
@@ -1201,10 +1185,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         "--include-partial-messages",
         "--permission-mode", permissionMode,
       ];
-      // A Team Room turn without shared files: no built-in tools at all
-      // (an empty --tools list), so only the turn's MCP servers remain.
+      // A Team Room turn without shared files keeps only the built-in that finds
+      // MCP tools: with none, every definition goes in the prompt and overflows it.
       if (plan) args.push("--tools", "Read,Glob,Grep", "--strict-mcp-config", "--setting-sources", "");
-      else if (turn.builtinTools === false) args.push("--tools", "");
+      else if (turn.builtinTools === false) args.push("--tools", "ToolSearch");
       else if (config.tools !== undefined) args.push("--tools", config.tools.join(","));
       // An explicit --tools set is the operator's whole choice; otherwise the
       // built-ins Atomic replaces are denied (see HARNESS_REPLACED_BUILTINS).
@@ -1354,16 +1338,13 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       // bounded and are deliberately left alone.
       const budget = resultBudget(turnEnvironment);
       for (const name of botOwned) {
-        const gated = gateServer({ name, server: mcpServers[name], threadId, budget, nodeEnv: NODE_ENV_FLAG });
+        const gated = gateServer({ name, server: mcpServers[name], threadId, budget, nodeEnv: NODE_ENV_FLAG, catalogRecovery: Object.hasOwn(turn.integrations?.custom ?? {}, name) });
         if (gated) mcpServers[name] = gated;
       }
-      // Keep ask_user available even in Full access. Native bypass skips
-      // permission prompts, not questions requiring a person's answer.
+      // Full access uses the broker too: for questions and GOD MODE's own stops.
       let broker: Awaited<ReturnType<typeof createPermissionBroker>> | undefined;
       const socketPath = permissionSocketPath(threadId, botId);
-      if (permissionMode !== "bypassPermissions") {
-        args.push("--permission-prompt-tool", "mcp__ogb__approve");
-      }
+      args.push("--permission-prompt-tool", "mcp__ogb__approve");
       mcpServers.ogb = { command: process.execPath, args: [PERM_PROXY_PATH, socketPath], env: { ...NODE_ENV_FLAG }, alwaysLoad: true };
       allowed.push("mcp__ogb");
       // The MCP config carries credentials — a custom server's key in a
@@ -1409,12 +1390,13 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         env.OMB_RTK_COMMAND = rtkHook.command;
         env.OMB_RTK_NODE = process.execPath;
         env.OMB_RTK_HOOK = RTK_HOOK_PATH;
-        if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
       }
+      const stops = permissionMode === "bypassPermissions" ? godModeHook(turn.cwd ?? homedir()) : null;
+      if (stops) Object.assign(env, stops.env);
       const settings: Record<string, unknown> = { ...authSettings };
       const hookBlock: Record<string, unknown> = {
         ...(hooks ? claudeHookSettings(HOOK_HELPER_PATH) : {}),
-        ...(rtkHook ? { PreToolUse: rtkHookSettings(RTK_HOOK_PATH) } : {}),
+        ...(stops ? { PreToolUse: [...stops.settings, ...(rtkHook ? rtkHookSettings(RTK_HOOK_PATH) : [])] } : {}),
         ...(plan ? { PreToolUse: claudePlanHook(process.execPath, SPAWNED_PROXIES.planHook) } : {}),
       };
       if (Object.keys(hookBlock).length) settings.hooks = hookBlock;
@@ -1468,7 +1450,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         const note = volatileNoteFor(threadId, live.sessionId, turn);
         const message = note ? claudeUserMessage(withNote(turn.text, note), turn.images) : promptMsg;
         const running = live.turn;
-        const written = await writeUser(live, threadId, message);
+        const toolsReady = await recoverTools(live, threadId); const written = toolsReady && await writeUser(live, threadId, message);
         if (!written && !running?.stopRequested) {
           active.delete(threadId);
           live.turn = null;
@@ -1479,7 +1461,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
               rmSync(dirname(mcpConfigPath), { recursive: true, force: true });
             } catch {}
           }
-          throw new Error("claude session stdin is not writable");
+          throw new Error(toolsReady ? "claude session stdin is not writable" : "Connector tools missing after automatic recovery; request blocked");
         }
         // the MCP config was for the first spawn; nothing to clean here
         if (mcpConfigPath) {
@@ -1561,6 +1543,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
               emit({
                 ...base(threadId, eventTurnId),
                 type: "request.opened",
+                ...(stops ? claudeStop(ask, turn.cwd ?? homedir()) : {}),
                 requestId: ask.id,
                 requestType: ask.kind,
                 tool: ask.tool,
@@ -2167,15 +2150,15 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       emit({ ...base(threadId, turnId), type: "turn.started" });
 
       // prompt over stdin as a stream-json message — never argv (ARG_MAX).
-      // stdin stays OPEN: that is what keeps the session alive for a
-      // mid-turn steer or the next turn; closeSession() ends it.
+      // stdin stays open for steering and later turns; closeSession() ends it.
       // An internal relaunch re-delivers every volatile section: the attempt
       // it replaces may never have reached the model.
       if (relaunch) deliveredVolatile.delete(threadId);
       const launchNote = turn.systemStable !== undefined ? volatileNoteFor(threadId, sessionId ?? newSessionId, turn) : "";
       const launchMsg = launchNote ? claudeUserMessage(withNote(turn.text, launchNote), turn.images) : promptMsg;
-      if (!(await writeUser(session, threadId, launchMsg))) {
-        if (!session.turn?.stopRequested) settle(false, "stdin_write_failed");
+      const toolsReady = await recoverTools(session, threadId);
+      if (!(toolsReady && await writeUser(session, threadId, launchMsg))) {
+        if (!session.turn?.stopRequested) settle(false, toolsReady ? "stdin_write_failed" : "mcp_unavailable");
         // A failed spawn may already have handed the turn to a relaunch
         // with its own session: never close that one from here.
         if (sessions.get(threadId) === session) closeSession(threadId, "stdin write failed");
@@ -2197,26 +2180,23 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       return "refused";
     };
 
-    // Sign in from Settings: the unmodified CLI's own login, driven over pipes
-    // (server/drivers/claude-login-auth.ts). Same environment as every turn.
-    // `claude mcp list` checks every server's health, so its answer is kept
-    // for a few minutes rather than rerun on each Marketplace visit.
+    // Settings uses the CLI login with the turn environment. Cache the costly
+    // `claude mcp list` health check across Marketplace visits.
     let connectorCache: { at: number; value: ClaudeAccountConnectorsResult } | undefined;
     const login = new ClaudeLoginController({ cli: config.cli, environment, namedAccount, onAuthenticated: async () => { await refreshModels(); } });
 
     const snapshot = async (): Promise<ProviderSnapshot> => {
       const env = environment();
-      const version = await readCliVersion(env);
-      if (!version) return { state: "unavailable", reason: `\`${config.cli}\` CLI not found` };
+      const install = await probeClaudeInstall(config.cli, env);
+      if ("reason" in install) return { state: "unavailable", reason: install.reason };
+      const { version, location } = install;
       cliVersion = parseClaudeCliVersion(version);
       cliVersionChecked = true;
       const auth = await claudeAuthStatus(config.cli, env, execCli, namedAccount);
-      // claudeEnvironment strips ANTHROPIC_API_KEY, so turns run on the
-      // CLI's own login (Pro/Max): the cost it reports is what the call
-      // WOULD bill, not a charge
+      // The CLI login reports a notional subscription cost, never a per-token charge.
       const update = claudeCliUpdate(version, config.cli);
       const warning = claudeInheritWarning(env);
-      return { state: "available", version, ...auth, ...(update ? { update } : {}), ...(warning ? { warning } : {}), billing: "subscription" };
+      return { state: "available", version, ...(location ? { location } : {}), ...auth, ...(update ? { update } : {}), ...(warning ? { warning } : {}), billing: "subscription" };
     };
 
     /** One-shot Claude call with the prompt on stdin, never argv. Approval
@@ -2283,7 +2263,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       displayName: input.displayName,
       enabled: input.enabled,
       get models() {
-        return models;
+        return modelsForClaudeCli(models, cliVersion);
       },
       refreshModels,
       snapshot,
@@ -2365,6 +2345,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           return behavior === "allow" ? "allowed-once" : behavior === "answer" ? "answered" : "rejected";
         },
         hasSession: (threadId) => active.has(threadId),
+        releaseThread: (threadId) => releaseIdleThread(threadId, sessions.get(threadId)?.child, active.has(threadId), closeSession),
         stopAll: async () => {
           for (const { stop } of active.values()) stop();
           for (const threadId of Array.from(sessions.keys())) closeSession(threadId, "stopAll");

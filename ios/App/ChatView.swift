@@ -34,7 +34,6 @@ struct ChatView: View {
     @State private var showingRepos = false
     @State private var showingModelName = false
     @StateObject private var modeState = BotWorkModeState()
-    @State private var modeRetry = 0
     @State private var pendingMode: BotWorkModeConfirmation?
     @State private var changingMode = false
     @State private var showingComputer = false
@@ -47,6 +46,7 @@ struct ChatView: View {
     @State private var showingPhotoPicker = false
     @State private var showingFileImporter = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var showingCamera = false
     @State private var attachments: [PendingMessageAttachment] = []
     private struct ComposerSnapshot {
         var text = ""
@@ -59,6 +59,7 @@ struct ChatView: View {
     @State private var attachmentError: String?
     @State private var openingFileName: String?
     @State private var fileOpenError: String?
+    @State private var marketplaceDestination: MarketplaceDestination?
     @State private var filePreview: FilePreviewItem?
     @State private var fileDownloadTask: Task<Void, Never>?
     @State private var fileDownloadRequestID: UUID?
@@ -68,6 +69,9 @@ struct ChatView: View {
     @State private var replyingTo: Session.ComposerReply?
     /// Held messages shown in full while typing (the chip expands them).
     @State private var queueExpanded = false
+    /// While the bot works, a send is additional information: Queue by
+    /// default. Steer asks the running turn to take it. Neither stops it.
+    @State private var busySendMode: BusyFollowUp = .queue
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @StateObject private var dictation = SpeechDictation()
     @StateObject private var watchPlayer = WatchPlayerController()
@@ -83,11 +87,13 @@ struct ChatView: View {
     @AppStorage(PrefKey.activityDetail) private var activityDetail = ActivityDetail.hidden.rawValue
     @AppStorage(PrefKey.quickReplies) private var quickReplies = ""
     @AppStorage(PrefKey.onDeviceIntelligence) private var onDeviceEnabled = true
-    @AppStorage(PrefKey.engineSwitchBanner) private var engineSwitchBanner = true
+    @AppStorage(PrefKey.engineSwitchBanner) private var engineSwitchBanner = false
     @State private var onDeviceWorking = false
     /// The composer holds text written on this phone, not yet edited away.
     @State private var onDeviceDraft = false
     @State private var showingTranslate = false
+    /// Voice mode shrunk back to the pill so the chat shows.
+    @State private var voiceMinimized = false
 
     init(chat: Chat, shortcutAction: Binding<DuoChatAction?> = .constant(nil)) {
         self.chat = chat
@@ -240,7 +246,12 @@ struct ChatView: View {
                             StreamingBubble(text: nil, reasoning: thinking, color: current.color)
                                 .id(Self.liveBubbleId)
                         } else if current.busy {
-                            TypingIndicatorView(tintColor: MausPalette.color(current.color))
+                            HStack(spacing: 8) {
+                                TypingIndicatorView(tintColor: MausPalette.color(current.color))
+                                if let progress = session.phoneProgress[threadId] {
+                                    Text(verbatim: progress).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
                                 .id(Self.liveBubbleId)
                                 .accessibilityLabel("\(current.name) is working")
                         }
@@ -359,6 +370,10 @@ struct ChatView: View {
                     guard length > 0 else { return }
                     proxy.scrollTo(Self.liveBubbleId, anchor: .bottom)
                 }
+                .onChange(of: session.localAnswers[threadId]?.last?.id) { _, id in
+                    guard let id else { return }
+                    withAnimation { proxy.scrollTo(id, anchor: .bottom) }
+                }
                 .onChange(of: session.focusedMessageId) { _, messageId in
                     guard let messageId,
                           messages.contains(where: { $0.id == messageId })
@@ -380,12 +395,7 @@ struct ChatView: View {
             if engineSwitchBanner, let change = session.state.engineSwitches[threadId] {
                 EngineSwitchNotice(change: change)
             }
-            if case .bot = current, !session.isPhoneWorkspace, let run = GoalRun.open(in: messages) {
-                GoalBar(run: run) { command in
-                    let chat = current
-                    Task { await session.send(command, to: chat) }
-                }
-            }
+            PhoneTimerStrip()
             voicePill
             composer
 #if DEBUG
@@ -400,6 +410,15 @@ struct ChatView: View {
 
     private var conversationNavigation: some View {
         conversationLayout
+        .fullScreenCover(isPresented: Binding(
+            get: { session.voice.active && !voiceMinimized },
+            set: { shown in if !shown { voiceMinimized = true } }
+        )) {
+            VoiceModeView(voice: session.voice) { voiceMinimized = true }
+        }
+        .onChange(of: session.voice.active) { _, active in
+            if active { voiceMinimized = false }
+        }
         .sheet(isPresented: $showingPlus, onDismiss: {
             let action = pendingPlusAction
             pendingPlusAction = nil
@@ -552,7 +571,7 @@ struct ChatView: View {
                 session.voice.resume()
             }
         }
-        .sheet(item: Binding(get: { session.isPhoneWorkspace ? session.phoneCapabilities.approval : nil }, set: { if $0 == nil { session.phoneCapabilities.decide(false) } })) { request in
+        .sheet(item: Binding(get: { session.isPhoneWorkspace && session.phoneCapabilities.approval?.fromPocketChibi != true ? session.phoneCapabilities.approval : nil }, set: { if $0 == nil { session.phoneCapabilities.decide(.no) } })) { request in
             PhoneToolApprovalView(request: request) { session.phoneCapabilities.decide($0, requestID: request.id) }
         }
         .onChange(of: showingComputer) { _, shown in
@@ -605,6 +624,9 @@ struct ChatView: View {
                 }
             }
         }
+        .sheet(item: $marketplaceDestination) { destination in
+            RemoteMarketplaceSheet(query: destination.query)
+        }
         .sheet(item: $shareFile) { file in
             ActivityShareSheet(items: [file.url])
         }
@@ -618,6 +640,13 @@ struct ChatView: View {
         .onChange(of: selectedPhotos) { _, items in
             guard !items.isEmpty else { return }
             Task { await importPhotos(items) }
+        }
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraPicker { image in
+                do { attachments.append(try AttachmentImporter.camera(image, addingTo: attachments)) }
+                catch { attachmentError = error.localizedDescription }
+            }
+            .ignoresSafeArea()
         }
         .fileImporter(
             isPresented: $showingFileImporter,
@@ -666,8 +695,14 @@ struct ChatView: View {
             .glassCapsule()
             .accessibilityLabel("Back")
 
-            headerFace
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 4) {
+                headerFace
+                // Model class, the bot's mode and linked repos: the same chip
+                // that used to sit inside the composer, moved up so the
+                // composer matches the macOS one (Erick, 2026-12-19).
+                headerDetails
+            }
+            .frame(maxWidth: .infinity)
 
             HStack(spacing: 8) {
                 if case .room = current, current.supportsTasks {
@@ -707,6 +742,37 @@ struct ChatView: View {
                     .accessibilityLabel("Thread options")
                     .accessibilityIdentifier("header-threads")
                 }
+            if case .bot = current {
+                Button {
+                    if session.voice.active {
+                        // Hang up ends voice mode.
+                        // It never stops the agent's running task.
+                        session.voice.stop()
+                    } else if case let .bot(bot) = current {
+                        dictation.stop()
+                        // On This iPhone, voice talks to the phone's own model.
+                        session.voice.start(session: session, bot: bot,
+                                            requiresComputer: !session.isPhoneWorkspace)
+                    }
+                } label: {
+                    Image(systemName: session.voice.active ? "phone.down.fill" : "phone.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(session.voice.active ? Color.pink : Color.primary)
+                        .frame(width: 32, height: 32)
+                        .background(
+                            Circle().fill(
+                                session.voice.active
+                                    ? Color.pink.opacity(0.2)
+                                    : Color.secondary.opacity(0.12)
+                            )
+                        )
+                        .symbolEffect(.pulse, isActive: session.voice.phase == .listening)
+                }
+                .buttonStyle(.plain)
+                .disabled(preparingAttachments || sendingMessage)
+                    .accessibilityLabel(session.voice.active ? "Hang up" : "Call agent")
+                .accessibilityIdentifier("voice-mode")
+            }
                 if case .bot = current, !session.isPhoneWorkspace {
                     GlassButton(systemImage: "display", size: 44, weight: .medium) {
                         showingComputer = true
@@ -743,7 +809,7 @@ struct ChatView: View {
     }
 
     /// What the desktop shows beside the model picker: the model class, whose
-    /// menu switches this thread (or the bot) to another class, GOD MODE, and
+    /// menu switches this thread (or the bot) to another class, permissions, and
     /// linked repos.
     private func chooseWorkMode(_ mode: String, for bot: Bot) {
         Task { await applyWorkMode(mode, for: bot) }
@@ -762,23 +828,21 @@ struct ChatView: View {
 
     @ViewBuilder private func workModeMenu(_ bot: Bot) -> some View {
         Section("Mode for this bot") {
-            Text((bot.workMode ?? modeState.status?.current) == "full" ? "God Mode: On" : "God Mode: Off")
             if (bot.workMode ?? modeState.status?.current) == "plan" {
                 Button("Approve plan and continue in Ask") { chooseWorkMode("ask", for: bot) }
                     .disabled(changingMode || bot.busy == true)
             }
-            ForEach(BotWorkModeOption.all.filter { $0.id != "plan" || modeState.status?.available.contains("plan") == true }) { option in
+            let options = BotWorkModeOption.all.filter { $0.id != "plan" || modeState.status?.available.contains("plan") == true }
+            ForEach(options) { option in
                 Button { chooseWorkMode(option.id, for: bot) } label: {
                     Label(option.label, systemImage: (bot.workMode ?? modeState.status?.current) == option.id ? "checkmark" : option.symbol)
                 }
                 .disabled(changingMode || !(modeState.status?.available.contains(option.id) ?? false))
             }
-            Text("Unavailable modes depend on Settings and this bot’s engines. Plan is not available for engines whose tools Atomic cannot control.")
             if let error = modeState.error {
                 Text(error)
-                Button("Retry mode controls") { modeRetry += 1 }
-                    .disabled(changingMode || session.status != .live)
-                    .accessibilityIdentifier("retry-mode-controls")
+            } else if let status = modeState.status, options.contains(where: { $0.id != "ask" && !status.available.contains($0.id) }) {
+                Text("Turn on more modes in Settings → Bot modes.")
             }
         }
     }
@@ -794,7 +858,12 @@ struct ChatView: View {
         Group {
             if session.isPhoneWorkspace {
                 Menu {
-                    Section("Mode") { Text("Phone-only chat: no remote computer permissions") }
+                    Section("Where this chat runs") {
+                        let location = PhoneRunLocation(current.modelSelection)
+                        Text(location.summary)
+                        Text(location.detail)
+                        Text("Goal mode needs a paired computer.")
+                    }
                     if case let .bot(bot) = current, let choices = session.classChoices(for: bot) {
                         Section("Model class for this thread") {
                             classButtons(bot, choices, mode: choices.threadMode, updateBotDefault: false)
@@ -849,6 +918,13 @@ struct ChatView: View {
                             Menu("Also make it \(bot.name)'s default") {
                                 classButtons(bot, choices, mode: choices.bot, updateBotDefault: true)
                             }
+                            if session.canAdminister, let includeFree = choices.includeFree {
+                                // The same setting as the desktop's "Allow free models" (engineTiers.includeFree).
+                                Button { Task { await session.setIncludeFree(!includeFree, for: bot) } } label: {
+                                    Label("Allow free models", systemImage: includeFree ? "checkmark" : "gift")
+                                    Text("Used before pay-per-use. Vendors may train on that data.")
+                                }
+                            }
                             Button(showingModelName ? "Show the class" : "Show the model", systemImage: "textformat") {
                                 withAnimation(.snappy(duration: 0.2)) { showingModelName.toggle() }
                             }
@@ -857,6 +933,11 @@ struct ChatView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(verbatim: (showingModelName ? session.modelDisplayName(for: current) : classLabel) ?? "Model")
+                                if BotWorkModeOption.isFullAccess(workMode: bot.workMode ?? modeState.status?.current, approvalMode: bot.approvalMode) {
+                                    Image(systemName: "bolt.fill")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(Color.orange)
+                                }
                                 Text(BotWorkModeOption.label(bot.workMode ?? modeState.status?.current))
                                 Image(systemName: "chevron.down")
                                     .font(.system(size: 9, weight: .bold))
@@ -900,7 +981,7 @@ struct ChatView: View {
         }
         // Load from the bot/thread identity, not from an already-resolved
         // class label. Otherwise an ungraded model can never reveal the menu.
-        .task(id: "\(session.connection?.id ?? "phone")-\(current.id)-\(current.modelSelection?.instanceId ?? "")-\(session.status == .live)-\(scenePhase == .active)-\(modeRetry)") {
+        .task(id: "\(session.connection?.id ?? "phone")-\(current.id)-\(current.modelSelection?.instanceId ?? "")-\(session.status == .live)-\(scenePhase == .active)") {
             pendingMode = nil
             guard case let .bot(bot) = current, !session.isPhoneWorkspace,
                   session.status == .live, scenePhase == .active else {
@@ -921,7 +1002,7 @@ struct ChatView: View {
             }
             Button("Cancel", role: .cancel) { pendingMode = nil }
         } message: {
-            Text(modeState.status?.current == "plan" ? "Approve the plan shown in this conversation and leave Plan mode? This changes all threads for this bot. Subsequent actions follow the selected mode." : "This changes all threads for this bot. God Mode permits actions without individual approval. Other bots keep their own settings.")
+            Text(modeState.status?.current == "plan" ? "Approve the plan shown in this conversation and leave Plan mode? This changes all threads for this bot. Subsequent actions follow the selected mode." : "This changes all threads for this bot. Full access permits actions without individual approval. Other bots keep their own settings.")
         }
         .task(id: classChoicesKey) {
             if case let .bot(bot) = current { await session.loadClassChoices(for: bot) }
@@ -939,7 +1020,7 @@ struct ChatView: View {
     /// the current mode is checked, none when the model is pinned.
     @ViewBuilder
     private func classButtons(_ bot: Bot, _ choices: BotClassChoices, mode: EngineMode, updateBotDefault: Bool) -> some View {
-        classButton("Automatic (by tier: \(choices.tierClass.rawValue))", detail: choices.automaticLabel, checked: mode.kind == "tier") {
+        classButton("Atomic Engine (Auto) · \(choices.tierClass.rawValue)", detail: choices.automaticLabel, checked: mode.kind == "tier") {
             Task { await session.setModelClass(nil, updateBotDefault: updateBotDefault, for: bot) }
         }
         ForEach(choices.options, id: \.modelClass) { option in
@@ -981,15 +1062,19 @@ struct ChatView: View {
 
     private var plusActions: [ComposerAction] {
         let canAddAttachment = attachments.count < AttachmentPolicy.maximumItems
-            && !preparingAttachments && !sendingMessage && !session.isPhoneWorkspace
+            && !preparingAttachments && !sendingMessage
         var out: [ComposerAction] = [
             ComposerAction(
+                id: "camera", systemImage: "camera", title: "Take Photo",
+                subtitle: "Use the camera", disabled: !canAddAttachment || !CameraPicker.isAvailable
+            ) { showingCamera = true },
+            ComposerAction(
                 id: "photos", systemImage: "photo.on.rectangle", title: "Photo Library",
-                subtitle: session.isPhoneWorkspace ? "Not supported by this iPhone’s chat providers" : "Add a photo to this message", disabled: !canAddAttachment
+                subtitle: "Add a photo to this message", disabled: !canAddAttachment
             ) { showingPhotoPicker = true },
             ComposerAction(
                 id: "files", systemImage: "paperclip", title: "Choose File",
-                subtitle: session.isPhoneWorkspace ? "Not supported by this iPhone’s chat providers" : "Add a document from Files", disabled: !canAddAttachment
+                subtitle: "Add a document from Files", disabled: !canAddAttachment
             ) { showingFileImporter = true },
         ]
         if session.isPhoneWorkspace {
@@ -1172,7 +1257,8 @@ struct ChatView: View {
                 text: text,
                 attachments: outgoingAttachments,
                 to: chatAtSend,
-                replyToId: reply?.messageId
+                replyToId: reply?.messageId,
+                followUp: chatAtSend.busy ? busySendMode : nil
             )
             if sent, let reply, replyingTo == reply { replyingTo = nil }
             sendingMessage = false
@@ -1223,43 +1309,7 @@ struct ChatView: View {
         }
 
         do {
-            var imported: [PendingMessageAttachment] = []
-            for (index, item) in items.enumerated() {
-                guard let raw = try await item.loadTransferable(type: Data.self) else {
-                    throw AttachmentImportError.unreadable("that photo")
-                }
-                let actualType = CGImageSourceCreateWithData(raw as CFData, nil)
-                    .flatMap(CGImageSourceGetType)
-                    .flatMap { UTType($0 as String) }
-                let actualMime = actualType?.preferredMIMEType
-                    .map(AttachmentPolicy.normalizedMIME)
-
-                let data: Data
-                let mime: String
-                let fileExtension: String
-                if let actualMime, AttachmentPolicy.imageMIMETypes.contains(actualMime) {
-                    data = raw
-                    mime = actualMime
-                    fileExtension = actualType?.preferredFilenameExtension ?? "jpg"
-                } else if let image = UIImage(data: raw),
-                          let jpeg = image.jpegData(compressionQuality: 0.9) {
-                    data = jpeg
-                    mime = "image/jpeg"
-                    fileExtension = "jpg"
-                } else {
-                    throw AttachmentImportError.unsupported("that photo")
-                }
-
-                let candidate = PendingMessageAttachment(
-                    id: UUID(),
-                    data: data,
-                    name: items.count == 1 ? "Photo.\(fileExtension)" : "Photo \(index + 1).\(fileExtension)",
-                    mime: mime,
-                    kind: .image
-                )
-                try AttachmentPolicy.validate(existingAttachments + imported + [candidate])
-                imported.append(candidate)
-            }
+            let imported = try await AttachmentImporter.photos(items, addingTo: existingAttachments)
             if threadId == importingThread { attachments.append(contentsOf: imported) }
             else { threadDrafts[importingThread, default: ComposerSnapshot()].attachments.append(contentsOf: imported) }
             Haptics.selection()
@@ -1293,16 +1343,7 @@ struct ChatView: View {
         defer { preparingAttachments = false }
 
         do {
-            var imported: [PendingMessageAttachment] = []
-            for url in urls {
-                let usedBytes = (existingAttachments + imported).reduce(0) { $0 + $1.data.count }
-                let remainingBytes = max(0, AttachmentPolicy.maximumTotalBytes - usedBytes)
-                let candidate = try await Task.detached(priority: .userInitiated) {
-                    try Self.readImportedFile(url, remainingBytes: remainingBytes)
-                }.value
-                try AttachmentPolicy.validate(existingAttachments + imported + [candidate])
-                imported.append(candidate)
-            }
+            let imported = try await AttachmentImporter.files(urls, addingTo: existingAttachments)
             if threadId == importingThread { attachments.append(contentsOf: imported) }
             else { threadDrafts[importingThread, default: ComposerSnapshot()].attachments.append(contentsOf: imported) }
             Haptics.selection()
@@ -1310,50 +1351,6 @@ struct ChatView: View {
             if threadId == importingThread { attachmentError = error.localizedDescription }
             else { threadDrafts[importingThread]?.error = error.localizedDescription }
         }
-    }
-
-    nonisolated private static func readImportedFile(
-        _ url: URL,
-        remainingBytes: Int
-    ) throws -> PendingMessageAttachment {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-
-        let values = try url.resourceValues(
-            forKeys: [.contentTypeKey, .isRegularFileKey, .fileSizeKey]
-        )
-        guard values.isRegularFile != false else {
-            throw AttachmentImportError.unreadable(url.lastPathComponent)
-        }
-        let name = url.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { throw AttachmentImportError.unreadable("that file") }
-        let inferred = values.contentType ?? UTType(filenameExtension: url.pathExtension)
-        let mime = AttachmentPolicy.normalizedMIME(
-            inferred?.preferredMIMEType ?? "application/octet-stream"
-        )
-        guard let kind = AttachmentPolicy.kind(forMIME: mime) else {
-            throw AttachmentImportError.unsupported(name)
-        }
-        let itemLimit = kind == .image
-            ? AttachmentPolicy.maximumImageBytes
-            : AttachmentPolicy.maximumFileBytes
-        let readLimit = min(itemLimit, remainingBytes)
-        if let fileSize = values.fileSize, fileSize > readLimit {
-            throw AttachmentImportError.tooLarge(name, readLimit)
-        }
-        // Some document providers do not report a size. Never let that turn
-        // into an unbounded read of a provider-controlled file: read one byte
-        // past the remaining allowance and reject it before it can become a
-        // large in-memory draft.
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        let data = try handle.read(upToCount: readLimit + 1) ?? Data()
-        guard data.count <= readLimit else {
-            throw AttachmentImportError.tooLarge(name, readLimit)
-        }
-        return PendingMessageAttachment(
-            id: UUID(), data: data, name: name, mime: mime, kind: kind
-        )
     }
 
     /// A chip that opened a thread on this bot switches this screen in
@@ -1380,6 +1377,10 @@ struct ChatView: View {
             return .handled
         }
         switch target {
+        case let .marketplace(destination):
+            fileOpenError = nil
+            marketplaceDestination = destination
+            return .handled
         case let .thread(ref):
             fileOpenError = nil
             openThread(ref)
@@ -1387,6 +1388,12 @@ struct ChatView: View {
         case let .web(webURL):
             return .systemAction(webURL)
         case let .desktopFile(path):
+            // A phone chat has no computer to fetch from. Say so instead of
+            // pretending the file is here.
+            guard !session.isPhoneWorkspace else {
+                fileOpenError = "This file is on a computer, not this iPhone. Switch to that computer from the device menu to open it."
+                return .handled
+            }
             openFile(path: path, from: message)
             return .handled
         }
@@ -1477,6 +1484,15 @@ struct ChatView: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Button {
+                    voiceMinimized = false
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open full screen voice mode")
+                Button {
                     session.voice.stop()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -1526,7 +1542,7 @@ struct ChatView: View {
                     sends: heldSends,
                     steerable: canSteerHeld,
                     steersAll: current.isBot,
-                    steerInterrupts: session.liveSteerCapability(for: current) == false,
+                    steerInterrupts: false,
                     cancel: { send in
                         Task { await session.cancelQueued(send, threadId: threadId, in: current) }
                     },
@@ -1678,185 +1694,94 @@ struct ChatView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            GlassGroup(spacing: 10) {
-                HStack(alignment: .bottom, spacing: 10) {
-                    Button {
-                        dictation.stop()
-                        composerFocused = false
-                        withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(showingPlus ? Color(uiColor: .systemBackground) : Color.primary)
-                            .rotationEffect(.degrees(showingPlus ? 45 : 0))
-                            .frame(width: 44, height: 44)
-                            .background(Circle().fill(showingPlus ? Color.primary : Color.clear))
-                            .contentShape(Circle())
+            // While the bot works, choose what Send does: Queue (default)
+            // holds the message for the next turn, Steer folds it into the
+            // running turn. Neither stops the running turn.
+            if steersOnSend && composerHasContent, case .bot = current {
+                HStack {
+                    Spacer(minLength: 0)
+                    Picker("What sending does while \(current.name) works", selection: $busySendMode) {
+                        Text("Queue").tag(BusyFollowUp.queue)
+                        Text("Steer").tag(BusyFollowUp.steer)
                     }
-                    .buttonStyle(.plain)
-                    .glassCapsule()
-                    .disabled(preparingAttachments || sendingMessage)
-                    .accessibilityLabel(showingPlus ? "Close" : "More")
-
-                    VStack(spacing: 0) {
-                    HStack(alignment: .bottom, spacing: 6) {
-                        TextField(
-                            sendingMessage ? "Sending…" : dictation.isListening ? "Listening…" : steersOnSend ? "Steer \(current.name)" : "Ask \(current.name)",
-                            text: $draft,
-                            axis: .vertical
-                        )
-                            // Fewer lines while the keyboard is up: the
-                            // transcript keeps the room.
-                            .lineLimit(composerFocused ? 1...4 : 1...5)
-                            .font(.system(size: 17))
-                            .padding(.leading, 14)
-                            .padding(.top, 10)
-                            .padding(.bottom, 4)
-                            .focused($composerFocused)
-                            .accessibilityIdentifier("message-input")
-                            // Partial transcripts rebuild from a frozen base;
-                            // prevent competing edits without dimming the text.
-                            .allowsHitTesting(
-                                !dictation.isListening && !dictation.isStarting
-                                    && !preparingAttachments && !sendingMessage
-                            )
-                            .onChange(of: draft) { _, value in
-                                // Only open an animation transaction when the HUD
-                                // actually toggles, not on every keystroke.
-                                if showCommandHUD != value.hasPrefix("/") {
-                                    withAnimation(.easeInOut(duration: 0.15)) {
-                                        showCommandHUD = value.hasPrefix("/")
-                                    }
-                                }
-                                if value.isEmpty { onDeviceDraft = false }
-                                // Watch-Along: typing pauses the video.
-                                else if watchVideo != nil { watchPlayer.pause() }
-                            }
-                            // The software keyboard's Return inserts a newline,
-                            // like Messages; only the arrow button sends. A
-                            // hardware Return still sends, Shift-Return breaks
-                            // the line. onKeyPress never sees the software
-                            // keyboard, so this cannot turn its Return into a send.
-                            .onKeyPress(.return, phases: .down) { press in
-                                if press.modifiers.contains(.shift) { return .ignored }
-                                submit()
-                                return .handled
-                            }
-
-                        // While the bot works, sending steers: the computer
-                        // folds the words into the running turn when the
-                        // engine can take them, and holds them otherwise.
-                        Button { submit() } label: {
-                            Image(systemName: steersOnSend ? "arrow.turn.down.right" : "arrow.up")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(canSend ? Color.white : Color.secondary)
-                                .frame(width: 32, height: 32)
-                                .background(
-                                    Circle().fill(canSend ? BubbleColor.mine : Color.secondary.opacity(0.18))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canSend)
-                        .accessibilityLabel(steersOnSend ? "Steer" : "Send")
-                        .accessibilityHint(steersOnSend ? "Sends into \(current.name)'s running turn" : "")
-                        .accessibilityIdentifier("send-message")
-                        .padding(.trailing, 6)
-                        .padding(.top, 6)
-                        .animation(.easeOut(duration: 0.15), value: canSend)
-                    }
-
-                    // One row of small controls inside the pill, the way
-                    // other chat apps do it: slash commands, the model and
-                    // mode chip, held messages, then voice. Chips scroll
-                    // sideways instead of stacking rows above the composer.
-                    HStack(spacing: 6) {
-                        Button {
-                            dictation.stop()
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                                showCommandHUD.toggle()
-                            }
-                            Haptics.selection()
-                        } label: {
-                            Image(systemName: "command")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(showCommandHUD ? Color.primary : Color.secondary)
-                                .frame(width: 30, height: 32)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(preparingAttachments || sendingMessage)
-                        .accessibilityLabel("Slash commands")
-
-                        // The held-messages chip never scrolls out of view;
-                        // the model chip scrolls when the row is narrow.
-                        if composerFocused && !heldSends.isEmpty && !queueExpanded {
-                            QueuedChip(count: heldSends.count, steerable: canSteerHeld, steer: steerHeld) {
-                                withAnimation(.snappy(duration: 0.2)) { queueExpanded = true }
-                            }
-                            .fixedSize()
-                        }
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            headerDetails
-                        }
-                        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-
-                        Button {
-                            composerFocused = false
-                            dictation.toggle(capturing: draft)
-                        } label: {
-                            Image(systemName: dictation.isListening ? "mic.fill" : "mic")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(dictation.isListening ? Color.red : Color.primary)
-                                .frame(width: 32, height: 32)
-                                .background(
-                                    Circle().fill(
-                                        dictation.isListening
-                                            ? Color.red.opacity(0.2)
-                                            : Color.secondary.opacity(0.12)
-                                    )
-                                )
-                                .symbolEffect(.pulse, isActive: dictation.isListening)
-                        }
-                        .buttonStyle(.plain)
-                        // Command+D on a hardware keyboard, the desktop's
-                        // dictation chord (QuickDictationRules).
-                        .keyboardShortcut(KeyEquivalent(QuickDictationRules.shortcutKey), modifiers: .command)
-                        .disabled(preparingAttachments || sendingMessage)
-                        .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Start dictation")
-
-                        if current.isBot {
-                            Button {
-                                if session.voice.active {
-                                    Task { await session.voice.interrupt() }
-                                } else if case let .bot(bot) = current {
-                                    dictation.stop()
-                                    session.voice.start(session: session, bot: bot)
-                                }
-                            } label: {
-                                Image(systemName: session.voice.active ? "waveform.circle.fill" : "waveform")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(session.voice.active ? Color.pink : Color.primary)
-                                    .frame(width: 32, height: 32)
-                                    .background(
-                                        Circle().fill(
-                                            session.voice.active
-                                                ? Color.pink.opacity(0.2)
-                                                : Color.secondary.opacity(0.12)
-                                        )
-                                    )
-                                    .symbolEffect(.pulse, isActive: session.voice.phase == .listening)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(preparingAttachments || sendingMessage)
-                                .accessibilityLabel(session.voice.active ? "Interrupt voice turn" : "Talk with voice")
-                            .accessibilityIdentifier("voice-mode")
-                        }
-
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 6)
-                    }
-                    .chatComposerContainer()
+                    .pickerStyle(.segmented)
+                    .frame(width: 140)
+                    .fixedSize()
+                    .accessibilityIdentifier("busy-send-mode")
                 }
+                .padding(.horizontal, 4)
+                .padding(.bottom, 4)
+                .transition(.opacity)
+            }
+            // Two-row session box for connected bot chats gives the input full
+            // width while keeping compact controls and an unobtrusive Full-access
+            // cue in the toolbar below.
+            if case let .bot(bot) = current, !session.isPhoneWorkspace {
+                let isFullAccess = BotWorkModeOption.isFullAccess(
+                    workMode: bot.workMode ?? modeState.status?.current,
+                    approvalMode: bot.approvalMode
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    composerInputField
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .padding(.bottom, 2)
+                    HStack(alignment: .center, spacing: 2) {
+                        composerAttachButton
+                        GoalControl(run: GoalRun.open(in: messages), start: {
+                            if !draft.hasPrefix("/goal ") { draft = "/goal " + draft }
+                            composerFocused = true
+                        }) { command in
+                            let chat = current
+                            Task { await session.send(command, to: chat) }
+                        }
+                        .id(threadId)
+                        .disabled(session.status != .live || preparingAttachments || sendingMessage)
+
+                        Button {
+                            showingComputer = true
+                        } label: {
+                            Image(systemName: "desktopcomputer")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(Color.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Watch \(current.name)'s computer")
+                        .accessibilityIdentifier("composer-computer")
+
+                        Spacer(minLength: 4)
+
+                        if isFullAccess {
+                            SessionFullAccessBadge(workspaceOverride: bot.workModeWorkspaceOverride == true)
+                        }
+
+                        composerTrailingActions
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 2)
+                }
+                .chatComposerContainer()
+                .overlay {
+                    if isFullAccess {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(Color.orange.opacity(0.32), lineWidth: 0.75)
+                            .allowsHitTesting(false)
+                    }
+                }
+            } else {
+                HStack(alignment: .bottom, spacing: 2) {
+                    composerAttachButton
+                    composerInputField
+                        .padding(.leading, 10)
+                        .padding(.top, 10)
+                        .padding(.bottom, 4)
+                    composerTrailingActions
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .chatComposerContainer()
             }
         }
         .padding(.horizontal, 12)
@@ -1873,12 +1798,147 @@ struct ChatView: View {
         }
     }
 
+    private var composerAttachButton: some View {
+        Button {
+            dictation.stop()
+            composerFocused = false
+            withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
+        } label: {
+            Image(systemName: "paperclip")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.primary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(preparingAttachments || sendingMessage)
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("composer-attach")
+    }
+
+    private var composerInputField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(
+                sendingMessage ? "Sending…" : dictation.isListening ? "Listening…" : steersOnSend ? (busySendMode == .steer ? "Steer \(current.name)" : "Queue for \(current.name)") : "Ask \(current.name)",
+                text: $draft,
+                axis: .vertical
+            )
+            // Fewer lines while the keyboard is up: the transcript keeps the room.
+            .lineLimit(composerFocused ? 1...4 : 1...5)
+            .font(.system(size: 17))
+            .focused($composerFocused)
+            .accessibilityIdentifier("message-input")
+            // Partial transcripts rebuild from a frozen base; prevent competing edits without dimming the text.
+            .allowsHitTesting(
+                !dictation.isListening && !dictation.isStarting
+                    && !preparingAttachments && !sendingMessage
+            )
+            .onChange(of: draft) { _, value in
+                // Only open an animation transaction when the HUD actually toggles, not on every keystroke.
+                if showCommandHUD != value.hasPrefix("/") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        showCommandHUD = value.hasPrefix("/")
+                    }
+                }
+                if value.isEmpty { onDeviceDraft = false }
+                // Watch-Along: typing pauses the video.
+                else if watchVideo != nil { watchPlayer.pause() }
+            }
+            // The software keyboard's Return inserts a newline, like Messages; only the arrow button sends.
+            // A hardware Return still sends, Shift-Return breaks the line.
+            .onKeyPress(.return, phases: .down) { press in
+                if press.modifiers.contains(.shift) { return .ignored }
+                submit()
+                return .handled
+            }
+
+            if composerFocused && !heldSends.isEmpty && !queueExpanded {
+                QueuedChip(count: heldSends.count, steerable: canSteerHeld, steer: steerHeld) {
+                    withAnimation(.snappy(duration: 0.2)) { queueExpanded = true }
+                }
+                .fixedSize()
+                .padding(.bottom, 2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var composerTrailingActions: some View {
+        if current.busy, case let .bot(bot) = current {
+            Button {
+                Task { await session.interrupt(bot: bot) }
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Color.secondary.opacity(0.14)))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop")
+            .accessibilityIdentifier("composer-stop")
+        }
+
+        // Recording keeps its button, even once words fill the box or a turn starts,
+        // so the way to stop stays visible.
+        if dictation.isListening || (!current.busy && !composerHasContent) {
+            Button {
+                composerFocused = false
+                dictation.toggle(capturing: draft)
+            } label: {
+                Image(systemName: dictation.isListening ? "mic.fill" : "mic")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(dictation.isListening ? Color.red : Color.secondary)
+                    .frame(width: 32, height: 32)
+                    .background(
+                        Circle().fill(dictation.isListening ? Color.red.opacity(0.2) : Color.clear)
+                    )
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .symbolEffect(.pulse, isActive: dictation.isListening)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(KeyEquivalent(QuickDictationRules.shortcutKey), modifiers: .command)
+            .disabled(preparingAttachments || sendingMessage)
+            .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Start dictation")
+        }
+
+        if composerHasContent {
+            // While the bot works, sending queues or steers per the Queue / Steer choice.
+            Button { submit() } label: {
+                Image(systemName: steersOnSend ? (busySendMode == .steer ? "arrow.turn.down.right" : "clock") : "arrow.up")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(canSend ? Color.white : Color.secondary)
+                    .frame(width: 32, height: 32)
+                    .background(
+                        Circle().fill(canSend ? BubbleColor.mine : Color.secondary.opacity(0.18))
+                    )
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .accessibilityLabel(steersOnSend ? (busySendMode == .steer ? "Steer" : "Queue") : "Send")
+            .accessibilityHint(steersOnSend ? "Sends into \(current.name)'s running turn" : "")
+            .accessibilityIdentifier("send-message")
+            .animation(.easeOut(duration: 0.15), value: canSend)
+        }
+    }
+
+    /// Anything typed or attached, the desktop's hasContent.
+    private var composerHasContent: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+    }
+
     private var canSteerHeld: Bool {
         QueuedSummary.canSteer(busy: current.busy, phoneWorkspace: session.isPhoneWorkspace,
                                approvalPending: hasPendingApproval, count: heldSends.count)
     }
 
-    /// Sending while the bot works goes into its running turn.
+    /// Sending while the bot works queues (default) or steers, per the
+    /// Queue / Steer choice. Neither stops the running turn.
     private var steersOnSend: Bool {
         current.busy && !session.isPhoneWorkspace
     }
@@ -1974,6 +2034,9 @@ struct MessageRow: View {
     @State private var showingEdit = false
     /// The text being selected, and the sheet's presentation in one value.
     @State private var selecting: SelectableText?
+    /// A phone reply written to a file on this iPhone, previewed with Share
+    /// and Save to Files. Nothing leaves the phone unless the person shares.
+    @State private var savedReply: FilePreviewItem?
 
     @State private var showingReactions = false
 
@@ -2067,6 +2130,12 @@ struct MessageRow: View {
                     Button("Select Text", systemImage: "selection.pin.in.out") {
                         selecting = SelectableText(text: visibleText)
                     }
+                    if session.isPhoneWorkspace {
+                        Button("Save as File", systemImage: "square.and.arrow.down") {
+                            savedReply = FilePreviewItem(text: visibleText, filename: FilePreviewItem.replyFilename(at: message.at))
+                            if savedReply == nil { session.actionError = "This iPhone couldn't save that message as a file." }
+                        }
+                    }
                 }
                 let links = webLinks
                 if links.count == 1, let link = links.first {
@@ -2122,6 +2191,9 @@ struct MessageRow: View {
             Text("This creates a new version and continues from there.")
         }
         .sheet(item: $selecting) { SelectableTextSheet(text: $0.text) }
+        .sheet(item: $savedReply) { item in
+            FilePreviewView(item: item) { savedReply = nil }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("message-\(message.id)")
     }
@@ -2136,7 +2208,7 @@ struct MessageRow: View {
     /// it; touch and hold now opens this menu instead of a link menu.
     private var webLinks: [URL] {
         let text = attachedContent.text
-        guard !text.isEmpty, let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
+        guard !text.isEmpty, let detector = NSDataDetector.links else { return [] }
         var seen = Set<String>()
         return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match -> URL? in
             guard let url = match.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
@@ -3023,96 +3095,6 @@ struct CardView: View {
     }
 }
 
-/// A marketplace connect tile: one service a bot suggested, Grok-style. A
-/// featured server is added from the phone with one tap (the same registry
-/// call the computer's Settings makes); an account built into Atomic (Apple
-/// on the Mac), a Claude-account connector and a service nothing matched
-/// point the person at the Mac, where that sign-in lives. Until the phone had this view, the card fell back to its text.
-struct MarketplaceCardView: View {
-    let chat: Chat
-    let card: MarketplaceCardData
-    @Environment(Session.self) private var session
-    @State private var adding = false
-    @State private var added: String?
-    @State private var failed: String?
-
-    private var tint: Color { MausPalette.color(chat.color) }
-
-    // GrokBot tile shape: icon, name + one-line blurb, Authorize capsule on the right.
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Text(String(card.name.prefix(1)).uppercased())
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(card.name)
-                        .font(.system(size: 16, weight: .semibold))
-                    Text(subtitle)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let added {
-                    Label("Added", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.green)
-                        .labelStyle(.titleAndIcon)
-                } else if card.featuredId != nil {
-                    Button {
-                        Haptics.selection()
-                        adding = true
-                        failed = nil
-                        Task {
-                            do { added = try await session.addFeaturedServer(card.featuredId!) }
-                            catch { failed = error.localizedDescription }
-                            adding = false
-                        }
-                    } label: {
-                        Text(adding ? "…" : "Authorize")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 34)
-                            .background(Capsule().fill(tint))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(adding)
-                }
-            }
-            if let added {
-                Text("\(added) added. Finish sign-in in Settings > Marketplace on your Mac.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.secondary)
-            }
-            if let failed {
-                Label(failed, systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.orange)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(tint.opacity(0.12)))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(tint, lineWidth: 1.5)
-        }
-    }
-
-    private var subtitle: String {
-        switch card.source {
-        case "account": return "Built into Atomic. Turn it on in Settings > Accounts on your Mac, then your bots can use it here too."
-        case "featured": return "Connect \(card.name) to Atomic."
-        case "claude": return "Connects through your Claude account: Settings > Marketplace on your Mac."
-        default: return "\(card.name) isn't available in the Marketplace yet. You can send it to Chibitek as an idea from your Mac."
-        }
-    }
-}
-
 /// A frame of the bot's computer. In the paged shape the pixels are not in
 /// the transcript — they are fetched here, once, when the row appears.
 struct ScreenShot: View {
@@ -3564,7 +3546,13 @@ private struct LocalAnswerBubble: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                OnThisIPhoneLabel()
+                if answer.isTimer {
+                    Label("On this iPhone", systemImage: "timer")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.secondary)
+                } else {
+                    OnThisIPhoneLabel()
+                }
                 Text("· not sent to \(computerName ?? "your computer")")
                     .font(.system(size: 12))
                     .foregroundStyle(Color.secondary)

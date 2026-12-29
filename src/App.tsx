@@ -23,6 +23,7 @@ import { InspectorPanel } from "@/components/InspectorPanel";
 import { SettingsModal } from "@/components/SettingsModal";
 import { WorktreeCleanupPrompt } from "@/components/Repos";
 import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupSettings";
+import { TimerStrip } from "@/components/TimerStrip";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { WhatsNewDialog } from "@/components/WhatsNewDialog";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
@@ -42,7 +43,7 @@ import { BoardPage } from "@/components/BoardPage";
 import { BrainDumpPage } from "@/components/BrainDumpPage";
 import { StartingScreen } from "@/components/StartingScreen";
 import { setLocale } from "@/lib/i18n";
-import { syncDictationStrings } from "@/lib/system-dictation";
+import { useShowAndTell } from "@/lib/show-and-tell";
 import { defaultLandingBot } from "@/lib/default-bot";
 import { shouldOpenKeyboardShortcuts, shouldOpenSettings } from "@/lib/keyboard-shortcuts";
 import { APP_ZOOM_KEY, SETTINGS_ZOOM_EVENT, applyMenuZoom, readZoom } from "@/lib/zoom";
@@ -89,8 +90,6 @@ function Shell() {
   useEffect(() => {
     setLocale(language || globalThis.navigator?.language);
     setLocaleEpoch((epoch) => epoch + 1);
-    // the system-wide dictation helper shows its lines in this language too
-    syncDictationStrings();
   }, [language]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [localVmWorkspaceBotId, setLocalVmWorkspaceBotId] = useState<string | null>(null);
@@ -196,6 +195,7 @@ function Shell() {
     dispatch({ type: "toggleComputer", open: true });
   };
 
+  useShowAndTell(language);
   // A Team Room invite link opened from outside the app.
   useEffect(() => window.ogb?.onTeamRoomJoin?.((link) => dispatch({ type: "showTeamRooms", joinLink: link })), [dispatch]);
 
@@ -265,7 +265,7 @@ function Shell() {
   return (
     <div className="flex h-full flex-col">
       {/* fixed-position popup, bottom-left — outside the layout flow */}
-      <UpdateBanner />
+      <UpdateBanner /> <TimerStrip />
       <WhatsNewDialog />
       {/* Help > Send Feedback and every other feedback entry point */}
       <FeedbackDialog />

@@ -56,8 +56,16 @@ try {
     assert.ok(response.ok, `${path}: ${response.status}`); return response.json();
   };
   const { bot } = await fixtureApi("/api/bots", {name:"Emoji verification"});
-  await fixtureApi(`/api/bots/${bot.id}/messages`, {text:"Verify a persistent reaction"});
-  await command(["open", `${preview.previewUrl}?threadId=${bot.threadId}`]);
+  const { message: own } = await fixtureApi(`/api/bots/${bot.id}/messages`, {text:"Verify a persistent reaction"});
+  // Your own lines keep the reactions they already carry, but never offer the
+  // quick bar: reacting to yourself is not a feature.
+  await fixtureApi(`/api/threads/${bot.threadId}/messages/${own.id}/reactions`, {emoji:"👀"});
+  await command(["open", `${preview.previewUrl}?threadId=${bot.threadId}&role=user`]);
+  await wait(`!!document.querySelector('[aria-label="Message reactions"] button[aria-pressed="true"]')`);
+  assert.equal(await evaluate(`!!document.querySelector('[aria-label="React to message"]')`), false);
+  await evaluate(`document.querySelector('[aria-label="Message reactions"] button').click()`);
+  await wait(`!document.querySelector('main').textContent`);
+  await command(["open", `${preview.previewUrl}?threadId=${bot.threadId}&role=bot`]);
   await wait(`!!document.querySelector('button[aria-label="Add thumbs up reaction"]')`);
   await evaluate(`document.querySelector('button[aria-label="Add thumbs up reaction"]').click()`);
   await wait(`!!document.querySelector('[aria-label="Message reactions"] button[aria-pressed="true"]')`);
@@ -65,7 +73,7 @@ try {
   await wait(`!!document.querySelector('[aria-label="Message reactions"] button[aria-pressed="true"]')`);
   await evaluate(`document.querySelector('[aria-label="Message reactions"] button').click()`);
   await wait(`!document.querySelector('[aria-label="Message reactions"]')`);
-  console.log(JSON.stringify({ok:true,checks:["quick tap", "hold opens tones without premature reaction", "tone selection", "full family sequence", "keyboard and focus restoration", "real reaction API add/reload/remove"]}));
+  console.log(JSON.stringify({ok:true,checks:["quick tap", "hold opens tones without premature reaction", "tone selection", "full family sequence", "keyboard and focus restoration", "own message: existing reactions stay, no add bar", "real reaction API add/reload/remove"]}));
 } finally {
   if (browser) await closeBrowserSession(browser.binary, browser.env);
   await preview?.close(); await fixture.close(); rmSync(sockets, { recursive: true, force: true });

@@ -88,6 +88,39 @@ export async function verifyPackagedNpm(npmRoot) {
   if (missing.length > 0) throw new Error(`Packaged npm archive is missing ${missing.join(", ")}`);
 }
 
+/** The terminal `atomic` launcher: atomic (sh) on macOS/Linux, atomic.cmd plus its PATH helper on Windows. */
+export async function verifyAtomicCli(resources, platform, required) {
+  const root = path.join(resources, "atomic-cli");
+  try { await lstat(root); } catch (error) {
+    if (error?.code === "ENOENT" && !required) return;
+    throw error;
+  }
+  if (platform === "win32") {
+    await requireRealDirectory(root, undefined);
+    for (const name of ["atomic.cmd", "atomic-path.ps1"]) await requireRegularFile(path.join(root, name));
+    return;
+  }
+  await requireRealDirectory(root, 0o755);
+  await requireRegularFile(path.join(root, "atomic"), 0o755);
+}
+
+/**
+ * A bundled engine is optional: when scripts/prepare-atomic-engine.mjs staged
+ * one it must be complete, otherwise the launcher uses the managed Atomic
+ * Engine that Atomic installs itself (server/atomic-engine-runtime.ts).
+ */
+export async function verifyAtomicEngine(resources, platform) {
+  const root = path.join(resources, "atomic-engine");
+  try { await lstat(root); } catch (error) {
+    if (error?.code === "ENOENT") return;
+    throw error;
+  }
+  const win = platform === "win32";
+  await requireRealDirectory(root, win ? undefined : 0o755);
+  await requireRegularFile(path.join(root, "python", ...(win ? ["python.exe"] : ["bin", "python3"])), win ? undefined : 0o755);
+  await requireRegularFile(path.join(root, "VERSION"), win ? undefined : 0o644);
+}
+
 export default async function afterPack(context) {
   const resources = context.packager?.getResourcesDir?.(context.appOutDir) ?? (
     context.electronPlatformName === "darwin"
@@ -95,6 +128,10 @@ export default async function afterPack(context) {
       : path.join(context.appOutDir, "resources")
   );
   await validateCloudflared(resources, context.electronPlatformName, Boolean(context.packager));
+  if (context.packager) {
+    await verifyAtomicCli(resources, context.electronPlatformName, true);
+    await verifyAtomicEngine(resources, context.electronPlatformName);
+  }
   // The bundled npm installs Claude Code, Codex and OpenCode on computers with
   // no Node.js. It ships as one pinned archive (an unpacked copy lost its
   // node_modules in 0.1.121 and 0.1.122), so a real package must carry exactly

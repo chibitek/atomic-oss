@@ -4,13 +4,16 @@
 // window's second and shown only after code checked it. The prompt never
 // becomes a message in the thread, the call is one ledger turn, and no
 // transcript text reaches server.log.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, type VerificationServer } from "../../scripts/control-omb.ts";
 import { CHIBITEK_SIGNED_IN } from "./e2e-chibitek.ts";
 
+const promptsPath = join(mkdtempSync(join(tmpdir(), "watch-prompts-")), "prompts.ndjson");
 let fixture: VerificationServer;
-beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, ...CHIBITEK_SIGNED_IN, FAKE_CLAUDE_TOOL_CALLS: "[]" });
+beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, ...CHIBITEK_SIGNED_IN, FAKE_CLAUDE_TOOL_CALLS: "[]", FAKE_CLAUDE_PROMPTS: promptsPath });
   // Chibitek-signed-in turns the public page on; keep these sessions off YouTube.
   await api("PUT", "/api/watch-along/settings", { publicTranscript: false });
 });
@@ -26,8 +29,6 @@ async function api(method: string, path: string, body?: unknown) {
 }
 
 const PASTED = Array.from({ length: 12 }, (_, n) => `0:${String(n * 5).padStart(2, "0")}\nzulu${n} yankee${n} xray${n} whiskey${n} victor${n}${n % 5 === 4 ? "." : ""}`).join("\n");
-const today = new Date().toISOString().slice(0, 10);
-const turns = async () => (await api("GET", `/api/usage?from=${today}&to=${today}`)).body.total?.turns ?? 0;
 
 async function until<T>(read: () => Promise<T | undefined>, ms = 30_000): Promise<T> {
   const end = Date.now() + ms;
@@ -43,7 +44,6 @@ it("comments on a watched window through Chibi's own turn, stamped and checked",
   const { botId, threadId } = (await api("POST", "/api/watch-along/threads", { videoId: "dQw4w9WgXcQ", startS: 0 })).body;
   const transcript = await api("POST", "/api/watch-along/transcript", { botId, threadId, pasted: PASTED });
   expect(transcript.body).toMatchObject({ source: "pasted", label: "Transcript you pasted", segments: 12 });
-  const before = await turns();
 
   for (let positionMs = 0; positionMs <= 26_000; positionMs += 2_000) {
     const state = await api("POST", "/api/watch-along/playback", { botId, threadId, positionMs, rate: 1, playing: true });
@@ -58,15 +58,37 @@ it("comments on a watched window through Chibi's own turn, stamped and checked",
 
   const { messages } = (await api("GET", `/api/threads/${threadId}/messages`)).body;
   expect(messages.filter((message: any) => message.role === "user")).toEqual([]);
-  await until(async () => (await turns()) > before ? true : undefined);
-  expect(await turns()).toBe(before + 1);
+  const ledger = () => {
+    const dir = join(fixture.info.dataDir, "usage");
+    const rows: Array<{ threadId?: string; model?: string; source?: string; failover?: boolean; trigger?: { kind?: string } }> = [];
+    let names: string[] = [];
+    try { names = readdirSync(dir); } catch { names = []; }
+    for (const name of names) {
+      if (!name.endsWith(".jsonl")) continue;
+      for (const line of readFileSync(join(dir, name), "utf8").split("\n")) {
+        if (line) rows.push(JSON.parse(line));
+      }
+    }
+    return rows.filter((row) => !row.failover && !row.source);
+  };
+  await expect.poll(() => {
+    const rows = ledger().map((row) => ({ threadId: row.threadId, model: row.model, trigger: row.trigger?.kind }));
+    const mine = rows.filter((row) => row.threadId === threadId);
+    const others = rows.filter((row) => row.threadId !== threadId);
+    if (others.length) console.info(`watch-along counted turns outside this thread: ${JSON.stringify(others)}`);
+    return mine.length === 1 ? "one" : JSON.stringify(rows);
+  }, { timeout: 20_000 }).toBe("one");
 
-  const sent = JSON.stringify(JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).prompt);
-  expect(sent).toContain("<transcript>");
-  expect(sent).toContain("zulu0 yankee0");
-  expect(sent).not.toContain("zulu7");
+  // FAKE_CLAUDE_DUMP keeps one launch. A later Chief incident replaces it.
+  const prompts = readFileSync(promptsPath, "utf8").trim().split("\n").filter(Boolean)
+    .map((line) => JSON.parse(line) as { message?: { content?: string } })
+    .map((prompt) => prompt.message?.content ?? "")
+    .filter((text) => text.includes("<transcript>"));
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).toContain("zulu0 yankee0");
+  expect(prompts[0]).not.toContain("zulu7");
   expect(readFileSync(fixture.info.logPath, "utf8")).not.toContain("zulu0");
 
   const state = (await api("GET", `/api/watch-along/state?botId=${botId}&threadId=${threadId}`)).body;
   expect(state).toMatchObject({ transcript: { source: "pasted" }, budget: { used: { liveCalls: 1 } }, hipaa: false });
-});
+}, 60_000);

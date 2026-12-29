@@ -242,6 +242,7 @@ describe("Atomic Engine runs this machine's local models", () => {
       expect(customAcpTurnModel("ollama::qwen3:8b", env)).toBe("ollama::qwen3:8b");
       const config = readFileSync(join(home, ".atomic", "config.yaml"), "utf8");
       expect(config).toContain("providers:\n  ollama:\n    base_url: http://127.0.0.1:11434/v1");
+      expect(config).toContain("    context_length: 131072"); // the engine caps the num_ctx it sends at LOCAL_CONTEXT_CAP
       // Never Hermes' own home.
       expect(existsSync(join(home, ".hermes"))).toBe(false);
     } finally {

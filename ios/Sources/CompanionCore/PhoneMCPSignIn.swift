@@ -52,6 +52,20 @@ public enum PhoneMCPSignIn {
         }
     }
 
+    /// Runs `operation` with the person's Chibitek sign-in, renewed once when the server refuses it.
+    /// Nothing is saved or removed here: the sign-in belongs to the app, not to the server.
+    public static func withChibitek<T>(
+        token: (_ refresh: Bool) async -> String?,
+        operation: (String?) async throws -> T
+    ) async throws -> T {
+        guard let current = await token(false) else { throw PhoneMCPClient.Failure.authentication }
+        do { return try await operation(current) }
+        catch PhoneMCPClient.Failure.authentication {
+            guard let renewed = await token(true), renewed != current else { throw PhoneMCPClient.Failure.authentication }
+            return try await operation(renewed)
+        }
+    }
+
     private static func renew(_ grant: PhoneMCPOAuth.Grant, refresh: Refresh, save: Save) async throws -> PhoneMCPOAuth.Grant {
         guard grant.refreshToken?.isEmpty == false else {
             try? save(nil)

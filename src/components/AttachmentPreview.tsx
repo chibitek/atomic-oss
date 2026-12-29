@@ -1,6 +1,4 @@
-// Same-origin attachment previews plus the reusable image viewer used by
-// Markdown. Transcript paths are resolved through attachmentImageUrl; model
-// text never gets to turn an arbitrary local path into a browser request.
+// Message-scoped file previews and saves; transcript paths never become raw requests.
 import {
   useCallback,
   useEffect,
@@ -32,6 +30,7 @@ import {
 } from "@/lib/composer-attachments";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { HtmlFileReview, isHtmlFile } from "./HtmlFileReview";
 
 export interface PreviewImage {
   src: string;
@@ -771,6 +770,8 @@ export function AttachedFileChip({ file, message, linked = false, className }: {
       title={save.state === "saved" && save.savedTo ? t("attach.savedTo", { path: save.savedTo }) : file.name}
       className={cn("max-w-[280px] overflow-hidden rounded-lg border border-hairline/40 bg-inset/70 text-[12px] text-ink-secondary", className)}
     >
+      {isHtmlFile(file.path) && <HtmlFileReview name={file.name}
+        load={(signal) => requestMessageFile(file.path, message, signal)}>{file.name}</HtmlFileReview>}
       <button
         type="button"
         onClick={() => void save.save()}
@@ -813,8 +814,7 @@ export function AttachedFileChip({ file, message, linked = false, className }: {
   );
 }
 
-/** Transcript file paths stay inert until the person explicitly asks the
- * desktop shell to validate and save a copy. */
+/** File paths stay inert until an explicit, message-authorized review or save. */
 export function AttachedFileChips({ files, className, message }: { files: TranscriptFileAttachment[]; className?: string; message?: MessageAttachmentContext }) {
   if (files.length === 0) return null;
   return (

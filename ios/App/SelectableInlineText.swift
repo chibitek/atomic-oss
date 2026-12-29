@@ -100,7 +100,7 @@ enum SelectableTextBuilder {
     /// still a link to the reader. Only addresses spelled with a scheme count:
     /// a general detector reads `README.md` as a website.
     private static func linkifyExplicitAddresses(in text: NSMutableAttributedString) {
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return }
+        guard let detector = NSDataDetector.links else { return }
         let whole = NSRange(location: 0, length: text.length)
         let matches = detector.matches(in: text.string, options: [], range: whole)
         for match in matches {
@@ -217,4 +217,9 @@ private struct SelectableTextRepresentable: UIViewRepresentable {
             return UIMenu(children: suggestedActions + [UIMenu(options: .displayInline, children: extras)])
         }
     }
+}
+
+extension NSDataDetector {
+    /// Shared, because making one opens files and every message on screen needs it.
+    static let links = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 }

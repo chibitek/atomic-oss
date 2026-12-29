@@ -61,7 +61,13 @@ final class Session {
     private var didResetPhonePreview = false
 #endif
     let phoneCapabilities = PhoneCapabilities()
-    private var phoneWorkspace: PhoneWorkspace?
+    private var phoneWorkspace: PhoneWorkspace? {
+        get { access(keyPath: \.phoneWorkspace); return savedPhoneWorkspace }
+        set { withMutation(keyPath: \.phoneWorkspace) { savedPhoneWorkspace = newValue } }
+    }
+    @ObservationIgnored private var savedPhoneWorkspace: PhoneWorkspace?
+    /// Pocket Chibi talked while Atomic was off screen, and no screen shows it yet.
+    @ObservationIgnored private var hasUnshownPocketChibiTalk = false
     private var phoneAccount: String?
     private var phoneGeneration = UUID()
     private var phoneTurns: [String: Task<Void, Never>] = [:]
@@ -93,10 +99,50 @@ final class Session {
             available.insert(PhoneProviderAccount(id: "ollama-legacy", providerID: "ollamaCloud", label: "Ollama Cloud",
                 scope: SubscriptionHistoryStore.accountScope(key: key), defaultModel: "kimi-k3:cloud"), at: 0)
         }
+        // Chibitek-hosted chat comes first once signed in. It needs no key on
+        // this iPhone: Stiki holds the provider key and meters the usage.
+        if let hosted = hostedPhoneAccount { available.insert(hosted, at: 0) }
         phoneProviderAccounts = available
     }
 
+    private var hostedPhoneAccount: PhoneProviderAccount? {
+#if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-local-chat-preview") || ProcessInfo.processInfo.arguments.contains("-store-preview") { return nil }
+#endif
+        return StikiAccount.shared.hostedAccount
+    }
+
+    /// New conversations use Chibitek-hosted chat when signed in; own keys
+    /// and on-device models stay one choice away.
+    private func createDefaultPhoneThread(in workspace: inout PhoneWorkspace) {
+        let created = workspace.create(model: localModelID)
+        guard let hosted = phoneProviderAccounts.first(where: { $0.id == HostedChat.accountID }) else { return }
+        workspace.chooseModel(HostedChat.model, cloud: true, threadID: created.id, account: hosted.scope,
+            authorizedAccounts: phoneAuthorizedAccounts, providerID: hosted.providerID, cloudAccountID: hosted.id)
+    }
+
+    /// The first sign-in moves the untouched starter thread to Chibitek-hosted
+    /// chat, once per sign-in. A thread with messages, a cloud model or a
+    /// different model choice is left as the person set it.
+    private func adoptHostedDefault(in workspace: inout PhoneWorkspace) {
+        guard let hosted = phoneProviderAccounts.first(where: { $0.id == HostedChat.accountID }) else { return }
+        let flag = "hostedDefaultApplied." + hosted.scope
+        guard !UserDefaults.standard.bool(forKey: flag) else { return }
+        UserDefaults.standard.set(true, forKey: flag)
+        let visible = workspace.visibleThreads(account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts)
+        guard visible.count == 1, let only = visible.first, only.log.messages.isEmpty, !only.usesCloud,
+              only.model == localModelID, only.draft.isEmpty else { return }
+        workspace.chooseModel(HostedChat.model, cloud: true, threadID: only.id, account: hosted.scope,
+            authorizedAccounts: phoneAuthorizedAccounts, providerID: hosted.providerID, cloudAccountID: hosted.id)
+    }
+
     private func phoneCredential(_ account: PhoneProviderAccount) throws -> String {
+        // Hosted chat carries the Stiki sign-in, fetched per request; there is
+        // no key on this iPhone to read.
+        if account.id == HostedChat.accountID {
+            guard hostedPhoneAccount?.scope == account.scope else { throw HostedChatError.signedOut }
+            return ""
+        }
         guard let key = try Keychain.token(for: account.credentialID),
               SubscriptionHistoryStore.accountScope(key: account.id == "ollama-legacy" ? key : account.providerID + ":" + key) == account.scope else {
             throw PhoneAPIClient.Failure.signIn
@@ -113,7 +159,7 @@ final class Session {
         let record = PhoneProviderAccount(id: UUID().uuidString, providerID: providerID,
             label: ComputerNaming.cleaned(label) ?? provider.label,
             scope: SubscriptionHistoryStore.accountScope(key: providerID + ":" + key), defaultModel: model)
-        let records = phoneProviderAccounts.filter { $0.id != "ollama-legacy" } + [record]
+        let records = phoneProviderAccounts.filter { $0.id != "ollama-legacy" && $0.id != HostedChat.accountID } + [record]
         let metadata = String(decoding: try JSONEncoder().encode(records), as: UTF8.self)
         try Keychain.save(key, for: record.credentialID)
         do { try Keychain.save(metadata, for: phoneAccountsMetadataID) }
@@ -122,9 +168,9 @@ final class Session {
     }
 
     func removePhoneProviderAccount(_ id: String) {
-        guard let record = phoneProviderAccounts.first(where: { $0.id == id }) else { return }
+        guard id != HostedChat.accountID, let record = phoneProviderAccounts.first(where: { $0.id == id }) else { return }
         do {
-            let records = phoneProviderAccounts.filter { $0.id != id && $0.id != "ollama-legacy" }
+            let records = phoneProviderAccounts.filter { $0.id != id && $0.id != "ollama-legacy" && $0.id != HostedChat.accountID }
             let metadata = String(decoding: try JSONEncoder().encode(records), as: UTF8.self)
             guard Keychain.remove(record.credentialID) else { throw PhoneAPIClient.Failure.signIn }
             try Keychain.save(metadata, for: phoneAccountsMetadataID)
@@ -196,7 +242,9 @@ final class Session {
                 let legacy = SubscriptionHistoryStore(url: LocalChatStore.applicationSupport(fileName: "ollama-chat.json").url)
                 if let history = try? legacy.load(account: account) { workspace.importHistory(history, account: account) }
             }
-            if workspace.visibleThreads(account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts).isEmpty { workspace.create(model: localModelID) }
+            if workspace.visibleThreads(account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts).isEmpty {
+                createDefaultPhoneThread(in: &workspace)
+            } else { adoptHostedDefault(in: &workspace) }
             try phoneStore.save(workspace)
             phoneWorkspace = workspace
             phoneWorkspaceLocked = false
@@ -260,8 +308,12 @@ final class Session {
         for turn in phoneTurns.values { turn.cancel() }
         phoneTurns.removeAll()
         phoneTurnIDs.removeAll()
+        phoneProgress.removeAll()
         for threadID in phoneTurnHolds.keys { endPhoneTurnHold(threadID) }
     }
+
+    /// What Chibi is doing for a turn, such as "Checking Nexus". Shown beside the typing dots, never kept.
+    private(set) var phoneProgress: [String: String] = [:]
 
     /// Keeps the app running while a reply is in flight. Without it iOS
     /// suspends us seconds after a swipe home and the answer never lands.
@@ -295,8 +347,11 @@ final class Session {
     private func editPhoneWorkspace(publish: Bool = true, _ edit: (inout PhoneWorkspace) -> Void) -> Bool {
         guard isPhoneWorkspace, var next = phoneWorkspace else { return false }
         edit(&next)
+        let removed = next.threads.map(\.id) != phoneWorkspace?.threads.map(\.id)
+            ? (phoneWorkspace?.attachmentIDs ?? []).subtracting(next.attachmentIDs) : []
         do {
             try phoneStore.save(next)
+            PhoneAttachmentAccess.store.remove(removed)
             phoneWorkspace = next
             if publish { publishPhoneWorkspace() }
             return true
@@ -304,6 +359,71 @@ final class Session {
             actionError = "Couldn't save this iPhone's workspace. Keep the app open and try again."
             return false
         }
+    }
+
+    // MARK: - Pocket Chibi's thread
+
+    private static func pocketChibiKey(_ account: PhoneProviderAccount) -> String { "pocketChibi.thread." + account.scope }
+
+    /// Pocket Chibi talks in an ordinary This iPhone thread, saved and deleted
+    /// like any other, whichever workspace is on screen. A workspace that
+    /// cannot be read is left alone and the turn goes on without history.
+    private func editPocketChibiThread(_ account: PhoneProviderAccount, _ edit: (inout PhoneWorkspace, String) -> Void) -> Bool {
+        guard var next = isPhoneWorkspace ? phoneWorkspace : try? phoneStore.load() else { return false }
+        let id = Self.pocketChibiKey(account)
+        var threadID = UserDefaults.standard.string(forKey: id) ?? ""
+        if next.thread(threadID, account: account.scope).map({ $0.archivedAt != nil }) ?? true {
+            threadID = next.create(title: "Pocket Chibi", select: false).id
+            next.chooseModel(HostedChat.model, cloud: true, threadID: threadID, account: account.scope,
+                             providerID: account.providerID, cloudAccountID: account.id)
+        }
+        edit(&next, threadID)
+        if isPhoneWorkspace, UIApplication.shared.applicationState == .background {
+            // Drawing the open chat again off screen, where iOS allows little processor time, held up the answer.
+            guard (try? phoneStore.save(next)) != nil else { return false }
+            savedPhoneWorkspace = next
+            hasUnshownPocketChibiTalk = true
+        } else if isPhoneWorkspace {
+            guard editPhoneWorkspace({ $0 = next }) else { return false }
+        } else {
+            guard (try? phoneStore.save(next)) != nil else { return false }
+        }
+        UserDefaults.standard.set(threadID, forKey: id)
+        return true
+    }
+
+    private func showPocketChibiTalk() {
+        guard hasUnshownPocketChibiTalk else { return }
+        hasUnshownPocketChibiTalk = false
+        phoneWorkspace = savedPhoneWorkspace
+        publishPhoneWorkspace()
+    }
+
+    private var pocketChibiThreadID: String? {
+        StikiAccount.shared.hostedAccount.flatMap { UserDefaults.standard.string(forKey: Self.pocketChibiKey($0)) }
+    }
+
+    /// Whether anything has been said through Pocket Chibi with this sign-in.
+    var hasPocketChibiChat: Bool { pocketChibiThreadID != nil }
+
+    /// These talks live in This iPhone, whichever workspace is on screen.
+    func openPocketChibiChat() async {
+        guard let id = pocketChibiThreadID else { return }
+        activatePhoneWorkspace()
+        _ = await openThread(ThreadRef(botId: "iphone-chibi", threadId: id, title: "Pocket Chibi"), shownBotId: nil)
+    }
+
+    func pocketChibiHistory(_ account: PhoneProviderAccount) -> [LocalChatMessage] {
+        guard let threadID = UserDefaults.standard.string(forKey: Self.pocketChibiKey(account)),
+              let workspace = isPhoneWorkspace ? phoneWorkspace : try? phoneStore.load(),
+              let thread = workspace.thread(threadID, account: account.scope), thread.archivedAt == nil else { return [] }
+        return PhoneAttachmentAccess.store.attached(thread.log.messages, seesPictures: false, bytes: 8000)
+    }
+
+    /// False when it could not be saved.
+    @discardableResult
+    func appendPocketChibi(_ message: LocalChatMessage, _ account: PhoneProviderAccount) -> Bool {
+        editPocketChibiThread(account) { workspace, threadID in workspace.append(message, to: threadID, account: account.scope) }
     }
 
     var phoneFolders: [PhoneWorkspace.Folder] { phoneWorkspace?.folders ?? [] }
@@ -330,7 +450,7 @@ final class Session {
     func refreshPhoneModels() async {
         guard isPhoneWorkspace else { return }
         let generation = phoneGeneration
-        for account in phoneProviderAccounts {
+        for account in phoneProviderAccounts where account.id != HostedChat.accountID {
             do {
                 let key = try phoneCredential(account)
                 let models = try await PhoneAPIClient().models(providerID: account.providerID, key: key)
@@ -359,16 +479,72 @@ final class Session {
         } catch { actionError = error.localizedDescription; return nil }
     }
 
-    private func sendPhoneMessage(_ text: String, attachments: [PendingMessageAttachment], threadID: String) -> Bool {
-        guard attachments.isEmpty else {
-            actionError = "Attachments are not supported by this iPhone's current chat providers. Your draft is still here."
-            return false
+    /// One cloud reply. Chibitek-hosted threads go only to Stiki's broker with
+    /// the Stiki sign-in; any failure ends the turn, never another provider.
+    private static func phoneCloudReply(providerID: String, model: String, key: String, messages: [LocalChatMessage],
+                                        system: String?, onText: @escaping @MainActor (String) -> Void) async throws -> String {
+        guard providerID == HostedChat.providerID else {
+            return try await PhoneAPIClient().reply(providerID: providerID, model: model, key: key, messages: messages,
+                                                    system: system, onText: onText)
         }
+        return try await HostedChatClient.shared.reply(messages: messages, system: system,
+            token: { refresh in await StikiAccount.shared.hostedToken(refresh: refresh) }, onText: onText).text
+    }
+
+    /// The standing prompt for a This iPhone cloud turn, with the person's
+    /// custom instructions from Settings > Personalization.
+    func phoneSystemPrompt(addons: String? = nil) -> String {
+        let defaults = UserDefaults.standard
+        return PhoneChatInstructions.system(addons: addons,
+                                            aboutMe: defaults.string(forKey: PrefKey.phoneAboutMe),
+                                            responseStyle: defaults.string(forKey: PrefKey.phoneResponseStyle))
+    }
+
+    /// Reads and keeps the attachments, then sends. The draft stays when one cannot be read.
+    private func sendPhoneMessage(_ text: String, attaching pending: [PendingMessageAttachment], threadID: String) async -> Bool {
+        guard !pending.isEmpty else { return sendPhoneMessage(text, threadID: threadID) }
+        do {
+            let kept = try await PhoneAttachmentAccess.keep(pending)
+            guard isPhoneWorkspace, sendPhoneMessage(text, attachments: kept, threadID: threadID) else {
+                PhoneAttachmentAccess.store.remove(Set(kept.map(\.id)))
+                return false
+            }
+            return true
+        } catch { actionError = error.localizedDescription; return false }
+    }
+
+    /// Accounts whose model turned a picture down. It gets this iPhone's description instead until Atomic restarts.
+    private var phoneModelsWithoutSight: Set<String> = []
+
+    /// One cloud answer, with attachments in the form the model can use.
+    private func phoneCloudAnswer(providerID: String, model: String, key: String, messages: [LocalChatMessage], system: String?,
+                                  looks: () async -> [String: String], onText: @escaping @MainActor (String) -> Void) async throws -> String {
+        guard messages.contains(where: { $0.attachments != nil }) else {
+            return try await Self.phoneCloudReply(providerID: providerID, model: model, key: key, messages: messages, system: system, onText: onText)
+        }
+        let name = providerID + ":" + model
+        let bytes = PhoneAttachmentAccess.cloudBytes
+        // The hosted chat takes text only.
+        let mayRefuse = providerID != HostedChat.providerID && !phoneModelsWithoutSight.contains(name) && !PhoneAttachmentStore.newestPictures(messages).isEmpty
+        if mayRefuse {
+            do {
+                return try await Self.phoneCloudReply(providerID: providerID, model: model, key: key,
+                    messages: await PhoneAttachmentAccess.attached(messages, seesPictures: true, bytes: bytes), system: system, onText: onText)
+            } catch where PhoneAPIClient.isRefusal(error) { /* The same account is asked once more, in words. */ }
+        }
+        let reply = try await Self.phoneCloudReply(providerID: providerID, model: model, key: key,
+            messages: await PhoneAttachmentAccess.attached(messages, seesPictures: false, bytes: bytes, looks: await looks()), system: system, onText: onText)
+        if mayRefuse { phoneModelsWithoutSight.insert(name) }
+        return reply
+    }
+
+    private func sendPhoneMessage(_ text: String, attachments: [LocalChatAttachment] = [], threadID: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, phoneTurns[threadID] == nil else { return false }
+        guard !trimmed.isEmpty || !attachments.isEmpty, phoneTurns[threadID] == nil else { return false }
         phoneCapabilities.load()
         if let error = phoneCapabilities.error { actionError = error; return false }
-        if let listing = PhoneAgent.skillListing(trimmed, skills: phoneCapabilities.skills) {
+        if attachments.isEmpty, let listing = PhoneAgent.skillListing(trimmed, skills: phoneCapabilities.skills)
+            ?? PhoneAgent.computerOnlyCommandReply(trimmed) {
             guard phoneWorkspace?.thread(threadID, account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts) != nil else { return false }
             return editPhoneWorkspace { workspace in
                 workspace.append(.init(role: .user, text: trimmed), to: threadID, account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts)
@@ -382,7 +558,7 @@ final class Session {
             target.threadId = threadID
             guard choosePhoneClass(mode.kind == "tier" ? nil : mode.modelClass, for: target) else { return false }
         }
-        guard !trimmed.isEmpty, phoneTurns[threadID] == nil,
+        guard phoneTurns[threadID] == nil,
               let thread = phoneWorkspace?.thread(threadID, account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts) else { return false }
         let key: String?
         let selectedAccount = phoneProviderAccounts.first { $0.scope == thread.accountScope && ($0.id == thread.cloudAccountID || thread.cloudAccountID == nil) }
@@ -393,7 +569,7 @@ final class Session {
                 guard let selectedAccount else { throw PhoneAPIClient.Failure.signIn }
                 let saved = try phoneCredential(selectedAccount)
                 key = saved
-                _ = try PhoneAPIClient.request(providerID: providerID, model: thread.model, key: saved, messages: thread.log.messages + [.init(role: .user, text: trimmed)])
+                if providerID != HostedChat.providerID { _ = try PhoneAPIClient.request(providerID: providerID, model: thread.model, key: saved, messages: thread.log.messages + [.init(role: .user, text: trimmed)]) }
             } else {
                 key = nil
                 guard thread.model != "apple" || onDeviceEnabled else {
@@ -402,7 +578,8 @@ final class Session {
                 }
             }
         } catch { actionError = error.localizedDescription; return false }
-        let message = LocalChatMessage(role: .user, text: trimmed)
+        let message = LocalChatMessage(role: .user, text: trimmed, attachments: attachments)
+        let question = trimmed.isEmpty ? "The person sent the attachment without a question. Say briefly what it is, then offer a useful next step." : trimmed
         guard editPhoneWorkspace({ workspace in
             workspace.append(message, to: threadID, account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts)
             workspace.update(threadID, account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts) { $0.draft = "" }
@@ -425,6 +602,7 @@ final class Session {
                 if self.phoneGeneration == generation, self.phoneTurnIDs[threadID] == turnID {
                     self.phoneTurnIDs[threadID] = nil
                     self.phoneTurns[threadID] = nil
+                    self.phoneProgress[threadID] = nil
                     self.endPhoneTurnHold(threadID)
                     self.publishPhoneWorkspace()
                 }
@@ -432,23 +610,35 @@ final class Session {
             do {
                 let reply: String
                 self.phoneCapabilities.load()
+                let past = LocalChatLog.forModel(thread.log.messages)
+                let asked = { (text: String) in var last = message; last.text = text; return past + [last] }
+                var looked: [String: String]?
+                let looks = { [weak self] () async -> [String: String] in
+                    if let looked { return looked }
+                    if !PhoneAttachmentStore.newestPictures(past + [message]).isEmpty { self?.phoneProgress[threadID] = String(localized: "Looking at the picture") }
+                    let found = await PhoneAttachmentAccess.look(at: past + [message], question: question)
+                    if let self, self.phoneTurnIDs[threadID] == turnID { self.phoneProgress[threadID] = nil }
+                    looked = found
+                    return found
+                }
                 let addonInstructions = self.phoneCapabilities.addonInstructions
-                let hasCapabilities = self.phoneCapabilities.hasCapabilities
+                let chibis = PhoneLocalTool.chibis(self.computerChibis(patience: .seconds(60)), question: question)
+                let hasCapabilities = self.phoneCapabilities.hasCapabilities || !chibis.isEmpty || (key != nil && self.phoneCapabilities.webSearchOn)
                     || trimmed.hasPrefix("/skill")
-                if hasCapabilities {
-                    reply = try await self.phoneCapabilities.run(question: trimmed, promptLimit: key == nil ? 8000 : 64 * 1024,
-                                                                  instructions: key == nil ? nil : addonInstructions, stillAuthorized: {
+                // A model on this iPhone has room for the attachment or for tools, not both.
+                if hasCapabilities, key != nil || (past.suffix(5) + [message]).allSatisfy({ $0.attachments == nil }) {
+                    reply = try await self.phoneCapabilities.run(question: question, promptLimit: key == nil ? 8000 : 64 * 1024,
+                                                                  instructions: key == nil ? nil : addonInstructions, local: chibis, web: key != nil, stillAuthorized: {
                         self.isPhoneWorkspace && self.phoneGeneration == generation && self.phoneTurnIDs[threadID] == turnID
                     }, model: { prompt in
                         if let key {
                             // Add-ons already sit in the tool prompt. A reply that opens with "{" may be a
                             // tool request, so only prose streams to the screen.
-                            return try await PhoneAPIClient().reply(providerID: providerID, model: thread.model, key: key,
-                                messages: thread.log.messages + [.init(role: .user, text: prompt)],
-                                system: PhoneChatInstructions.system()) { [weak self] text in
+                            return try await self.phoneCloudAnswer(providerID: providerID, model: thread.model, key: key,
+                                messages: asked(prompt), system: self.phoneSystemPrompt(), looks: looks) { [weak self] text in
                                 guard let self, self.phoneGeneration == generation, self.phoneTurnIDs[threadID] == turnID,
-                                      !text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{") else { return }
-                                updates.append(text)
+                                      case let prose = PhoneAgent.prose(text), !prose.isEmpty else { return }
+                                updates.append(prose)
                             }
                         }
                         guard prompt.count <= 8000 else { throw PhoneAgentError.tooLarge }
@@ -457,23 +647,28 @@ final class Session {
                         }
                         guard let model = DownloadableModel.catalog.first(where: { $0.id == thread.model }) else { throw DownloadedModelError.notInstalled }
                         return try await self.downloadedModels.respond(model: model, question: prompt, turns: thread.log.turns)
-                    }, event: { [weak self] text in
+                    }, working: { [weak self] text in
                         guard let self, self.phoneGeneration == generation, self.phoneTurnIDs[threadID] == turnID else { return }
-                        updates.append(text)
+                        self.phoneProgress[threadID] = text
                     })
                 } else if let key {
                     // The account was checked before sending; the workspace
                     // itself refuses writes for a thread whose account changed.
-                    reply = try await PhoneAPIClient().reply(providerID: providerID, model: thread.model, key: key, messages: thread.log.messages + [message],
-                                                             system: PhoneChatInstructions.system(addons: addonInstructions)) { [weak self] text in
+                    reply = try await self.phoneCloudAnswer(providerID: providerID, model: thread.model, key: key, messages: asked(question),
+                                                            system: self.phoneSystemPrompt(addons: addonInstructions), looks: looks) { [weak self] text in
                         guard let self, self.phoneGeneration == generation, self.phoneTurnIDs[threadID] == turnID else { return }
                         updates.append(text)
                     }
-                } else if thread.model == "apple" {
-                    reply = try await self.onDevice.run(.standaloneAnswer(question: trimmed), transcript: thread.log.turns)
-                } else if let model = DownloadableModel.catalog.first(where: { $0.id == thread.model }) {
-                    reply = try await self.downloadedModels.respond(model: model, question: trimmed, turns: thread.log.turns)
-                } else { throw DownloadedModelError.notInstalled }
+                } else {
+                    let all = await PhoneAttachmentAccess.attached(asked(question), seesPictures: false, bytes: PhoneAttachmentAccess.onDeviceBytes, looks: await looks())
+                    let turns = LocalChatLog(messages: Array(all.dropLast())).turns
+                    let words = all.last?.modelText ?? question
+                    if thread.model == "apple" {
+                        reply = try await self.onDevice.run(.standaloneAnswer(question: words), transcript: turns)
+                    } else if let model = DownloadableModel.catalog.first(where: { $0.id == thread.model }) {
+                        reply = try await self.downloadedModels.respond(model: model, question: words, turns: turns)
+                    } else { throw DownloadedModelError.notInstalled }
+                }
                 guard !Task.isCancelled, self.isPhoneWorkspace, self.phoneGeneration == generation, self.phoneTurnIDs[threadID] == turnID else { return }
                 updates.flush()
                 self.editPhoneWorkspace { $0.append(.init(role: .assistant, text: reply), to: threadID, account: account, authorizedAccounts: authorizedAccounts) }
@@ -816,7 +1011,16 @@ final class Session {
         }
 #endif
         restore()
+        // Open on whichever device was used last. RootView keeps the same
+        // key; activating here, before the first `connect()`, means a launch
+        // on This iPhone never opens a computer stream behind the phone's
+        // chats. A missing key means This iPhone, RootView's default too.
+        if Self.lastWorkspaceWasPhone(), !pairingRequested { activatePhoneWorkspace() }
         Task { await refreshNotificationAuthorization() }
+    }
+
+    static func lastWorkspaceWasPhone(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: DeviceSwitcher.lastWorkspaceIsPhoneKey) as? Bool ?? true
     }
 
     /// Rebuild the selected connection at launch, migrating the previous
@@ -1125,7 +1329,12 @@ final class Session {
             let client = CompanionClient(connection: forgotten, token: token)
             Task.detached { try? await client.logout() }
         }
-        if wasActive { stopActiveRuntime() }
+        // On This iPhone the computer runtime is already stopped and `state`
+        // holds the phone's chats. Forgetting a computer from the Devices
+        // sheet must not wipe that state or reconnect another computer:
+        // that was the "This iPhone reverts" bug.
+        let onPhone = isPhoneWorkspace
+        if wasActive, !onPhone { stopActiveRuntime() }
         preparedPhoneCredentials = preparedPhoneCredentials.filter { $0.value.connectionID != id }
         Keychain.remove(id)
         registry.remove(id: id)
@@ -1133,6 +1342,18 @@ final class Session {
         connections = registry.connections
         outbox.removeAll(connectionID: id)
         saveOutbox()
+        if onPhone {
+            if phonePreviousConnection?.id == id {
+                phonePreviousConnection = nil
+                phonePreviousState = nil
+            }
+            if connections.isEmpty {
+                UserDefaults.standard.removeObject(
+                    forKey: CompanionOnboardingPreferences.pendingNotificationOnboardingKey
+                )
+            }
+            return
+        }
         guard wasActive else { return }
 
         connection = nil
@@ -1244,6 +1465,7 @@ final class Session {
 
     /// Called when the app comes to the front, and once at launch.
     func connect() {
+        showPocketChibiTalk()
         guard !isPhoneWorkspace else { return }
         isBackgrounded = false
         Task { await refreshOnDeviceAvailability() }
@@ -1819,7 +2041,8 @@ final class Session {
     // is a phone that disagrees with the laptop.
 
     func send(_ text: String, to chat: Chat) async {
-        if isPhoneWorkspace { _ = sendPhoneMessage(text, attachments: [], threadID: chat.threadId); return }
+        if await answerTimer(text, to: chat) != nil { return }
+        if isPhoneWorkspace { _ = sendPhoneMessage(text, threadID: chat.threadId); return }
         let connectionID = client?.connection.id
         var receipt: SendReceipt?
         await perform {
@@ -1843,9 +2066,11 @@ final class Session {
         text: String,
         attachments: [PendingMessageAttachment],
         to chat: Chat,
-        replyToId: String? = nil
+        replyToId: String? = nil,
+        followUp: BusyFollowUp? = nil
     ) async -> Bool {
-        if isPhoneWorkspace { return sendPhoneMessage(text, attachments: attachments, threadID: chat.threadId) }
+        if await answerTimer(text, hasAttachments: !attachments.isEmpty, to: chat) != nil { return true }
+        if isPhoneWorkspace { return await sendPhoneMessage(text, attaching: attachments, threadID: chat.threadId) }
         guard let client else {
             actionError = "This computer is offline."
             return false
@@ -1894,45 +2119,14 @@ final class Session {
             let sendID = attachmentSendIDs[draftKey] ?? UUID().uuidString
             attachmentSendIDs[draftKey] = sendID
 
-            var uploaded: [SharedAttachmentReference] = []
-            uploaded.reserveCapacity(attachments.count)
-            for attachment in attachments {
-                try Task.checkCancellation()
-                let mime = AttachmentPolicy.normalizedMIME(attachment.mime)
-                switch attachment.kind {
-                case .image:
-                    let path = try await client.uploadImage(
-                        data: attachment.data,
-                        mime: mime,
-                        uploadId: attachment.id.uuidString
-                    )
-                    uploaded.append(SharedAttachmentReference(
-                        path: path,
-                        kind: .image,
-                        displayName: attachment.name
-                    ))
-                case .file:
-                    let file = try await client.uploadFile(
-                        data: attachment.data,
-                        name: attachment.name,
-                        mime: mime,
-                        uploadId: attachment.id.uuidString
-                    )
-                    uploaded.append(SharedAttachmentReference(
-                        path: file.path,
-                        kind: .file,
-                        displayName: file.name
-                    ))
-                }
-            }
-
+            let uploaded = try await Self.upload(attachments, with: client)
             let message = SharedMessageComposer.compose(
                 instruction: text,
                 text: [],
                 urls: [],
                 attachments: uploaded
             )
-            let receipt = try await client.send(text: message, to: destination, sendId: sendID, replyToId: replyToId)
+            let receipt = try await client.send(text: message, to: destination, sendId: sendID, replyToId: replyToId, followUp: followUp)
             // The send succeeded on the computer it was addressed to, so the
             // draft clears either way. Its queue row belongs to that computer,
             // and must not be drawn on one selected mid-upload.
@@ -2033,6 +2227,19 @@ final class Session {
         let question: String
         var answer: String?
         var error: String?
+        /// A timer, alarm or reminder, answered by rules and not by a model.
+        var isTimer = false
+    }
+
+    /// Timers, alarms and reminders are set on this iPhone, also with no
+    /// computer or internet. Nil when the message should be sent as usual.
+    /// Only the newest note stays, and it leaves when the chat moves on.
+    func answerTimer(_ text: String, hasAttachments: Bool = false, to chat: Chat) async -> String? {
+        localAnswers[chat.threadId]?.removeAll(where: \.isTimer)
+        guard case .bot = chat, !hasAttachments,
+              let reply = await PhoneTimerCenter.shared.answer(text, alone: isPhoneWorkspace) else { return nil }
+        localAnswers[chat.threadId, default: []].append(LocalAnswer(question: text, answer: reply, isTimer: true))
+        return reply
     }
 
     var onDeviceEnabled: Bool {
@@ -2232,8 +2439,9 @@ final class Session {
 
     /// Steer: deliver held messages into the turn that is running now. The
     /// computer folds them in when the engine supports it; otherwise (or when
-    /// the words carry an attachment) the running turn is stopped so the held
-    /// messages run next. Rows clear only on the computer's word.
+    /// the words carry an attachment) they stay queued and run after the
+    /// current turn. Steer never stops the running turn: only the explicit
+    /// Stop control interrupts. Rows clear only on the computer's word.
     func steerQueued(_ sends: [QueuedSend], threadId: String, in chat: Chat) async {
         guard !isPhoneWorkspace, let head = sends.first else { return }
         let connectionID = client?.connection.id
@@ -2241,12 +2449,6 @@ final class Session {
         switch chat {
         case let .bot(bot): destination = .bot(id: bot.id, threadId: threadId)
         case let .room(room): destination = .room(id: room.id, threadId: threadId)
-        }
-        // An engine known not to take words mid-turn skips the round trip and
-        // stops the turn, exactly as the desktop's Steer does for it.
-        if liveSteerCapability(for: chat) == false {
-            await interruptForSteer(chat, threadId: threadId)
-            return
         }
         var outcome: CompanionClient.QueueSteerOutcome?
         await perform { outcome = try await $0.steerQueued(queueId: head.queueId, to: destination) }
@@ -2257,16 +2459,8 @@ final class Session {
         case .gone:
             state.consumeQueued(queueId: head.queueId, threadId: threadId)
         case .refused:
-            await interruptForSteer(chat, threadId: threadId)
-        }
-    }
-
-    private func interruptForSteer(_ chat: Chat, threadId: String) async {
-        await perform {
-            switch chat {
-            case let .bot(bot): try await $0.interrupt(botId: bot.id, threadId: threadId)
-            case let .room(room): try await $0.interrupt(roomId: room.id, threadId: threadId)
-            }
+            // Kept queued by the computer; it runs when this turn finishes.
+            break
         }
     }
 
@@ -2314,6 +2508,15 @@ final class Session {
         path: String,
         cacheResult: Bool = false
     ) async throws -> DownloadedFile {
+        if isPhoneWorkspace {
+            let found = phoneWorkspace?.thread(threadId, account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts)?
+                .log.messages.first { $0.id == messageId }?.attachments?.first { $0.path == path }
+            let store = PhoneAttachmentAccess.store
+            // A thumbnail needs only the smaller picture.
+            let small = cacheResult ? found.flatMap(store.picture) : nil
+            guard let found, let data = small ?? store.data(found) else { throw APIError.transport("This file is no longer on this iPhone.") }
+            return DownloadedFile(data: data, filename: found.name, contentType: small == nil ? found.mime : "image/jpeg")
+        }
         guard let client else {
             throw APIError.transport("This computer is offline.")
         }
@@ -3065,7 +3268,7 @@ final class Session {
             phoneTurnIDs[task.threadId] = nil
             guard editPhoneWorkspace({ workspace in
                 _ = workspace.remove(task.threadId, account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts)
-                if workspace.visibleThreads(account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts).isEmpty { workspace.create() }
+                if workspace.visibleThreads(account: phoneAccount, authorizedAccounts: phoneAuthorizedAccounts).isEmpty { createDefaultPhoneThread(in: &workspace) }
             }) else { return nil }
             return state.bot(bot.id)
         }
@@ -3219,9 +3422,27 @@ final class Session {
         return result
     }
 
+    func remoteMarketplace(connectionID: String, action: RemoteMarketplaceAction = .load) async throws -> RemoteMarketplace {
+        guard let client, !isPhoneWorkspace, canAdminister, connection?.id == connectionID else { throw APIError.badURL }
+        let result = try await client.remoteMarketplace(action)
+        guard !Task.isCancelled, connection?.id == connectionID, !isPhoneWorkspace else { throw CancellationError() }
+        return result
+    }
+
     func workModeSettings(allowed: [String]? = nil) async throws -> WorkModeSettings {
         guard let client, !isPhoneWorkspace else { throw APIError.badURL }
         return try await client.workModeSettings(allowed: allowed)
+    }
+
+    /// "Allow free models" (the desktop's same setting), then the class menu again.
+    func setIncludeFree(_ includeFree: Bool, for bot: Bot) async {
+        guard let client, !isPhoneWorkspace, canAdminister else { return }
+        do {
+            try await client.setIncludeFree(includeFree)
+            await loadClassChoices(for: bot)
+        } catch {
+            actionError = error.localizedDescription
+        }
     }
 
     func setModelClass(_ modelClass: ModelClass?, updateBotDefault: Bool, for bot: Bot) async {
@@ -3417,6 +3638,25 @@ final class Session {
         }
     }
 
+    /// Save attachments on the computer, where a message names them.
+    private static func upload(_ attachments: [PendingMessageAttachment], with client: CompanionClient) async throws -> [SharedAttachmentReference] {
+        var uploaded: [SharedAttachmentReference] = []
+        uploaded.reserveCapacity(attachments.count)
+        for attachment in attachments {
+            try Task.checkCancellation()
+            let mime = AttachmentPolicy.normalizedMIME(attachment.mime)
+            switch attachment.kind {
+            case .image:
+                let path = try await client.uploadImage(data: attachment.data, mime: mime, uploadId: attachment.id.uuidString)
+                uploaded.append(SharedAttachmentReference(path: path, kind: .image, displayName: attachment.name))
+            case .file:
+                let file = try await client.uploadFile(data: attachment.data, name: attachment.name, mime: mime, uploadId: attachment.id.uuidString)
+                uploaded.append(SharedAttachmentReference(path: file.path, kind: .file, displayName: file.name))
+            }
+        }
+        return uploaded
+    }
+
     // MARK: - Team Rooms (through the paired computer)
 
     func loadTeamRooms() async -> TeamRoomsList? {
@@ -3438,10 +3678,41 @@ final class Session {
         catch { actionError = error.localizedDescription; return nil }
     }
 
-    func postTeamRoom(_ id: String, body: String) async -> Bool {
+    /// `clientMsgId` stays the same across retries of one draft, so a reply
+    /// lost on the way back never posts it twice.
+    func postTeamRoom(_ id: String, body: String, attachments: [PendingMessageAttachment] = [], clientMsgId: String = UUID().uuidString) async -> Bool {
         guard let client else { return false }
-        do { try await client.postTeamRoomMessage(id: id, body: body); return true }
-        catch { actionError = error.localizedDescription; return false }
+        do {
+            let uploaded = try await Self.upload(attachments, with: client)
+            let message = uploaded.isEmpty ? body : SharedMessageComposer.compose(instruction: body, text: [], urls: [], attachments: uploaded)
+            try await client.postTeamRoomMessage(id: id, body: message, clientMsgId: clientMsgId)
+            return true
+        } catch { actionError = error.localizedDescription; return false }
+    }
+
+    /// A room file's bytes. Pictures stay cached while the room is read.
+    func teamRoomFile(roomId: String, file: TeamRoomFile) async throws -> DownloadedFile {
+        guard let client else { throw APIError.transport("This computer is offline.") }
+        let key = "team-room\u{1F}\(roomId)\u{1F}\(file.id)" as NSString
+        if let cached = attachmentCache.object(forKey: key) { return cached.value }
+        let generation = attachmentCacheGeneration
+        let download = try await client.teamRoomFile(roomId: roomId, file: file)
+        try Task.checkCancellation()
+        guard generation == attachmentCacheGeneration else { throw CancellationError() }
+        if file.isPicture { attachmentCache.setObject(CachedAttachmentDownload(download), forKey: key, cost: download.data.count) }
+        return download
+    }
+
+    /// A room file in the protected preview folder, to open, share or save.
+    func previewTeamRoomFile(roomId: String, file: TeamRoomFile) async -> FilePreviewItem? {
+        do {
+            let download = try await teamRoomFile(roomId: roomId, file: file)
+            let stored = try await Task.detached(priority: .userInitiated) {
+                try Self.materializePreview(download: download, filename: download.filename)
+            }.value
+            return FilePreviewItem(downloaded: stored)
+        } catch is CancellationError { return nil }
+        catch { actionError = error.localizedDescription; return nil }
     }
 
     func markTeamRoomRead(_ id: String) async {
@@ -3593,7 +3864,7 @@ final class Session {
         guard isPhoneWorkspace, let chibi = state.bot("iphone-chibi"),
               let bot = await createTask(for: chibi, title: nil) else { return }
         notificationChat = .bot(bot)
-        if talking { voice.start(session: self, bot: bot) }
+        if talking { voice.start(session: self, bot: bot, requiresComputer: false) }
     }
 
     // MARK: - Thread chips
@@ -3832,5 +4103,42 @@ final class Session {
             if !quietly { actionError = error.localizedDescription }
         }
         return false
+    }
+
+    // MARK: - Gemini Live Full-Duplex Voice
+
+    func geminiLiveStatus() async throws -> GeminiLiveStatus {
+        guard let client else { throw APIError.transport("Not connected to a remote Atomic computer.") }
+        return try await client.geminiLiveStatus()
+    }
+
+    func createGeminiLiveSession(
+        botId: String,
+        model: String? = nil,
+        voice: String? = nil,
+        language: String? = nil
+    ) async throws -> GeminiLiveSession {
+        guard let client else { throw APIError.transport("Not connected to a remote Atomic computer.") }
+        return try await client.createGeminiLiveSession(botId: botId, model: model, voice: voice, language: language)
+    }
+
+    func revokeGeminiLiveSession(interactionId: String, authToken: String) async throws {
+        guard let client else { return }
+        try await client.revokeGeminiLiveSession(interactionId: interactionId, authToken: authToken)
+    }
+
+    func delegateGeminiLive(botId: String, request: String) async throws -> GeminiLiveDelegation {
+        guard let client else { throw APIError.transport("Not connected to a remote Atomic computer.") }
+        return try await client.delegateGeminiLive(botId: botId, request: request)
+    }
+
+    func pollGeminiLiveDelegation(id: String) async throws -> GeminiLiveDelegation {
+        guard let client else { throw APIError.transport("Not connected to a remote Atomic computer.") }
+        return try await client.pollGeminiLiveDelegation(id: id)
+    }
+
+    func controlGeminiLive(botId: String, action: String) async throws -> GeminiLiveControlResponse {
+        guard let client else { throw APIError.transport("Not connected to a remote Atomic computer.") }
+        return try await client.controlGeminiLive(botId: botId, action: action)
     }
 }

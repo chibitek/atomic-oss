@@ -6,7 +6,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Download, FolderOpen, Loader2, Search } from "lucide-react";
 
-import { cn } from "@/lib/cn";
+import { cn, FULL_NAME_CLASS } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { Routine } from "@/lib/routines";
@@ -827,7 +827,7 @@ function Row({ name, checked, already, disabled, onToggle, badges, detail, extra
       />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate text-[13px] font-medium text-ink">{name}</span>
+          <span className={cn(FULL_NAME_CLASS, "text-[13px] font-medium text-ink")} data-mcp-name>{name}</span>
           {already && <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10.5px] text-success">{t("grokImport.alreadyImported")}</span>}
           {badges.map((badge) => (
             <span key={badge} className="rounded-full bg-raised px-2 py-0.5 text-[10.5px] text-ink-secondary">{badge}</span>

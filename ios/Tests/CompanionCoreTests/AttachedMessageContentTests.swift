@@ -22,6 +22,16 @@ final class AttachedMessageContentTests: XCTestCase {
         ])
     }
 
+    func testShowsWhatWasPointedAtInsteadOfItsBlock() {
+        let parsed = AttachedMessageContent.parse(
+            "What is this?\n\n<pointed-screen label=\"a spot in Safari\">\nfor the bot\n</pointed-screen>\n\n<attached-image path=\"/tmp/p.jpg\" />"
+        )
+        XCTAssertEqual(parsed.text, "What is this?\n\n[a spot in Safari]")
+        XCTAssertEqual(parsed.attachments.map(\.name), ["p.jpg"])
+        let open = "<pointed-screen label=\"x\">\nhello"
+        XCTAssertEqual(AttachedMessageContent.parse(open).text, open)
+    }
+
     func testFallsBackToBasenameForOlderFileTags() {
         let parsed = AttachedMessageContent.parse(
             #"<attached-file path="C:\Users\Maus\brief.docx" />"#

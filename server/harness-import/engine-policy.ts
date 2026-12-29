@@ -108,8 +108,8 @@ export const paidCandidate = (candidate: EngineCandidate) => {
 };
 
 /** A provider account added as a permanent free tier (shared/
- * provider-accounts.ts, billing: "free"): the last-resort band in
- * resolveLadder, never the subscription or key band. */
+ * provider-accounts.ts, billing: "free"): its own band in resolveLadder,
+ * after subscriptions and before keys, when "Allow free models" is on. */
 export const freeCandidate = (candidate: EngineCandidate) => candidate.billing === "free";
 
 // ── billing per model, on engines that run many providers ────────────────
@@ -162,6 +162,16 @@ export function modelBilling(candidate: Parameters<typeof modelProvider>[0], mod
 /** This model on this engine is billed per token, though the engine is not. */
 export const perTokenModel = (candidate: Parameters<typeof modelProvider>[0], model: string | undefined) =>
   Boolean(model) && modelBilling(candidate, model!) === "payPerUse";
+
+/** The model an engine runs when a step names none: its default. Codex takes
+ * its default from the person's own config.toml, which can point at another
+ * host (`ollama-launch::glm-5.3-flash:cloud`, 2026-12-23): a step that asks
+ * for the ChatGPT account then takes the account's first own model. */
+export function accountModel(candidate: Pick<EngineCandidate, "driverKind" | "models">): string | undefined {
+  const own = candidate.models.default || undefined;
+  if (candidate.driverKind !== "codex" || !own?.includes("::")) return own;
+  return candidate.models.options.find((option) => !option.id.includes("::"))?.id ?? own;
+}
 
 /** A model this machine serves: a local host's model (Ollama, LM Studio, ...)
  * picked on any engine, or a local provider on a multi-provider engine. */

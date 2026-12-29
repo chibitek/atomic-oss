@@ -57,6 +57,8 @@ export function gateServer(input: {
   /** node flags the harness spawns its own helpers with */
   nodeEnv?: Record<string, string>;
   execPath?: string;
+  /** The driver owns bounded catalog recovery; expose failure instead of an empty fallback. */
+  catalogRecovery?: boolean;
 }): { command: string; args: string[]; env: Record<string, string> } | null {
   const { name, server, budget } = input;
   if (budget <= 0) return null;
@@ -74,6 +76,7 @@ export function gateServer(input: {
       OMB_GATE_BUDGET: String(budget),
       OMB_GATE_AUTH_DIR: mcpAuthSignalDir(),
       OMB_GATE_THREAD: input.threadId,
+      ...(input.catalogRecovery ? { OMB_GATE_CATALOG_RECOVERY: "1" } : {}),
     },
   };
 }

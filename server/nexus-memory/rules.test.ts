@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseSettings } from "../routes/nexus-memory.ts";
 import { buildSessionOutcome, extractLinks, extractNextSteps, promptText } from "./outcome.ts";
@@ -162,8 +162,9 @@ describe("turn files", () => {
       '<attached-file path="/data/attachments/b &amp; c.pdf" name="b" />',
     ].join("\n");
     expect(attachmentPaths(text, store)).toEqual([
-      { path: "/data/attachments/a.png", name: "a.png" },
-      { path: "/data/attachments/b & c.pdf", name: "b" },
+      // resolved, so a drive letter on Windows
+      { path: resolve("/data/attachments/a.png"), name: "a.png" },
+      { path: resolve("/data/attachments/b & c.pdf"), name: "b" },
     ]);
   });
 
@@ -176,7 +177,7 @@ describe("turn files", () => {
       { kind: "activity", turnId: "t", tool: { name: "Write", ok: false, input: "/w/bot/reports/failed.md" } },
       { kind: "activity", turnId: "t", tool: { name: "write_file", input: "/w/bot/src/app.ts" } },
     ];
-    expect(toolFilePaths(rows, "t", ["/w/bot"])).toEqual(["/w/bot/handoffs/h.md"]);
+    expect(toolFilePaths(rows, "t", ["/w/bot"])).toEqual([resolve("/w/bot/handoffs/h.md")]);
   });
 
   it("isInside resolves .. and refuses siblings", () => {

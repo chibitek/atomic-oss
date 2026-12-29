@@ -1,6 +1,4 @@
-// Hermes' gateway refuses session/new past 16 MCP servers ("Internal error:
-// invalid_params"); Atomic sent 17 to 22. The session now gets Atomic's own
-// servers and as many of the person's as fit, on session/new and session/load.
+// Both session/new and session/load must retain more than 16 MCP servers.
 import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,13 +12,38 @@ import { recordEvents } from "../../testing/events.ts";
 import type { AcpConfig } from "./core.ts";
 import { CustomAcpDriver } from "./custom.ts";
 import { HermesAgentDriver } from "./hermes.ts";
-import { limitMcpServers, mcpListBytes, sessionMcpServers } from "./mcp-limit.ts";
+import { engineLimitNotice, limitMcpServers, mcpListBytes, resetEngineLimitNotices, sessionMcpServers } from "./mcp-limit.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
 
 const named = (...names: string[]) => names.map((name) => ({ name, command: "node", args: [] as string[], env: [] as Array<{ name: string; value: string }> }));
 const OWN = ["agents", "atomic_accounts", "browser", "computer"];
 const custom = (count: number) => Array.from({ length: count }, (_, index) => `s${String(index + 1).padStart(2, "0")}`);
+
+describe("engineLimitNotice", () => {
+  const support = { driverKind: "limitNoticeTest", displayName: "Limit Notice Test", mcpServerLimit: { count: 5 } };
+  afterEach(() => resetEngineLimitNotices());
+
+  it("tells Settings which servers an engine left out, and why, instead of leaving them looking broken", () => {
+    const servers = named(...OWN, "first", "second", "third");
+    sessionMcpServers(support, servers, () => {});
+    expect(engineLimitNotice("first")).toBeUndefined();
+    const note = engineLimitNotice("second");
+    expect(note).toContain("Bots on Limit Notice Test leave this server out");
+    expect(note).toContain("takes at most 5 MCP servers per session");
+    expect(note).toContain("Settings > Marketplace");
+    expect(engineLimitNotice("third")).toBe(note);
+    expect(engineLimitNotice("agents")).toBeUndefined();
+  });
+
+  it("clears once the next session fits, and ignores a note nobody refreshed for half a day", () => {
+    sessionMcpServers(support, named(...OWN, "first", "second"), () => {});
+    expect(engineLimitNotice("second")).toBeDefined();
+    expect(engineLimitNotice("second", Date.now() + 13 * 60 * 60_000)).toBeUndefined();
+    sessionMcpServers(support, named(...OWN, "first"), () => {});
+    expect(engineLimitNotice("second")).toBeUndefined();
+  });
+});
 
 describe("limitMcpServers", () => {
   it("sends everything to an engine with no limit", () => {
@@ -86,7 +109,7 @@ describe("ACP session MCP servers (fake CLI)", () => {
     accounts: { ...stdio("accounts"), readOnlyTools: [], askTools: [] },
     browser: stdio("browser"),
     localComputer: stdio("computer"),
-    custom: Object.fromEntries(custom(18).map((name) => [name, stdio(name)])),
+    custom: Object.fromEntries(custom(21).map((name) => [name, stdio(name)])),
   });
   const run = async (driver: ProviderDriver<AcpConfig>, turn: Partial<SendTurnInput> = {}) => {
     const dump = join(scratch, "dump.json");
@@ -120,22 +143,31 @@ describe("ACP session MCP servers (fake CLI)", () => {
     await removeTempDir(scratch);
   });
 
-  it("sends Hermes 16 servers on session/new and on session/load, and logs the ones left out", async () => {
+  it("sends all 21 custom servers to Hermes on session/new and session/load", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const fresh = await run(HermesAgentDriver);
     expect(fresh.methods).toContain("session/new");
-    expect(fresh.sent).toEqual([...OWN, ...custom(12)]);
+    expect(fresh.sent).toEqual([...OWN, ...custom(21)]);
     const lines = logged.mock.calls.map((call) => String(call[0])).filter((line) => line.startsWith("[hermesAgent]"));
-    expect(lines).toEqual([`[hermesAgent] Hermes takes at most 16 MCP servers per session (56000 bytes): left out ${custom(18).slice(12).join(", ")}`]);
+    expect(lines).toEqual([]);
 
     const resumed = await run(HermesAgentDriver, { resumeCursor: "fake-acp-session" });
     expect(resumed.methods).toContain("session/load");
     expect(resumed.methods).not.toContain("session/new");
-    expect(resumed.sent).toEqual([...OWN, ...custom(12)]);
+    expect(resumed.sent).toEqual([...OWN, ...custom(21)]);
+  });
+
+  it("keeps 64 servers and reports overflow without breaking the session", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { sent } = await run(HermesAgentDriver, {
+      integrations: { ...integrations(), custom: Object.fromEntries(custom(61).map((name) => [name, stdio(name)])) },
+    });
+    expect(sent).toEqual([...OWN, ...custom(60)]);
+    expect(logged.mock.calls.flat().join("\n")).toContain("left out s61");
   });
 
   it("still sends every server to an engine with no cap (Atomic Engine's build has none)", async () => {
     const { sent } = await run(CustomAcpDriver);
-    expect(sent).toEqual([...OWN, ...custom(18)]);
+    expect(sent).toEqual([...OWN, ...custom(21)]);
   });
 });

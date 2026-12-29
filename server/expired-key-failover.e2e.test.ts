@@ -122,6 +122,7 @@ posixOnly("expired OpenCode key and signed-out Codex during a resumed delegated 
     workerModeFile = join(home, "worker-mode");
     writeFileSync(openCodeModeFile, "opencode-key-expired");
     writeFileSync(join(dataDir, "config.json"), JSON.stringify({
+      features: { allBotCollaboration: true },
       instances: {
         // The fictional key is a test value: the fake never sends it anywhere.
         fakeOpenCode: { driver: "opencodeGo", displayName: "OpenCode", config: { cli: FAKE_ACP, fullAuto: true },
@@ -135,14 +136,15 @@ posixOnly("expired OpenCode key and signed-out Codex during a resumed delegated 
         fakeWorker: { driver: "grokAgent", displayName: "Worker engine", config: { cli: FAKE_ACP, fullAuto: true },
           environment: { FAKE_ACP_MODE: "echo-gated", FAKE_ACP_GATE_FILE: gateFile, FAKE_ACP_MODE_FILE: workerModeFile } },
       },
-      engineTiers: { ladders: { research: [{ engine: "opencodeGo", modelClass: "Reposado" }] } },
+      // Both dead engines come before a ready one, so the turn has to pass them.
+      engineTiers: { ladders: { research: ["opencodeGo", "codex", "claudeAgent"].map((engine) => ({ engine, modelClass: "Reposado" })) } },
     }));
     mkdirSync(join(home, ".grok"), { recursive: true });
     writeFileSync(join(home, ".grok", "auth.json"), "{}");
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: { ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: home, USERPROFILE: home, OMB_PORT: String(PORT),
-        OMB_MODEL_LEVELS_REFRESH: "0", OMB_ENGINE_PROBE_TICK_MS: "300" },
+        OMB_MODEL_LEVELS_REFRESH: "0", OMB_TEST_LOCAL_HOSTS: "{}", OMB_ENGINE_PROBE_TICK_MS: "300" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stderr!.on("data", (chunk) => (stderr += chunk));

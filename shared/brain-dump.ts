@@ -1,5 +1,5 @@
 // Brain dump to tasks (idea from a Claude Duet walkthrough, see
-// /Users/erick/workspace/briefs/ for the source notes). One pasted message
+// /Users/user/workspace/briefs/ for the source notes). One pasted message
 // splits into separate task lines, each scored against the team roster's own
 // keywords so it can be routed to the bot that already owns that ground.
 // Pure and dependency free, same shape as team-rooms.ts, so it can run

@@ -11,6 +11,7 @@ import type { ModelCatalog, ProviderErrorCode } from "../../contracts.ts";
 import { classifyEngineFailure } from "../../engine-failure.ts";
 import { execCli } from "../../procs.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
+import { grokAccount, withAccountIdentity } from "../account-identity.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
 /** Offline fallback only: the live list comes from `grok models`
@@ -356,4 +357,4 @@ const support: AcpSupport = {
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
 };
 
-export const GrokAgentDriver = createAcpDriver(support);
+export const GrokAgentDriver = withAccountIdentity(createAcpDriver(support), grokAccount);

@@ -168,3 +168,9 @@ export async function openPullRequest(
   const url = created.stdout.trim().split("\n").reverse().find((line) => /^https?:\/\//.test(line.trim()))?.trim() ?? created.stdout.trim();
   return { ok: true, url };
 }
+
+/** Idle provider processes must let go of a worktree before removal on Windows. */
+export async function removeReleasedThreadWorktree(entry: WorktreeEntry, adapters: ReadonlyArray<Pick<import("./contracts.ts").ProviderAdapter, "releaseThread">>) {
+  await Promise.all(adapters.map((adapter) => adapter.releaseThread?.(entry.threadId).catch(() => undefined)));
+  return removeThreadWorktree(entry);
+}

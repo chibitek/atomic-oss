@@ -156,10 +156,10 @@ export function recordDelegationReceipt(receipt: Omit<DelegationReceipt, "finish
   saveReceipts();
 }
 
-export function findDelegationReceipt(id: string): DelegationReceipt | null {
-  return receipts.find((receipt) => receipt.id === id) ?? null;
-}
+export const findDelegationReceipt = (id: string): DelegationReceipt | null =>
+  receipts.find((receipt) => receipt.id === id) ?? null;
 
+export const delegationReceipts = (): readonly DelegationReceipt[] => receipts;
 /** A still-queued task's routing info, or null once it dispatched/settled. */
 export function pendingDelegationInfo(
   id: string,

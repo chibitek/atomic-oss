@@ -1,4 +1,4 @@
-import type { CheckInData } from "./primary-bot.ts";
+import type { CheckInData } from "./primary-bot.ts"; import type { RelayBotWire } from "./nexus-relay.ts";
 /** The client-visible wire model: the exact shapes the server serializes
  * for tasks, bots, messages, and rooms. One home so the server records, the
  * desktop client, and (later) the mobile trees cannot drift apart.
@@ -11,7 +11,7 @@ import type { CheckInData } from "./primary-bot.ts";
  * as server-private. */
 import type { BotAddonOverrides } from "./addons.ts";
 import type { Repo, ThreadWorktree, WorktreeEntry } from "./repos.ts";
-import type { ApprovalMode, WorkModeWire } from "./approval-mode.ts";
+import type { ApprovalMode, ApprovalPick, WorkModeWire } from "./approval-mode.ts";
 import type { TurnDigest } from "./digest.ts";
 import type { BotAvatarCrop } from "./bot-avatar.ts";
 import type { MascotBodyId } from "./mascot-bodies.ts";
@@ -118,7 +118,7 @@ export interface GroupThreadUsage extends TaskUsage {
 /** One task = one conversation with its own context, thread and provider
  * session. Wire form: no resumeCursors or lastInstanceId — the harness's
  * own bookkeeping that no client has ever used. */
-export interface WireTask {
+export interface WireTask extends ApprovalPick {
   /** Latest successful response and the exact response the person reviewed. */
   readyResult?: { id: string; at: number };
   reviewedResultId?: string;
@@ -228,7 +228,7 @@ export interface InstalledPackageMetadata {
  * settlement receipts (lastProfileRequestId, lastTeamSetupReceipt); the
  * projected tasks are WireTask[] and avatarUrl is always present
  * (null when the bot has none). */
-export interface WireBot extends WorkModeWire {
+export interface WireBot extends WorkModeWire, RelayBotWire {
   waitingForTeammates?: boolean;
   id: string;
   /** The task selected in the UI; running turns keep their own thread id. */
@@ -428,7 +428,7 @@ export interface WireMessage {
   /** One idempotently updated status card for a routine run. */
   routineRun?: RoutineRunCardData;
   /** Terminal receipt for a bounded multi-bot channel goal. */
-  goalRun?: GroupGoalRunCardData;
+  goalRun?: GroupGoalRunCardData; /** A swarm's card (shared/swarm.ts), on a text message for the same reason as botInterview. */ swarm?: import("./swarm.ts").SwarmCardData;
   /** Chibi's "Set up your new bot" card (shared/bot-interview.ts). A text
    * message: a client that cannot draw the card shows its text instead. */
   botInterview?: BotInterviewCardData;
@@ -547,14 +547,14 @@ export interface OptionCardData {
   teamSetupRequest?: TeamSetupRequest;
   /** A durable learned-skill proposal. */
   skillRequest?: SkillRequestCardData;
-  /** A provider's structured question set. */
-  questionRequest?: QuestionRequestCardData;
+  /** A provider's structured question set; an Adobe app edit's plan and previews (shared/adobe-edit.ts). */
+  questionRequest?: QuestionRequestCardData; adobeEdit?: import("./adobe-edit.ts").AdobeEditCardData;
 }
 
-/** Where a Marketplace match comes from: an account built into Atomic
- * (Settings > Accounts), Atomic's featured official servers, the vendor's
+/** Where a Marketplace match comes from: a server the person already added,
+ * an account built into Atomic (Settings > Accounts), Atomic's featured official servers, the vendor's
  * connector in the person's Claude account, or nothing. Never community. */
-export type MarketplaceSource = "account" | "featured" | "claude" | "none";
+export type MarketplaceSource = "added" | "account" | "featured" | "claude" | "none";
 
 /** The card a bot's open_marketplace call leaves in the transcript. */
 export interface MarketplaceCardData {
@@ -562,7 +562,7 @@ export interface MarketplaceCardData {
   query: string;
   /** Display name: the matched entry's, or the query when nothing matched. */
   name: string;
-  /** account:<provider>, featured:<id> or claude:<id>. Absent with source none. */
+  /** added:<server name>, account:<provider>, featured:<id> or claude:<id>. Absent with source none. */
   serverId?: string;
   source: MarketplaceSource;
 }
@@ -677,7 +677,7 @@ export type ServerFrame =
   | { kind: "group.deleted"; groupId: string }
   /** Team Rooms changed (server/team-rooms/); the client refetches. */
   | { kind: "team-rooms"; roomId: string | null }
-  | { kind: "routine"; routine: Routine }
+  | { kind: "timers"; timers: import("./timers.ts").AtomicTimer[] } | { kind: "routine"; routine: Routine }
   | { kind: "routine.deleted"; routineId: string }
   | { kind: "routine.run"; run: RoutineRun }
   | { kind: "webhook"; webhook: WebhookTrigger }

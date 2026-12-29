@@ -121,7 +121,7 @@ const SPEND_WORDS = new Set([
 const SHELL_TOOL = /(?:^|_)(?:bash|shell|sh|zsh|terminal|exec|exec_command|run_terminal_cmd|run_shell_command|local_shell|command|execute)$/i;
 /** Anything that chains, substitutes or redirects: a prefix grant for
  * `git status` must not cover `git status; rm -rf ~`. */
-const SHELL_META = /[;&|`<>\n\r]|\$\(|\$\{/;
+export const SHELL_META = /[;&|`<>\n\r]|\$\(|\$\{/;
 
 /** The tool's own name: `mcp__server__tool` keeps its server, any case. */
 function toolKey(tool: string): string {

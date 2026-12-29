@@ -97,7 +97,7 @@ export function formatStamp(at: number, { now = Date.now(), locale = activeLocal
  * the server knows. */
 export function payPerUseBody(episode: PayPerUseEpisode, options?: WhenOptions): string {
   // The Private Bot's own notice asks first: its keys are used only after a yes.
-  const lead = episode.scope === "personal" ? t("payPerUse.personal.body") : t("payPerUse.body");
+  const lead = episode.scope !== "personal" ? t("payPerUse.body") : episode.company ? t("payPerUse.personal.companyBody") : t("payPerUse.personal.body");
   if (episode.resumesAt === undefined) return lead;
   const when = formatWhen(episode.resumesAt, options);
   const back = episode.resumesLabel ? t("payPerUse.backNamed", { engine: episode.resumesLabel, when }) : t("payPerUse.back", { when });
@@ -113,6 +113,7 @@ export function pauseLabel(episode: PayPerUseEpisode, options?: WhenOptions): st
  * and the words that ask before its own pay-per-use key is spent. */
 export function payPerUseScope(episode: PayPerUseEpisode): { base: string; title: string; keepGoing: string } {
   return episode.scope === "personal"
-    ? { base: "/api/personal-bot/pay-per-use", title: t("payPerUse.personal.title"), keepGoing: t("payPerUse.personal.keepGoing") }
+    ? { base: "/api/personal-bot/pay-per-use", title: t("payPerUse.personal.title"),
+      keepGoing: episode.company ? t("payPerUse.personal.companyKeepGoing") : t("payPerUse.personal.keepGoing") }
     : { base: "/api/engine-tiers/pay-per-use", title: t("payPerUse.title"), keepGoing: t("payPerUse.keepGoing") };
 }

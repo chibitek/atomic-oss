@@ -80,3 +80,75 @@ test("one assertion is taken while a hold is warranted and released when it is n
   assert.equal(hold.holding(), false);
   assert.deepEqual(calls.at(-1), ["stop", 3]);
 });
+
+test("an in-flight poll that resolves after stop() does not re-acquire powerSaveBlocker", async () => {
+  const calls = [];
+  let nextId = 1;
+  const started = new Set();
+  const blocker = {
+    start(type) { const id = nextId++; started.add(id); calls.push(["start", type, id]); return id; },
+    stop(id) { started.delete(id); calls.push(["stop", id]); },
+    isStarted: (id) => started.has(id),
+  };
+  let resolveFetch;
+  const hold = createRoutineWakeHold({
+    fetchStatus: () => new Promise((resolve) => { resolveFetch = resolve; }),
+    isOnBattery: () => false,
+    blocker,
+    settings: () => ({ keepAwake: true }),
+    log() {},
+    pollMs: 60_000,
+  });
+
+  hold.start();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(typeof resolveFetch, "function");
+  hold.stop();
+  assert.equal(hold.holding(), false);
+
+  resolveFetch({ hold: true, reason: "due", at: 99 });
+  await new Promise((r) => setImmediate(r));
+
+  assert.equal(hold.holding(), false);
+  assert.deepEqual(calls, []);
+  assert.equal(hold.state().reason, "stopped");
+});
+
+test("a stale poll from before stop() and restart does not clobber the restarted hold", async () => {
+  const calls = [];
+  let nextId = 1;
+  const started = new Set();
+  const blocker = {
+    start(type) { const id = nextId++; started.add(id); calls.push(["start", type, id]); return id; },
+    stop(id) { started.delete(id); calls.push(["stop", id]); },
+    isStarted: (id) => started.has(id),
+  };
+  const resolvers = [];
+  const hold = createRoutineWakeHold({
+    fetchStatus: () => new Promise((resolve) => { resolvers.push(resolve); }),
+    isOnBattery: () => false,
+    blocker,
+    settings: () => ({ keepAwake: true }),
+    log() {},
+    pollMs: 60_000,
+  });
+
+  hold.start();
+  await new Promise((r) => setImmediate(r));
+  hold.stop();
+  hold.start();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(resolvers.length, 2);
+
+  // Fresh poll says idle; stale first poll says due.
+  resolvers[1]({ hold: false });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(hold.holding(), false);
+
+  resolvers[0]({ hold: true, reason: "due", at: 100 });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(hold.holding(), false);
+  assert.deepEqual(calls, []);
+
+  hold.stop();
+});

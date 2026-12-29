@@ -146,13 +146,16 @@ public struct BotClassChoices: Decodable, Hashable, Sendable {
     public var options: [Option]
     /// Hosted workspaces choose models centrally: no class choice.
     public var disabled: Bool?
+    /// "Allow free models" (engineTiers.includeFree); nil from servers that predate it.
+    public var includeFree: Bool?
 
-    public init(tierClass: ModelClass, bot: EngineMode, thread: EngineMode? = nil, options: [Option], disabled: Bool? = nil) {
+    public init(tierClass: ModelClass, bot: EngineMode, thread: EngineMode? = nil, options: [Option], disabled: Bool? = nil, includeFree: Bool? = nil) {
         self.tierClass = tierClass
         self.bot = bot
         self.thread = thread
         self.options = options
         self.disabled = disabled
+        self.includeFree = includeFree
     }
 
     /// The mode the thread runs in: its own, else the bot's.

@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { separateTaskScope } from "./testing/task-scope.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
@@ -160,7 +161,7 @@ posixOnly("mid-turn steering e2e", () => {
       await waitFor(async () => (await getBot(created.id)).messages.some((m: any) => m.kind === "activity"), "the tool chip");
       let second: Awaited<ReturnType<typeof api>>;
       try {
-        second = await api("POST", `/api/bots/${created.id}/messages`, { text: "and also this" });
+        second = await api("POST", `/api/bots/${created.id}/messages`, { text: "and also this", followUp: "steer" });
       } finally {
         writeFileSync(steerFinishGate, "finish");
       }
@@ -247,7 +248,11 @@ posixOnly("mid-turn steering e2e", () => {
     const followUp = nativeRows
       .filter((row) => row.dir === "out" && row.source === "claude.sdk.message")
       .at(-1)?.msg;
-    expect(followUp.message.content).toEqual([
+    const separated = separateTaskScope(followUp.message.content) as {
+      delivery: Array<{ type: string; text?: string }>;
+      records: Array<Array<{ text: string }>>;
+    };
+    expect(separated.delivery.filter((block) => block.type === "image")).toEqual([
       {
         type: "image",
         source: { type: "base64", media_type: "image/png", data: "[image data: 12 base64 chars]" },
@@ -256,8 +261,17 @@ posixOnly("mid-turn steering e2e", () => {
         type: "image",
         source: { type: "base64", media_type: "image/png", data: "[image data: 16 base64 chars]" },
       },
-      { type: "text", text: "look at this\n\n\n\nand this\n\n" },
     ]);
+    const text = separated.delivery.find((block) => block.type === "text")?.text ?? "";
+    expect(text.replace(
+      /^<system-reminder>\nThis part of your instructions changed since you last saw it\.\n\nTask scope \(replaces any earlier copy\):\nTask scope from conversation user messages[^\n]*\n\[\]\n<\/system-reminder>\n\n/,
+      "",
+    )).toBe("look at this\n\n\n\nand this\n\n");
+    expect(separated.records.map((record) => record.map((entry) => entry.text))).toEqual([[
+      "first image task",
+      "look at this\n\n[Image attachment retained in the original message]",
+      "and this\n\n[Image attachment retained in the original message]",
+    ]]);
   }, 40_000);
 
   // Unskipped 2026-09-16: the first CI run on the PR head (bbed1455, run
@@ -283,6 +297,7 @@ posixOnly("mid-turn steering e2e", () => {
     // writable buffer, so the steer promise cannot acknowledge until the gate
     // opens; meanwhile the first turn is free to settle normally.
     const delayed = api("POST", `/api/bots/${created.id}/messages`, {
+      followUp: "steer",
       text: `delayed ownership check ${"x".repeat(900_000)}`,
       threadId: created.threadId,
     });
@@ -373,7 +388,7 @@ posixOnly("mid-turn steering e2e", () => {
       "the codex question card",
     );
 
-    const second = await api("POST", `/api/bots/${created.id}/messages`, { text: "and also this" });
+    const second = await api("POST", `/api/bots/${created.id}/messages`, { text: "and also this", followUp: "steer" });
     expect(second.status).toBe(202);
     expect(second.body.steered).toBe(true);
     const steered = (await getBot(created.id)).messages.find((m: any) => m.text === "and also this");
@@ -546,4 +561,52 @@ posixOnly("mid-turn steering e2e", () => {
     await api("POST", `/api/groups/${room.id}/interrupt`, {});
     await waitFor(async () => (await getGroup())?.working === false, "the drained room turn to settle");
   }, 40_000);
+
+  it("a mid-turn message without an explicit Steer queues and never stops the running turn; only Stop ends it", async () => {
+    for (const instanceId of ["claude", "codex"]) {
+      const created = (await api("POST", "/api/bots")).body.bot;
+      const instances = (await api("GET", "/api/instances")).body.instances;
+      const inst = instances.find((i: { instanceId: string; models: { default: string } }) => i.instanceId === instanceId);
+      await api("PATCH", `/api/bots/${created.id}`, {
+        modelSelection: { instanceId, model: instanceId === "codex" ? inst.models.default : "claude-fake" },
+      });
+      expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "first" })).status).toBe(202);
+      await waitFor(async () => (await getBot(created.id)).busy === true, `${instanceId} turn to start`);
+      await waitFor(
+        async () => (await getBot(created.id)).messages.some((m: { kind?: string; role?: string; text?: string; card?: unknown; steered?: boolean }) => m.kind === "activity" || m.card),
+        `${instanceId} turn to be mid-flight`,
+      );
+
+      // What a phone or an older client sends: no followUp at all.
+      const plain = await api("POST", `/api/bots/${created.id}/messages`, { text: "additional info" });
+      expect(plain.status).toBe(202);
+      expect(plain.body).toMatchObject({ queued: true });
+      expect(plain.body.steered).toBeUndefined();
+      const explicitQueue = await api("POST", `/api/bots/${created.id}/messages`, { text: "more info", followUp: "queue" });
+      expect(explicitQueue.body).toMatchObject({ queued: true });
+
+      // The running turn is untouched: still busy, nothing steered, no interrupt.
+      await new Promise((r) => setTimeout(r, 500));
+      const mid = await getBot(created.id);
+      expect(mid.busy).toBe(true);
+      expect(mid.messages.some((m: { kind?: string; role?: string; text?: string; card?: unknown; steered?: boolean }) => m.steered)).toBe(false);
+      expect(mid.messages.some((m: { kind?: string; role?: string; text?: string; card?: unknown; steered?: boolean }) => m.text === "additional info")).toBe(false);
+      if (instanceId === "codex") {
+        const native = join(home, ".atomic-app", "native", `${created.threadId}.ndjson`);
+        const rows = readFileSync(native, "utf8").trim().split(/\r?\n/).map((line) => JSON.parse(line));
+        expect(rows.some((row) => row.dir === "out" && ["turn/steer", "turn/interrupt"].includes(row.msg?.method))).toBe(false);
+      }
+
+      // Explicit Stop still cancels the turn cleanly.
+      await api("POST", `/api/bots/${created.id}/interrupt`);
+      // The stopped turn ends and the held words run next as their own turn.
+      await waitFor(
+        async () => (await getBot(created.id)).messages.some((m: { kind?: string; role?: string; text?: string; card?: unknown; steered?: boolean }) => m.role === "user" && m.text === "additional info"),
+        `${instanceId} queued words to run after Stop`,
+      );
+      await api("POST", `/api/bots/${created.id}/interrupt`);
+      await waitFor(async () => (await getBot(created.id)).busy === false, `${instanceId} turns to settle`);
+      expect(JSON.stringify((await getBot(created.id)).messages)).not.toContain("SIGTERM");
+    }
+  }, 60_000);
 });

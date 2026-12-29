@@ -312,7 +312,7 @@ describe("CodexDriver turns (fake app-server)", () => {
   it.each([
     ["ask", "on-request", "workspace-write", "workspaceWrite"],
     ["auto", "on-request", "workspace-write", "workspaceWrite"],
-    ["full", "never", "danger-full-access", "dangerFullAccess"],
+    ["full", "untrusted", "danger-full-access", "dangerFullAccess"],
   ] as const)(
     "reasserts the %s approval mode on thread start and turn start",
     async (approvalMode, approvalPolicy, sandbox, turnSandbox) => {
@@ -411,7 +411,7 @@ describe("CodexDriver turns (fake app-server)", () => {
       process.env.FAKE_CODEX_DUMP = dump;
 
       for (const [approvalMode, approvalPolicy, sandbox, turnSandbox] of [
-        ["full", "never", "danger-full-access", "dangerFullAccess"],
+        ["full", "untrusted", "danger-full-access", "dangerFullAccess"],
         ["auto", "on-request", "workspace-write", "workspaceWrite"],
         ["ask", "on-request", "workspace-write", "workspaceWrite"],
       ] as const) {
@@ -1088,12 +1088,12 @@ describe("CodexDriver turns (fake app-server)", () => {
     expect(methods).toContain("thread/resume");
     expect(methods).not.toContain("thread/start");
     expect(calls.find((call) => call.method === "thread/resume")?.params).toMatchObject({
-      approvalPolicy: "never",
+      approvalPolicy: "untrusted",
       approvalsReviewer: "user",
       sandbox: "danger-full-access",
     });
     expect(calls.find((call) => call.method === "turn/start")?.params).toMatchObject({
-      approvalPolicy: "never",
+      approvalPolicy: "untrusted",
       approvalsReviewer: "user",
       sandboxPolicy: { type: "dangerFullAccess" },
     });
@@ -1145,7 +1145,7 @@ describe("CodexDriver turns (fake app-server)", () => {
     expect(seen.calls.find((call: { method: string }) => call.method === "thread/start").params).toMatchObject({
       model: "company-codex-model", modelProvider: "openmaus_company", cwd: scratch,
       developerInstructions: expect.stringContaining("Keep current bot rules."),
-      approvalPolicy: "never", sandbox: "danger-full-access", ephemeral: false,
+      approvalPolicy: "untrusted", sandbox: "danger-full-access", ephemeral: false,
     });
     expect(seen.calls.find((call: { method: string }) => call.method === "turn/start").params).toMatchObject({
       threadId: "codex-thread-1",

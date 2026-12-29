@@ -47,6 +47,8 @@ export const SPAWNED_PROXIES = {
   hook: resolveProxy("hooks/omb-hook"),
   // the RTK add-on's Claude PreToolUse hook (bypassPermissions turns only)
   rtkHook: resolveProxy("hooks/rtk-hook"),
+  // GOD MODE's own stops, as Claude's PreToolUse hook (bypassPermissions turns only)
+  godModeHook: resolveProxy("hooks/god-mode-hook"),
   planHook: resolveProxy("hooks/plan-hook"),
   // Loaded by the external `pi` process via `-e`, not by this server — but
   // resolved through the same single source of truth so the packaged layout

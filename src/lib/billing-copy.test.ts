@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FREE_SESSION_WARNING } from "../../shared/engine-tiers";
 import { billingLabel, planNote, termsLabel } from "./billing-copy";
 
 describe("billing copy", () => {
@@ -19,6 +20,9 @@ describe("billing copy", () => {
     expect(billingLabel("subscription", "signIn", "claude")).toBe("Subscription · sign in with your account");
     expect(billingLabel("payPerUse", "apiKey", "anthropic")).toBe("Billed per use by the provider");
     expect(billingLabel("payPerUse", "apiKey")).toBe("Billed per use by the provider");
+    expect(billingLabel("free", "apiKey")).toBe(FREE_SESSION_WARNING);
+    expect(billingLabel("free", "apiKey", "groqFree")).toBe(FREE_SESSION_WARNING);
+    expect(FREE_SESSION_WARNING).toBe("Using free may cause data from that session to be trained on by a vendor.");
     expect(planNote("ollamaCloud")).toContain("unused credit does not carry over");
   });
 });

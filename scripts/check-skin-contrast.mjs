@@ -115,6 +115,12 @@ const PAIRS = [
   ["--color-focus", "--color-app", 3],
   ["--color-focus", "--color-panel", 3],
   ["--color-focus", "--color-card", 3],
+  // The composer's full access badge (ComposerFullAccessBadge) is a disc
+  // filled with the warning colour, its bolt cut out in the composer's own
+  // ground: one pair covers the bolt on the disc and the disc on the composer.
+  // Its note draws the bolt in the warning colour on a raised surface.
+  ["--color-composer", "--color-warning", 4.5],
+  ["--color-warning", "--color-raised", 3],
   // Surface against surface. Text contrast alone will not catch a skin that
   // gives two surfaces the same value: Atelier and Lagoon both defined
   // `raised` as the pure white they use for a card, so every chip, hover fill

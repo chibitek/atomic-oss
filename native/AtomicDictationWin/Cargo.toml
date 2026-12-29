@@ -1,0 +1,42 @@
+# Atomic Dictation's Windows speech engine (docs/chibitek/dictation.md,
+# "Windows"): Parakeet TDT v3 int8 through sherpa-onnx, on this PC only.
+# Built by electron/build-dictation-win.mjs on the Windows runner, signed with
+# Trusted Signing with the rest of the app (windows-build.yml).
+#
+# The pure parts (protocol, chunking, integrity, model manifest, resampling)
+# build and test anywhere: `cargo test --no-default-features`.
+[package]
+name = "atomic-dictation-win"
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[[bin]]
+name = "atomic-dictation-win"
+path = "src/main.rs"
+required-features = ["engine"]
+
+[lib]
+name = "atomic_dictation_win"
+path = "src/lib.rs"
+
+[features]
+default = ["engine"]
+# sherpa-onnx (Apache-2.0, static onnxruntime) and cpal (Apache-2.0/MIT, WASAPI).
+engine = ["dep:sherpa-onnx", "dep:cpal"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sherpa-onnx = { version = "=1.13.8", optional = true }
+# sherpa-onnx-sys 1.13.8 build-depends on zip ^2, every 2.x of which is now
+# yanked; Cargo.lock (seeded from sherpa-onnx 1.13.8's own lock) pins 2.4.2 (only used to unpack the iOS xcframework,
+# never on Windows). Drop when sherpa-onnx moves to zip 3+.
+cpal = { version = "0.15", optional = true }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

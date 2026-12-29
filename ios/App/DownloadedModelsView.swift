@@ -2,8 +2,9 @@ import SwiftUI
 import CompanionCore
 
 /// The phone's local-model picker, in the style of the reference selector:
-/// one checkmark list with Apple Intelligence first, then the ranked
-/// downloadable models with their size, fit and download state inline.
+/// one checkmark list with Apple Intelligence first, then the downloadable
+/// models grouped by size, A to Z, with their maker, source, fit and
+/// download state inline.
 /// Tapping a row selects it for on-device chat; the trailing control
 /// downloads, cancels or removes the weights.
 struct DownloadedModelsView: View {
@@ -20,8 +21,12 @@ struct DownloadedModelsView: View {
             }
             Section("Select model") {
                 appleRow
-                ForEach(DownloadableModel.catalog) { model in
-                    modelRow(model)
+            }
+            ForEach(DownloadableModel.grouped(), id: \.size) { group in
+                Section(group.size.title) {
+                    ForEach(group.models) { model in
+                        modelRow(model)
+                    }
                 }
             }
             performanceSection
@@ -86,6 +91,10 @@ struct DownloadedModelsView: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(model.label)
+                            Text(model.description)
+                                .font(.subheadline)
+                            Text("Made by \(model.maker) · From Hugging Face (\(model.publisher))")
+                                .font(.footnote).foregroundStyle(.secondary)
                             Text(subtitle(model))
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
@@ -120,7 +129,7 @@ struct DownloadedModelsView: View {
         case .unknown: parts.append("Memory could not be checked")
         }
         if DownloadableModel.recommended(budget: models.memoryBudget)?.id == model.id {
-            parts.append("Suggested")
+            parts.append("Recommended for this iPhone")
         } else if models.installed.contains(model.id) {
             parts.append("Downloaded")
         }

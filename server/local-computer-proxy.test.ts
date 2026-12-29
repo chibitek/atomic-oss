@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { delimiter, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ComputerControl } from "./computer-control.ts";
 import { gatedLocalComputer } from "./local-computer.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 
@@ -32,7 +33,8 @@ readline.createInterface({input: process.stdin}).on("line", (line) => {
 
 describe("local computer proxy (isolated child and control endpoint)", () => {
   it.each(["node", "electron"])("%s: keeps discovery lease-free, refuses contention and outages, and drains the final gated frame", async (runtime) => {
-    let held = true;
+    const controlState = new ComputerControl();
+    controlState.take("local-bot");
     let unavailable = false;
     let reads = 0;
     const auth: Array<string | undefined> = [];
@@ -41,6 +43,7 @@ describe("local computer proxy (isolated child and control endpoint)", () => {
       reads += 1;
       auth.push(request.headers.authorization);
       response.writeHead(unavailable ? 503 : 200, { "content-type": "application/json" });
+      const { held } = controlState.snapshot("local-bot");
       response.end(JSON.stringify({ held, helpOpen: false, ...(held ? { blockedReason: reason } : {}) }));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -104,10 +107,13 @@ describe("local computer proxy (isolated child and control endpoint)", () => {
       expect((await rpc("ping")).result).toEqual({});
       const refused = await rpc("tools/call", { name: "click" });
       expect(refused.result).toMatchObject({ isError: true, content: [{ type: "text", text: reason }] });
-      held = false;
+      controlState.release("local-bot");
       const allowed = await rpc("tools/call", { name: "screenshot" });
       expect(allowed.result).toMatchObject({ calls: 1, marker: "preserved-driver-env", tokenPresent: false, argv: ["two words; not a shell"] });
       expect(allowed.result.path.split(delimiter)).toContain(dirname(process.execPath));
+      controlState.take("local-bot");
+      expect((await rpc("tools/call", { name: "click" })).result.isError).toBe(true);
+      controlState.release("local-bot");
       unavailable = true;
       expect((await rpc("tools/call", { name: "click" })).result.isError).toBe(true);
       unavailable = false;
@@ -155,7 +161,8 @@ readline.createInterface({input: process.stdin}).on("line", (line) => {
       };
 
       const listed = await rpc("list-1", "tools/list");
-      const [prepare, click] = listed.result.tools;
+      const byName = (name: string) => listed.result.tools.find((tool: { name: string }) => tool.name === name);
+      const prepare = byName("browser_prepare"), click = byName("click");
       expect(prepare.inputSchema).toEqual({
         type: "object",
         additionalProperties: true,

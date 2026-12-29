@@ -21,9 +21,13 @@ export class BotCreationDraft {
   routines: Routine[];
   avatarFile?: File;
   private avatarObjectUrl?: string;
+  /** The person picked a level, here or in their saved defaults. Otherwise
+   * the bot is created without one, and workspace GOD MODE covers it. */
+  approvalChosen: boolean;
 
   constructor(defaults: NewBotDefaults, readonly changed: () => void, private network: typeof api = api) {
     this.template = structuredClone(defaults);
+    this.approvalChosen = this.template.profile.approvalMode !== undefined;
     this.template.profile.approvalMode ??= this.template.profile.computer === "local" ? "ask" : "auto";
     this.routines = defaults.routines.map(routine => this.routine({ ...routine, botId: this.id }));
   }
@@ -34,6 +38,7 @@ export class BotCreationDraft {
       id: this.id, threadId: this.id, name: "", title: "", description: "", soul: "",
       color: "green", notifications: true, unread: false, messages: [],
       modelSelection: { instanceId: "", model: "" }, ...profile,
+      ...(this.approvalChosen ? { workModeWorkspaceOverride: false } : {}),
       computer: computer ?? undefined, cwd: cwd ?? undefined, peers: peers ?? undefined,
     };
   }
@@ -45,6 +50,7 @@ export class BotCreationDraft {
     if (acknowledgeLocalAuto !== undefined) this.consent.acknowledgeLocalAuto = acknowledgeLocalAuto;
     if (acknowledgePeerScope !== undefined) this.consent.acknowledgePeerScope = acknowledgePeerScope;
     if (autoApprove !== undefined && profile.approvalMode === undefined) profile.approvalMode = autoApprove ? "auto" : "ask";
+    if (profile.approvalMode !== undefined || acknowledgeLocalAuto) this.approvalChosen = true;
     this.template.profile = { ...this.template.profile, ...profile };
     this.changed();
   }

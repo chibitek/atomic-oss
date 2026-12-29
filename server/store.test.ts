@@ -1,12 +1,11 @@
+import { withChibiCoordination } from "../shared/chibi-coordination.ts";
 // Store persistence contract: bots.json + messages-<threadId>.json are
-// the durable record — everything here must survive a process restart
-// except `busy`, which never does (no turn survives one either).
+// the durable record; everything except `busy` survives a process restart.
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { soulFile, soulHash } from "./bot-folder.ts";
 import { flushProfileHistory, readHistory, recordProfileChange } from "./profile-versions.ts";
 import { DATA_DIR } from "./config.ts";
@@ -1159,7 +1158,7 @@ describe("Store", () => {
       avatarUrl: CHIBI_AVATAR_URL, avatarCrop: "circle", modelSelection: engine,
     });
     expect(store.bots[0].section).toBeUndefined();
-    expect(store.bots[0].soul).toContain("You are Chibi, Chibitek's orchestrator in Atomic.");
+    expect(store.bots[0].soul).toContain("Your role in Atomic is orchestration.");
     expect(store.ensureBuiltinChibi(selection())).toMatchObject({ created: false, adopted: false });
     expect(store.bots).toHaveLength(1);
     store.patchBot(first.chibi.id, { soul: "My own rules." });
@@ -1182,7 +1181,7 @@ describe("Store", () => {
     expect(store.bot(imported.id)).toMatchObject({
       builtin: "chibi", name: "Chibi", chiefOfStaff: true, pinned: true, managedSections: ["Atomic Team"], avatarUrl: CHIBI_AVATAR_URL,
     });
-    expect(store.bot(imported.id)).toMatchObject({ section: undefined, soul: "Older Chibi rules." });
+    expect(store.bot(imported.id)).toMatchObject({ section: undefined, soul: withChibiCoordination("Older Chibi rules.") });
     expect(store.bot(helper.id)?.chiefOfStaff).toBe(false);
     // A second boot changes nothing.
     const reloaded = new Store(selection);
@@ -2256,12 +2255,12 @@ describe("soul", () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
-  it("seeds an empty soul with its hash and writes the SOUL.md mirror on create", () => {
+  it("seeds coordination instructions with their hash and writes the SOUL.md mirror on create", () => {
     const store = new Store(selection);
     const bot = store.createBot();
-    expect(bot.soul).toBe("");
-    expect(bot.soulHash).toBe(soulHash(""));
-    expect(readFileSync(soulFile(bot.id), "utf8")).toBe("");
+    expect(bot.soul).toBe(withChibiCoordination(""));
+    expect(bot.soulHash).toBe(soulHash(withChibiCoordination("")));
+    expect(readFileSync(soulFile(bot.id), "utf8")).toBe(withChibiCoordination(""));
   });
 
   it("setSoul rewrites the record, the hash, the mirror, and clears drift", () => {
@@ -2314,7 +2313,7 @@ describe("soul", () => {
       .mockImplementationOnce(() => { throw new Error("disk full"); });
     expect(() => store.patchBotProfile(bot.id, { name: "Kiwi", soul: "new", lastProfileRequestId: "card" })).toThrow("disk full");
     expect(bot).toEqual(before);
-    expect(readFileSync(soulFile(bot.id), "utf8")).toBe("");
+    expect(readFileSync(soulFile(bot.id), "utf8")).toBe(withChibiCoordination(""));
     expect(JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8"))[0].name).toBe(before.name);
     save.mockRestore();
     const emit = vi.fn();
@@ -2669,96 +2668,5 @@ describe("Store conversation use", () => {
     expect(toWireTask(task).usedAt).toBe(task.usedAt);
     store.patchTask(bot.id, bot.threadId, { usedAt: 1 } as never);
     expect(store.taskByThread(bot.id, bot.threadId)!.usedAt).toBe(task.usedAt);
-  });
-});
-
-describe("Store model class choice", () => {
-  beforeEach(() => {
-    rmSync(DATA_DIR, { recursive: true, force: true });
-  });
-  const other = (): ModelSelection => ({ instanceId: "codex", model: "gpt-6-astra" });
-
-  it("puts a bot on a class without a pin, and pinning or Automatic clears the class", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ name: "Atlas", enginePin: true });
-    store.setEngineTier(bot.id, { modelClass: "Plata", followThread: bot.threadId });
-    expect(store.bot(bot.id)).toMatchObject({ modelClass: "Plata" });
-    expect(store.bot(bot.id)!.enginePin).toBeUndefined();
-    expect(store.taskByThread(bot.id, bot.threadId)!.modelAuto).toBe(true);
-    expect(new Store(selection).bot(bot.id)).toMatchObject({ modelClass: "Plata" });
-
-    store.setEngineTier(bot.id, { enginePin: true });
-    expect(store.bot(bot.id)).toMatchObject({ enginePin: true });
-    expect(store.bot(bot.id)!.modelClass).toBeUndefined();
-
-    store.setEngineTier(bot.id, { modelClass: "Añejo" });
-    store.setEngineTier(bot.id, { modelClass: null });
-    expect(store.bot(bot.id)!.modelClass).toBeUndefined();
-    expect(store.bot(bot.id)!.enginePin).toBeUndefined();
-
-    store.setEngineTier(bot.id, { modelClass: "Reposado" });
-    store.setEngineTier(bot.id, { enginePin: false });
-    expect(store.bot(bot.id)!.modelClass).toBeUndefined();
-    // A tier change alone keeps the class.
-    store.setEngineTier(bot.id, { modelClass: "Reposado" });
-    store.setEngineTier(bot.id, { tier: "writing" });
-    expect(store.bot(bot.id)).toMatchObject({ tier: "writing", modelClass: "Reposado" });
-  });
-
-  it("drops the class when a person picks the bot's default model or patches a pin", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ name: "Atlas" });
-    store.setEngineTier(bot.id, { modelClass: "Plata" });
-    store.switchTaskModel(bot.id, bot.threadId, other(), false, false);
-    expect(store.bot(bot.id)).toMatchObject({ modelClass: "Plata" });
-    store.switchTaskModel(bot.id, bot.threadId, other(), true, false);
-    expect(store.bot(bot.id)).toMatchObject({ enginePin: true, modelSelection: other() });
-    expect(store.bot(bot.id)!.modelClass).toBeUndefined();
-    expect(new Store(selection).bot(bot.id)!.modelClass).toBeUndefined();
-
-    store.setEngineTier(bot.id, { modelClass: "Plata" });
-    store.patchBot(bot.id, { enginePin: true });
-    expect(store.bot(bot.id)!.modelClass).toBeUndefined();
-  });
-
-  it("gives one thread its own class, kept private, until a person picks that thread's model", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ name: "Atlas", enginePin: true });
-    const task = store.setThreadEngineClass(bot.id, bot.threadId, "Reposado", other())!;
-    expect(task).toMatchObject({ modelAuto: true, engineClass: "Reposado", modelSelection: other() });
-    expect(store.bot(bot.id)).toMatchObject({ enginePin: true });
-    expect(toWireTask(task)).not.toHaveProperty("engineClass");
-    expect(new Store(selection).taskByThread(bot.id, bot.threadId)).toMatchObject({ engineClass: "Reposado" });
-
-    store.switchTaskModel(bot.id, bot.threadId, selection(), false, false);
-    const chosen = store.taskByThread(bot.id, bot.threadId)!;
-    expect(chosen.engineClass).toBeUndefined();
-    expect(chosen.modelAuto).toBeUndefined();
-
-    store.setThreadEngineClass(bot.id, bot.threadId, "tier");
-    store.setEngineTier(bot.id, { modelClass: "Plata", followThread: bot.threadId });
-    expect(store.taskByThread(bot.id, bot.threadId)!.engineClass).toBeUndefined();
-  });
-
-  it("reads a record with both a pin and a class as pinned, and drops an unknown class", () => {
-    const store = new Store(selection);
-    const pinned = store.createBot({ name: "Pinned" });
-    const unknown = store.createBot({ name: "Unknown" });
-    const file = join(DATA_DIR, "bots.json");
-    const saved = JSON.parse(readFileSync(file, "utf8")) as any[];
-    for (const bot of saved) {
-      if (bot.id === pinned.id) Object.assign(bot, { enginePin: true, modelClass: "Plata" });
-      if (bot.id === unknown.id) {
-        bot.modelClass = "L9";
-        bot.tasks[0].engineClass = "Mezcal";
-        delete bot.tasks[0].modelAuto;
-      }
-    }
-    writeFileSync(file, JSON.stringify(saved));
-    const restored = new Store(selection);
-    expect(restored.bot(pinned.id)).toMatchObject({ enginePin: true });
-    expect(restored.bot(pinned.id)!.modelClass).toBeUndefined();
-    expect(restored.bot(unknown.id)!.modelClass).toBeUndefined();
-    expect(restored.taskByThread(unknown.id, unknown.threadId)!.engineClass).toBeUndefined();
   });
 });

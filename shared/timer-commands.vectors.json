@@ -1,0 +1,764 @@
+{
+"now": "2026-12-27T14:00",
+"note": "Times are local, with no zone. Run by shared/timer-commands.test.ts and TimerCommandTests.swift.",
+"cases": [
+{
+"say": "Set a timer for 11 minutes.",
+"means": {
+"kind": "timer",
+"durationMs": 660000,
+"label": ""
+}
+},
+{
+"say": "Set a timer for 11 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 660000,
+"label": ""
+}
+},
+{
+"say": "hey chibi, set a timer for eleven minutes please",
+"means": {
+"kind": "timer",
+"durationMs": 660000,
+"label": ""
+}
+},
+{
+"say": "Can you start a 5 min timer?",
+"means": {
+"kind": "timer",
+"durationMs": 300000,
+"label": ""
+}
+},
+{
+"say": "11 minute timer",
+"means": {
+"kind": "timer",
+"durationMs": 660000,
+"label": ""
+}
+},
+{
+"say": "11-minute timer",
+"means": {
+"kind": "timer",
+"durationMs": 660000,
+"label": ""
+}
+},
+{
+"say": "timer 10 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 600000,
+"label": ""
+}
+},
+{
+"say": "timer for 90 seconds",
+"means": {
+"kind": "timer",
+"durationMs": 90000,
+"label": ""
+}
+},
+{
+"say": "set a timer for an hour and a half",
+"means": {
+"kind": "timer",
+"durationMs": 5400000,
+"label": ""
+}
+},
+{
+"say": "set a timer for one and a half hours",
+"means": {
+"kind": "timer",
+"durationMs": 5400000,
+"label": ""
+}
+},
+{
+"say": "set a timer for half an hour",
+"means": {
+"kind": "timer",
+"durationMs": 1800000,
+"label": ""
+}
+},
+{
+"say": "set a half hour timer",
+"means": {
+"kind": "timer",
+"durationMs": 1800000,
+"label": ""
+}
+},
+{
+"say": "set a timer for 1 hour and 30 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 5400000,
+"label": ""
+}
+},
+{
+"say": "set a timer for 1h30m",
+"means": {
+"kind": "timer",
+"durationMs": 5400000,
+"label": ""
+}
+},
+{
+"say": "set a one hour timer",
+"means": {
+"kind": "timer",
+"durationMs": 3600000,
+"label": ""
+}
+},
+{
+"say": "set a timer for twenty five minutes",
+"means": {
+"kind": "timer",
+"durationMs": 1500000,
+"label": ""
+}
+},
+{
+"say": "set a timer for a quarter of an hour",
+"means": {
+"kind": "timer",
+"durationMs": 900000,
+"label": ""
+}
+},
+{
+"say": "set a timer for 2.5 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 150000,
+"label": ""
+}
+},
+{
+"say": "set a pasta timer for 8 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 480000,
+"label": "pasta"
+}
+},
+{
+"say": "set an 8 minute pasta timer",
+"means": {
+"kind": "timer",
+"durationMs": 480000,
+"label": "pasta"
+}
+},
+{
+"say": "set a timer for 8 minutes for the pasta",
+"means": {
+"kind": "timer",
+"durationMs": 480000,
+"label": "pasta"
+}
+},
+{
+"say": "set a timer for 10 minutes called Tea",
+"means": {
+"kind": "timer",
+"durationMs": 600000,
+"label": "Tea"
+}
+},
+{
+"say": "set an alarm for 10 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 600000,
+"label": ""
+}
+},
+{
+"say": "set an alarm in 20 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 1200000,
+"label": ""
+}
+},
+{
+"say": "countdown 30 seconds",
+"means": {
+"kind": "timer",
+"durationMs": 30000,
+"label": ""
+}
+},
+{
+"say": "count down from 5 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 300000,
+"label": ""
+}
+},
+{
+"say": "buzz me in 15 minutes",
+"means": {
+"kind": "timer",
+"durationMs": 900000,
+"label": ""
+}
+},
+{
+"say": "set a timer for 3 pm",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T15:00",
+"label": ""
+}
+},
+{
+"say": "wake me up at 7",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T19:00",
+"label": "Wake up"
+}
+},
+{
+"say": "wake me up at 7 am",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T07:00",
+"label": "Wake up"
+}
+},
+{
+"say": "wake me at 7:30 a.m.",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T07:30",
+"label": "Wake up"
+}
+},
+{
+"say": "wake me up tomorrow at 7",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T07:00",
+"label": "Wake up"
+}
+},
+{
+"say": "wake me up at 6 tomorrow morning",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T06:00",
+"label": "Wake up"
+}
+},
+{
+"say": "wake me up in 20 minutes",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T14:20",
+"label": "Wake up"
+}
+},
+{
+"say": "set an alarm for 7:30",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T19:30",
+"label": ""
+}
+},
+{
+"say": "set an alarm for 6 a.m.",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T06:00",
+"label": ""
+}
+},
+{
+"say": "set an alarm for noon",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T12:00",
+"label": ""
+}
+},
+{
+"say": "set an alarm for midnight",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T00:00",
+"label": ""
+}
+},
+{
+"say": "alarm at quarter to eight",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T19:45",
+"label": ""
+}
+},
+{
+"say": "set an alarm for half past 3",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T15:30",
+"label": ""
+}
+},
+{
+"say": "set an alarm for seven thirty",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T19:30",
+"label": ""
+}
+},
+{
+"say": "set an alarm for 15:45",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T15:45",
+"label": ""
+}
+},
+{
+"say": "set an alarm for 2",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T02:00",
+"label": ""
+}
+},
+{
+"say": "set an alarm for Friday at 6 am",
+"means": {
+"kind": "alarm",
+"at": "2027-01-01T06:00",
+"label": ""
+}
+},
+{
+"say": "set an alarm for 6 am on Friday",
+"means": {
+"kind": "alarm",
+"at": "2027-01-01T06:00",
+"label": ""
+}
+},
+{
+"say": "set an alarm for 9 in the morning",
+"means": {
+"kind": "alarm",
+"at": "2026-12-28T09:00",
+"label": ""
+}
+},
+{
+"say": "set an alarm for 8 o'clock tonight",
+"means": {
+"kind": "alarm",
+"at": "2026-12-27T20:00",
+"label": ""
+}
+},
+{
+"say": "Remind me to call Jason at 3",
+"means": {
+"kind": "reminder",
+"title": "Call Jason",
+"at": "2026-12-27T15:00"
+}
+},
+{
+"say": "remind me to call Jason at 3 pm",
+"means": {
+"kind": "reminder",
+"title": "Call Jason",
+"at": "2026-12-27T15:00"
+}
+},
+{
+"say": "remind me at 3 to call Jason",
+"means": {
+"kind": "reminder",
+"title": "Call Jason",
+"at": "2026-12-27T15:00"
+}
+},
+{
+"say": "remind me in 20 minutes to check the oven",
+"means": {
+"kind": "reminder",
+"title": "Check the oven",
+"at": "2026-12-27T14:20"
+}
+},
+{
+"say": "remind me to check the oven in 20 minutes",
+"means": {
+"kind": "reminder",
+"title": "Check the oven",
+"at": "2026-12-27T14:20"
+}
+},
+{
+"say": "remind me tomorrow to send the invoice",
+"means": {
+"kind": "reminder",
+"title": "Send the invoice",
+"at": "2026-12-28T09:00"
+}
+},
+{
+"say": "remind me to send the invoice tomorrow afternoon",
+"means": {
+"kind": "reminder",
+"title": "Send the invoice",
+"at": "2026-12-28T15:00"
+}
+},
+{
+"say": "remind me to send the invoice tomorrow at 3",
+"means": {
+"kind": "reminder",
+"title": "Send the invoice",
+"at": "2026-12-28T15:00"
+}
+},
+{
+"say": "remind me on Friday at 10 to submit payroll",
+"means": {
+"kind": "reminder",
+"title": "Submit payroll",
+"at": "2027-01-01T10:00"
+}
+},
+{
+"say": "remind me to take the trash out tonight",
+"means": {
+"kind": "reminder",
+"title": "Take the trash out",
+"at": "2026-12-27T20:00"
+}
+},
+{
+"say": "remind me to buy milk",
+"means": {
+"kind": "reminder",
+"title": "Buy milk",
+"at": null
+}
+},
+{
+"say": "add milk to my reminders",
+"means": {
+"kind": "reminder",
+"title": "Milk",
+"at": null
+}
+},
+{
+"say": "set a reminder to renew the SSL certificate",
+"means": {
+"kind": "reminder",
+"title": "Renew the SSL certificate",
+"at": null
+}
+},
+{
+"say": "remind me about the QBR at 4:15 pm",
+"means": {
+"kind": "reminder",
+"title": "The QBR",
+"at": "2026-12-27T16:15"
+}
+},
+{
+"say": "how long is left",
+"means": {
+"kind": "query",
+"target": "any",
+"named": false
+}
+},
+{
+"say": "how much time is left?",
+"means": {
+"kind": "query",
+"target": "any",
+"named": false
+}
+},
+{
+"say": "how much time is left on my timer",
+"means": {
+"kind": "query",
+"target": "timer",
+"named": true
+}
+},
+{
+"say": "how long is left on the pasta timer?",
+"means": {
+"kind": "query",
+"target": "timer",
+"named": true
+}
+},
+{
+"say": "what are my timers",
+"means": {
+"kind": "query",
+"target": "timer",
+"named": true
+}
+},
+{
+"say": "do I have any alarms set?",
+"means": {
+"kind": "query",
+"target": "alarm",
+"named": true
+}
+},
+{
+"say": "when does my timer go off?",
+"means": {
+"kind": "query",
+"target": "timer",
+"named": true
+}
+},
+{
+"say": "check the timer",
+"means": {
+"kind": "query",
+"target": "timer",
+"named": true
+}
+},
+{
+"say": "cancel the timer",
+"means": {
+"kind": "cancel",
+"target": "timer",
+"all": false,
+"label": "",
+"durationMs": null
+}
+},
+{
+"say": "cancel my timer please",
+"means": {
+"kind": "cancel",
+"target": "timer",
+"all": false,
+"label": "",
+"durationMs": null
+}
+},
+{
+"say": "stop the pasta timer",
+"means": {
+"kind": "cancel",
+"target": "timer",
+"all": false,
+"label": "pasta",
+"durationMs": null
+}
+},
+{
+"say": "cancel all timers",
+"means": {
+"kind": "cancel",
+"target": "timer",
+"all": true,
+"label": "",
+"durationMs": null
+}
+},
+{
+"say": "cancel my alarms",
+"means": {
+"kind": "cancel",
+"target": "alarm",
+"all": true,
+"label": "",
+"durationMs": null
+}
+},
+{
+"say": "turn off the alarm",
+"means": {
+"kind": "cancel",
+"target": "alarm",
+"all": false,
+"label": "",
+"durationMs": null
+}
+},
+{
+"say": "cancel the 10 minute timer",
+"means": {
+"kind": "cancel",
+"target": "timer",
+"all": false,
+"label": "",
+"durationMs": 600000
+}
+},
+{
+"say": "cancel the timer for the pasta",
+"means": {
+"kind": "cancel",
+"target": "timer",
+"all": false,
+"label": "pasta",
+"durationMs": null
+}
+},
+{
+"say": "stop",
+"means": {
+"kind": "silence"
+}
+},
+{
+"say": "Dismiss.",
+"means": {
+"kind": "silence"
+}
+},
+{
+"say": "snooze",
+"means": {
+"kind": "snooze",
+"durationMs": 540000
+}
+},
+{
+"say": "snooze for 5 minutes",
+"means": {
+"kind": "snooze",
+"durationMs": 300000
+}
+},
+{
+"say": "add a timer to the checkout page",
+"means": null
+},
+{
+"say": "set a timer for 5 minutes in the React component",
+"means": null
+},
+{
+"say": "build a timer for my website",
+"means": null
+},
+{
+"say": "what is a timer",
+"means": null
+},
+{
+"say": "write a timer app",
+"means": null
+},
+{
+"say": "set the timer",
+"means": null
+},
+{
+"say": "set a timer",
+"means": null
+},
+{
+"say": "remind me what we decided",
+"means": null
+},
+{
+"say": "remind me to run payroll every Friday",
+"means": null
+},
+{
+"say": "remind me to call the client on January 5",
+"means": null
+},
+{
+"say": "remind me when Jason replies",
+"means": null
+},
+{
+"say": "remind me every day at 9 to stretch",
+"means": null
+},
+{
+"say": "remind me to call Bob next Friday",
+"means": null
+},
+{
+"say": "wake me up when it's done",
+"means": null
+},
+{
+"say": "how long is left in the project",
+"means": null
+},
+{
+"say": "cancel the meeting timer invite with Sam",
+"means": null
+},
+{
+"say": "set an alarm for tomorrow",
+"means": null
+},
+{
+"say": "set a timer for 0 minutes",
+"means": null
+},
+{
+"say": "set a timer for 40 hours",
+"means": null
+},
+{
+"say": "set an alarm for 25:00",
+"means": null
+},
+{
+"say": "stop the server",
+"means": null
+},
+{
+"say": "timer.ts has a bug",
+"means": null
+},
+{
+"say": "Set a timer for 11 minutes\nand then review the PR",
+"means": null
+},
+{
+"say": "open the clock app",
+"means": null
+},
+{
+"say": "set a timer for ten people",
+"means": null
+}
+]
+}

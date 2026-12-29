@@ -52,6 +52,7 @@ it("bounds a real roster, retrieves its tail, isolates owners and expires stoppe
       tool: async (name: string, args = {}) => (await rpc("tools/call", { name, arguments: args })).result };
   };
   try {
+    expect((await api("/api/config", { features: { allBotCollaboration: true } }, undefined, "PATCH")).status).toBe(200);
     expect((await cli("doctor")).ok).toBe(true);
     const record = (await cli("new-bot", "--name", "Roster reader")).bot;
     const bot = { ...record, threadId: record.activeTaskId };

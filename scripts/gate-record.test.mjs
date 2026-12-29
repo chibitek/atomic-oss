@@ -19,6 +19,12 @@ function gitDir() {
 }
 
 describe("whether a commit may be released", () => {
+  it("builds the bundled bridge before the unit suite that exercises it", () => {
+    const bridge = GATE_STEPS.findIndex((step) => step.name === "mcp-bridge-build");
+    expect(bridge).toBeGreaterThanOrEqual(0);
+    expect(bridge).toBeLessThan(GATE_STEPS.findIndex((step) => step.name === "unit-tests"));
+    expect(GATE_STEPS[bridge].command).toEqual(["pnpm", "build:mcp-remote"]);
+  });
   it("allows a commit whose every check passed", () => {
     expect(gateRefusal(SHA, passing())).toBeNull();
   });

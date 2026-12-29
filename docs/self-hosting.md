@@ -803,12 +803,15 @@ headers or environment map, the value after a flag such as `--api-key` or
 written as `[hidden]`, so a key change
 shows that the key changed and never the key. Each row covers only what that
 request named or saved, so two admins changing things at the same moment are
-each credited with their own change. The desktop app, and a server one person
-uses, keep no such log.
+each credited with their own change. The desktop app keeps the same log for
+its owner (shown as `This computer`), so its **Settings → Activity** works
+too. A self-hosted server one person uses keeps no such log, except the
+audit-export rows described below.
 
-**Settings → Activity** (admins, in the browser) shows these rows together
-with the cards people answered, filtered by who, what and when, and exports
-them as CSV. The same over the API:
+**Settings → Activity** (admins in the browser, and the owner in the desktop
+app; never a member) shows these rows together with the cards people
+answered, filtered by who, what and when, and exports them as CSV or JSON.
+The same over the API:
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" \
@@ -820,9 +823,61 @@ curl -H "Authorization: Bearer $TOKEN" -o activity.csv \
 `what` is `all` (admin changes and answered cards, the default), `approvals`,
 `decisions` (every decision, automatic ones too), or one of `config`,
 `people`, `session`, `webhook`, `mcp`, `engine`, `bot`, `budget`,
-`visibility`; `who` matches part of a name or email; without `from` the list
-starts 30 days ago. Nothing here is sent to your organisation's cloud Admin,
-which keeps its own activity log.
+`visibility`, `audit`; `who` matches part of a name or email; without `from`
+the list starts 30 days ago. The JSON list returns at most `limit` rows
+(default 500, at most 5,000) and reports the full count as `total`; add
+`download=1` to get it as a file. Nothing here is sent to your
+organisation's cloud Admin, which keeps its own activity log.
+
+#### Audit exports are logged
+
+Every export of the audit trail — `GET /api/admin-activity.csv`,
+`GET /api/admin-activity` (JSON), `GET /api/decisions.csv` and
+`GET /api/decisions` (JSON) — writes one `audit.exported` row (category
+`audit`) to the admin activity log, on every server and on the desktop app:
+who exported, when, which log (`activity` or `decisions`) and format, the
+date range, the filters (`what`, `who`, `limit`), how many rows went out, and
+`truncated: true` when more rows matched than were returned (a JSON list cut
+at its `limit`; the CSVs carry every matching row). Members get 403 and
+leave no row. Settings → Activity's own list marks its reads with the
+header `x-atomic-activity-view: 1`, so browsing the screen is not counted as
+an export; its **Export CSV** and **Export JSON** buttons are.
+
+### Streaming the audit trail to a SIEM
+
+Off by default. Set one or both of these in the server's environment (the
+desktop app passes its own environment to its server too) and every
+decision-log row and admin-activity row — `audit.exported` rows included —
+is also sent, as it is written, to your SIEM:
+
+| Variable | Meaning |
+| --- | --- |
+| `OMB_AUDIT_OTLP_URL` | OTLP/HTTP logs endpoint (JSON encoding). A bare origin such as `https://otel-collector.internal:4318` gets `/v1/logs` added; any other path is used as given. No user name or password in the URL. |
+| `OMB_AUDIT_OTLP_HEADERS` | Extra request headers, OpenTelemetry style: `name=value,name2=value2` (values may be percent-encoded), e.g. `x-api-key=…` or `authorization=Bearer%20…`. |
+| `OMB_AUDIT_SYSLOG_URL` | `udp://host:514`, `tcp://host:601` or `tls://host:6514`. RFC 5424 messages; TCP and TLS use octet-counted framing (RFC 6587 / RFC 5425). |
+| `OMB_AUDIT_SYSLOG_CA_FILE` | PEM file of the CA to trust for `tls://` (the system roots otherwise). |
+| `OMB_AUDIT_SYSLOG_FACILITY` | Syslog facility 0–23, default 13 (log audit). |
+
+Each OTLP log record carries the row as JSON in its body, `event.name`
+(`atomic.decision.<decision>` or `atomic.admin.<action>`, e.g.
+`atomic.admin.audit.exported`), `atomic.audit.kind` (`decision` or `admin`)
+and the row's tool, thread, category and action as attributes, under
+`service.name=atomic`. A syslog message is
+`<PRI>1 <time> <host> atomic <pid> <decision|admin> - <row as JSON>`;
+declined tool calls are sent as warnings, admin changes as notices, other
+decisions as informational.
+
+A row is streamed exactly as it is written to disk, after the same
+redaction, so the SIEM never receives a credential the log would not keep.
+Streaming never gets in the way: rows wait in a bounded in-memory queue
+(1,000 rows; the oldest are dropped first and counted), each send times out
+after 5 seconds, and a collector that is down, slow or refusing only costs
+those rows — never a tool call, an approval or an admin change. A failure is
+logged at most once a minute, naming the host but never a header value. At
+start the server logs where it streams (scheme, host, port and path only), or
+which setting it could not read; a bad setting turns that destination off
+instead of stopping the server. Rows are streamed from the moment the server
+starts; earlier history stays in the NDJSON files.
 
 ## Spend limits and sell prices (enterprise)
 

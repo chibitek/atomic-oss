@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CROSS_COMPANY_SHARE, SAME_COMPANY_SHARE } from "../../shared/team-rooms.ts";
+import { CROSS_COMPANY_SHARE, SAME_COMPANY_SHARE, STAFF_CHANNEL_SHARE, STAFF_REALM } from "../../shared/team-rooms.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { createTeamRoomsRoutes } from "../routes/team-rooms.ts";
 import { PASS } from "../routes/table.ts";
@@ -12,13 +12,16 @@ import { RoomsBackend } from "./backend.ts";
 import { TeamRoomsService, type LocalBot, type RoomTurnRun } from "./service.ts";
 import { FakeRoomsBackend, type FakePerson } from "./testing/fake-rooms-backend.ts";
 import {
-  engineCanHideFiles, restrictIntegrations, restrictTurnInput, roomMcpServerAllowed, roomPromptSections, roomTurnText,
-  teamRoomSystemPrompt, type RoomTurnRestriction,
+  createRoomEngineCheck, engineCanHideFiles, restrictIntegrations, ownerAllowancesApply, restrictTurnInput, roomMcpServerAllowed, roomPromptSections, roomTurnText,
+  roomPeopleLine, teamRoomSystemPrompt, type RoomTurnRestriction,
 } from "./turn.ts";
 
 const KEVIN: FakePerson = { id: "11111111-1111-4111-8111-111111111111", name: "Kevin Moore", realm: "aaaaaaaa-0000-4000-8000-000000000001", realmName: "Moveen" };
 const MIKE: FakePerson = { id: "22222222-2222-4222-8222-222222222222", name: "Mike Smith", realm: "bbbbbbbb-0000-4000-8000-000000000002", realmName: "Chibitek" };
 const KEVIN_COLLEAGUE: FakePerson = { id: "33333333-3333-4333-8333-333333333333", name: "Kara Lee", realm: KEVIN.realm, realmName: "Moveen" };
+
+const ERICK: FakePerson = { id: "44444444-4444-4444-8444-444444444444", name: "Erick Grau", realm: STAFF_REALM, realmName: "Chibitek" };
+const AARYAN: FakePerson = { id: "55555555-5555-4555-8555-555555555555", name: "Alex Example", realm: STAFF_REALM, realmName: "Chibitek" };
 
 const restriction = (over: Partial<RoomTurnRestriction> = {}): RoomTurnRestriction => ({
   roomId: "r1", roomTitle: "Acquisition", turnId: "t1", botDisplayName: "Acquisition Bot · Kevin",
@@ -36,19 +39,33 @@ describe("room turn policy", () => {
   };
 
   it("cross-company default: no memories, accounts, files, teammates, browser or other servers", () => {
-    expect(restrictIntegrations(integrations, CROSS_COMPANY_SHARE)).toEqual({ hooks: integrations.hooks });
+    expect(restrictIntegrations(integrations, { share: CROSS_COMPANY_SHARE })).toEqual({ hooks: integrations.hooks });
   });
 
   it("each share category opens only its own door", () => {
-    expect(Object.keys(restrictIntegrations(integrations, { ...CROSS_COMPANY_SHARE, tasks: true }).custom ?? {})).toEqual(["mochii"]);
-    expect(Object.keys(restrictIntegrations(integrations, { ...CROSS_COMPANY_SHARE, memories: true }).custom ?? {})).toEqual(["nexus"]);
-    const accounts = restrictIntegrations(integrations, { ...CROSS_COMPANY_SHARE, accounts: true });
+    expect(Object.keys(restrictIntegrations(integrations, { share: { ...CROSS_COMPANY_SHARE, tasks: true } }).custom ?? {})).toEqual(["mochii"]);
+    expect(Object.keys(restrictIntegrations(integrations, { share: { ...CROSS_COMPANY_SHARE, memories: true } }).custom ?? {})).toEqual(["nexus"]);
+    const accounts = restrictIntegrations(integrations, { share: { ...CROSS_COMPANY_SHARE, accounts: true } });
     expect(accounts.accounts).toBeTruthy();
     expect(accounts.custom).toBeUndefined();
     expect(roomMcpServerAllowed("github", { ...CROSS_COMPANY_SHARE, files: true })).toBe(false);
     expect(roomMcpServerAllowed("github", { ...CROSS_COMPANY_SHARE, files: true, accounts: true })).toBe(true);
     // Same-company default: Mochii tasks yes, Nexus no.
-    expect(Object.keys(restrictIntegrations(integrations, SAME_COMPANY_SHARE).custom ?? {})).toEqual(["mochii"]);
+    expect(Object.keys(restrictIntegrations(integrations, { share: SAME_COMPANY_SHARE }).custom ?? {})).toEqual(["mochii"]);
+  });
+
+  it("holding back one category keeps the person's own CLI setup out, where a copy of it may live", () => {
+    const input: SendTurnInput = { threadId: "th", text: "x", mcpFromUserConfig: true, integrations };
+    for (const key of ["tasks", "memories", "accounts", "connections"] as const) {
+      expect(restrictTurnInput(input, restriction({ staffChannel: true, share: { ...STAFF_CHANNEL_SHARE, [key]: false } })).mcpFromUserConfig).toBe(false);
+    }
+  });
+
+  it("someone else's request reads without a card only in a staff Channel", () => {
+    expect(ownerAllowancesApply(undefined)).toBe(true);
+    expect(ownerAllowancesApply(restriction({ requestedByOwner: true }))).toBe(true);
+    expect(ownerAllowancesApply(restriction())).toBe(false);
+    expect(ownerAllowancesApply(restriction({ staffChannel: true }))).toBe(true);
   });
 
   it("starts fresh, without files, and never auto-approves someone else's request", () => {
@@ -94,11 +111,39 @@ describe("room turn policy", () => {
     expect(teamRoomSystemPrompt(restriction({ share: { ...CROSS_COMPANY_SHARE, tasks: true }, requestedByOwner: true }))).toContain("Mochii tasks");
   });
 
+  it("names everyone in the room so the bot can see who is there", () => {
+    const people = [{ name: "Kevin Moore", company: "Moveen" }, { name: "Mike Smith", company: "Chibitek" }, { name: "Sam Rowe", company: null }];
+    expect(roomPeopleLine(people)).toBe("People in this room: Kevin Moore (Moveen), Mike Smith (Chibitek), Sam Rowe.");
+    expect(teamRoomSystemPrompt(restriction({ people }))).toContain("People in this room: Kevin Moore (Moveen)");
+    // No roster known: the prompt is unchanged rather than claiming an empty room.
+    expect(roomPeopleLine(undefined)).toBe("");
+    expect(roomPeopleLine([{ name: "  ", company: null }])).toBe("");
+    expect(teamRoomSystemPrompt(restriction())).not.toContain("People in this room");
+    const many = Array.from({ length: 53 }, (_, index) => ({ name: `Person ${index + 1}`, company: null }));
+    expect(roomPeopleLine(many)).toMatch(/Person 50, and 3 more\.$/);
+  });
+
   it("knows which engines can hide files", () => {
     expect(engineCanHideFiles({ worksInWorkspace: false })).toBe(true);
     expect(engineCanHideFiles({ worksInWorkspace: true, builtinToolsOff: true })).toBe(true);
     expect(engineCanHideFiles({ worksInWorkspace: true, chatOnly: true })).toBe(true);
     expect(engineCanHideFiles({ worksInWorkspace: true })).toBe(false);
+  });
+
+  it("filters room engines using live sharing and capabilities without restricting ordinary chats", () => {
+    let room: RoomTurnRestriction | undefined = restriction();
+    let capabilities: { builtinToolsOff?: boolean } = {};
+    const allowed = createRoomEngineCheck(() => room, () => capabilities);
+    const engine = { instanceId: "atomic-engine", driverKind: "atomicEngine" };
+    expect(allowed(engine, "room")).toBe(false);
+    expect(allowed({ instanceId: "api", driverKind: "openai-compat" }, "room")).toBe(true);
+    capabilities = { builtinToolsOff: true };
+    expect(allowed(engine, "room")).toBe(true);
+    capabilities = {};
+    room = restriction({ share: { ...CROSS_COMPANY_SHARE, files: true } });
+    expect(allowed(engine, "room")).toBe(true);
+    room = undefined;
+    expect(allowed(engine, "ordinary")).toBe(true);
   });
 
   it("puts the room's conversation and the ask in the turn text", () => {
@@ -201,8 +246,9 @@ describe("TeamRoomsService", () => {
     try {
       const { roomId } = await svc.createRoom({ title: "Planning", kind: "channel" });
       await svc.addBot(roomId, "acq");
-      const botId = svc.detail(roomId)!.bots[0]!.id;
-      fake.post(roomId, KEVIN, "Review the plan", [botId]);
+      const bot = svc.detail(roomId)!.bots[0]!;
+      await svc.post(roomId, `@${bot.displayName} Review the plan`);
+      expect(fake.tables.room_messages!.find(message => message.author_kind === "human")?.mentions).toEqual([bot.id]);
       await svc.sync();
       await vi.waitFor(() => expect(fake.calls.some(call => call.route === "turns/finish")).toBe(true));
       const writes = fake.calls.filter(call => ["bots/add", "turns/claim", "turns/status", "turns/finish"].includes(call.route));
@@ -213,25 +259,78 @@ describe("TeamRoomsService", () => {
     } finally { svc.stop(); }
   });
 
-  it("keeps channel capabilities private even when stored sharing flags are enabled", async () => {
+  it("a Channel that is not staff only shares nothing, whatever is stored", async () => {
     const roomId = fake.addRoom(KEVIN);
     fake.tables.rooms!.find(room => room.id === roomId)!.source = { kind: "channel" };
     bots[0]!.primary = true;
     const botId = fake.addBot(roomId, KEVIN, "kevin-mac", "acq", "Chibi");
     fake.tables.room_bots!.find(bot => bot.id === botId)!.share_policy = {
-      tasks: true, freeBusy: true, memories: true, accounts: true, files: true,
+      tasks: true, freeBusy: true, memories: true, accounts: true, files: true, paw: true, connections: true,
     };
     fake.post(roomId, KEVIN, "Review the plan", [botId]);
     const svc = service();
     await svc.start();
     try {
       expect(svc.detail(roomId)!.bots[0]!.share).toEqual(CROSS_COMPANY_SHARE);
-      await expect(svc.setShare(botId, { share: { files: true } })).rejects.toThrow("Private capabilities stay");
+      await expect(svc.setShare(botId, { share: { tasks: true } })).rejects.toThrow("everyone is Chibitek staff");
       await vi.waitFor(() => expect(runs).toHaveLength(1));
       expect(runs[0]!.restriction.share).toEqual(CROSS_COMPANY_SHARE);
     } finally {
       svc.stop();
     }
+  });
+
+  describe("staff Channels", () => {
+    const channel = (...others: FakePerson[]) => {
+      const roomId = fake.addRoom(ERICK);
+      fake.tables.rooms!.find((row) => row.id === roomId)!.source = { kind: "channel" };
+      for (const person of others) fake.addMember(roomId, person);
+      return roomId;
+    };
+    const chibi = (roomId: string, owner: FakePerson, install: string) => fake.addBot(roomId, owner, install, "acq", "Chibi", {});
+
+    beforeEach(() => {
+      fake = new FakeRoomsBackend({ "stiki-erick": ERICK, "stiki-aaryan": AARYAN, "stiki-kevin": KEVIN });
+      bots[0] = { ...bots[0]!, name: "Chibi", primary: true };
+    });
+
+    it("shares nothing when the backend does not confirm the Channel is staff only", async () => {
+      const roomId = channel(AARYAN);
+      const erickBot = chibi(roomId, ERICK, "erick-mac");
+      fake.post(roomId, AARYAN, "@Chibi · Erick hi", [erickBot]);
+      const fetch = fake.fetch;
+      fake.fetch = async (input, init) => {
+        const response = await fetch(input, init);
+        if (!String(input).endsWith("turns/claim")) return response;
+        const { staff_channel: _old, ...claim } = await response.json() as Record<string, unknown>;
+        return new Response(JSON.stringify(claim), { status: 200 });
+      };
+      const svc = service("stiki-erick", "erick-mac");
+      await svc.start();
+      try {
+        await vi.waitFor(() => expect(runs).toHaveLength(1));
+        expect(runs[0]!.restriction).toMatchObject({ share: CROSS_COMPANY_SHARE, staffChannel: false });
+      } finally { svc.stop(); }
+    });
+
+    it("once an outsider is in, a Chibi is given nothing said before they joined", async () => {
+      const roomId = channel(AARYAN);
+      const erickBot = chibi(roomId, ERICK, "erick-mac");
+      const before = fake.post(roomId, AARYAN, "Payroll is late");
+      before.created_at = new Date(Date.now() - 60_000).toISOString();
+      fake.addMember(roomId, KEVIN);
+      fake.post(roomId, KEVIN, "Hello from Moveen");
+      fake.post(roomId, KEVIN, "@Chibi · Erick what did I miss?", [erickBot]);
+      const svc = service("stiki-erick", "erick-mac");
+      await svc.start();
+      try {
+        await vi.waitFor(() => expect(runs).toHaveLength(1));
+        expect(runs[0]!.text).toContain("Hello from Moveen");
+        expect(runs[0]!.text).not.toContain("Payroll");
+        expect(runs[0]!.restriction.share).toEqual(CROSS_COMPANY_SHARE);
+        expect(svc.detail(roomId)).toMatchObject({ staffChannel: false });
+      } finally { svc.stop(); }
+    });
   });
 
   it("refuses to share a Private Bot's thread or add it, before asking the backend", async () => {
@@ -323,6 +422,44 @@ describe("TeamRoomsService", () => {
     const detail = svc.detail(roomId)!;
     expect(detail.bots[0]).toMatchObject({ displayName: "Acquisition Bot · Kevin", isMine: false, available: false, localBotId: null });
     svc.stop();
+  });
+
+  it("@everyone starts every bot once, and @people starts none", async () => {
+    const roomId = fake.addRoom(KEVIN);
+    fake.addMember(roomId, MIKE);
+    const both = [fake.addBot(roomId, KEVIN, "kevin-mac", "acq", "Acquisition Bot"), fake.addBot(roomId, MIKE, "mike-mac", "chibi", "Chibi")];
+    const svc = service("stiki-kevin", "other-mac");
+    await svc.start();
+    try {
+      await svc.post(roomId, "@people lunch?");
+      expect(fake.tables.room_turns!).toHaveLength(0);
+      await svc.post(roomId, "@everyone status please");
+      expect(fake.tables.room_turns!.map((t) => t.bot_id).sort()).toEqual([...both].sort());
+      expect(svc.detail(roomId)!.groupTags).toEqual(["everyone", "bots", "people"]);
+    } finally { svc.stop(); }
+  });
+
+  it("an untagged answer goes to the Chibi that just spoke, and tagging a person keeps it out", async () => {
+    const roomId = fake.addRoom(KEVIN);
+    fake.addMember(roomId, KEVIN_COLLEAGUE);
+    fake.addBot(roomId, KEVIN, "kevin-mac", "acq", "Acquisition Bot");
+    const svc = service("stiki-kevin", "kevin-mac", "What do you need?");
+    await svc.start();
+    const asked = async (body: string, turns: number) => {
+      await svc.post(roomId, body);
+      await svc.sync();
+      await vi.waitFor(() => expect(fake.tables.room_messages!.filter((m) => m.author_kind === "bot")).toHaveLength(turns));
+      await svc.sync();
+    };
+    try {
+      await asked("@Acquisition Bot · Kevin", 1);
+      await asked("Check Mochii. What is my day like?", 2);
+      expect(runs[1]!.text).toContain("Check Mochii. What is my day like?");
+      expect(runs[1]!.restriction.requestedByOwner).toBe(true);
+      await asked(`@${KEVIN_COLLEAGUE.name} did you see this?`, 2);
+      await asked("It looks good to me", 2);
+      expect(runs).toHaveLength(2);
+    } finally { svc.stop(); }
   });
 
   it("mirrors the owner's approval card into the room and its decision", async () => {

@@ -66,14 +66,14 @@ export function StikiSignInView({
     );
   }
   return (
-    <Card title={t("settings.stiki.title")} subtitle={t("settings.stiki.subtitle")}>
+    <Card title={t("settings.stiki.title")} subtitle={t(state?.status === "signedIn" ? "settings.stiki.connected" : "settings.stiki.subtitle")}>
       {body}
       {error && <p role="alert" className="mt-3 text-[12px] text-danger">{error}</p>}
     </Card>
   );
 }
 
-/** Sign in with Chibitek, on this computer's own desktop app only. */
+/** Sign in with chieOS, on this computer's own desktop app only. */
 export function StikiSignInSettings() {
   const bridge = window.ogb?.remoteClient?.active ? undefined : window.ogb?.stiki;
   const [state, setState] = useState<StikiSignInState | null>(null);

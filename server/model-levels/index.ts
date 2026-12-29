@@ -20,7 +20,7 @@ import { BASELINE } from "./baseline.ts";
 import { AA_CACHE_FILE, CACHE_FILE, readAaCache, readCache, validSnapshots, writeAaCache, writeCache } from "./cache.ts";
 import { setPublishedHarnessWeights } from "../ladder-order.ts";
 import { CHIBITEK_RANKINGS_CACHE, fetchRankings, parseRankings, readRankingsCache, writeRankingsCache, type ChibitekRankings } from "./chibitek-rankings.ts";
-import { aaScale, onBaselineScale, type AaScale } from "./aa-scale.ts";
+import { aaScale, incomparableIndex, onBaselineScale, type AaScale } from "./aa-scale.ts";
 import { AA_STALE_AFTER_DAYS, byClass, classifyModels, gradedFamilies, inheritedClass, matchAaRows, type LmarenaInput } from "./classes.ts";
 import { fetchSource, type FetchLike } from "./fetch.ts";
 import { PERCENTILE_CUTOFFS, gradeCapabilities } from "./grade.ts";
@@ -71,7 +71,7 @@ export interface ModelLevelsReport {
   percentileCutoffs: typeof PERCENTILE_CUTOFFS;
   /** Intelligence Index cut-offs in use; `custom` when a person set them. */
   bands: ClassBands & { custom: boolean };
-  /** Model ids per class, in ladder order (cheapest per task first). */
+  /** Model ids per class, in ladder order (compareWithinClass). */
   classes: Record<ModelClass, string[]>;
   models: GradedModel[];
   unmatched: UnmatchedName[];
@@ -132,6 +132,7 @@ export function createModelLevels(options: ModelLevelsOptions): ModelLevels {
   const apiKey = options.apiKey ?? (() => artificialAnalysisKey());
   const baseCatalog = options.catalog ?? MODEL_CATALOG;
   let catalog: readonly CatalogModel[] = baseCatalog;
+  const field = new Set(baseCatalog.map((model) => model.id));
   let offeredKey = "";
   const sources = options.sources ?? SOURCES;
   const known = new Set(sources.map((source) => source.id));
@@ -178,7 +179,7 @@ export function createModelLevels(options: ModelLevelsOptions): ModelLevels {
   const lmarenaInput = (list: readonly SourceSnapshot[], aliases: ModelLevelOverrides["aliases"]): LmarenaInput & { unmatched: UnmatchedName[] } => {
     const { matches, unmatched } = matchSnapshots(list, catalog, aliases);
     const date = list.reduce<string | null>((newest, snapshot) => (!newest || snapshot.publishDate > newest ? snapshot.publishDate : newest), null);
-    return { capabilities: gradeCapabilities(catalog, matches), date, unmatched };
+    return { capabilities: gradeCapabilities(catalog, matches, field), date, unmatched };
   };
 
   const classify = () => {
@@ -312,13 +313,15 @@ export function createModelLevels(options: ModelLevelsOptions): ModelLevels {
     const key = apiKey();
     if (key) {
       try {
-        aaFetched = await fetchArtificialAnalysis(key, { fetch, now });
+        const live = await fetchArtificialAnalysis(key, { fetch, now });
+        const incomparable = aaBaseline && incomparableIndex(live, aaBaseline.rows);
+        if (incomparable) throw new Error(incomparable);
+        // A row without a cost per task keeps the bundled figure for the same
+        // row (Artificial Analysis ids are stable).
+        const costs = new Map((aaBaseline?.rows ?? []).filter((row) => row.costPerTask !== undefined).map((row) => [row.id, row.costPerTask!]));
+        aaFetched = { ...live, rows: live.rows.map((row) => (row.costPerTask === undefined && costs.has(row.id) ? { ...row, costPerTask: costs.get(row.id)! } : row)) };
         aaOrigin = "live";
         updated.push("artificial-analysis");
-        // The free API does not carry cost per task: keep the bundled figure
-        // for the same row (Artificial Analysis ids are stable).
-        const costs = new Map((aaBaseline?.rows ?? []).filter((row) => row.costPerTask !== undefined).map((row) => [row.id, row.costPerTask!]));
-        aaFetched = { ...aaFetched, rows: aaFetched.rows.map((row) => (costs.has(row.id) ? { ...row, costPerTask: costs.get(row.id)! } : row)) };
         writeAaCache(aaCachePath, aaFetched, now());
       } catch (error) {
         errors.push(error instanceof Error ? error.message : String(error));

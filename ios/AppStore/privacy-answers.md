@@ -65,3 +65,10 @@ in the device-only Keychain and sent only to Ollama for authentication. Atomic
 keeps cloud conversation text in memory until navigation away, New conversation,
 or Disconnect account. Ollama processing follows https://ollama.com/privacy.
 Do not reuse the paired-only answers above unchanged for this candidate.
+
+## Calendar
+
+Builds with calendar access read events on the device only when the person asks
+about their schedule, and add an event only when they ask for one. The matching events (title, time, place, guest names) are
+sent to the chat's AI model for App Functionality. Review Other User Content and
+Contacts in App Store Connect before submitting such a build.

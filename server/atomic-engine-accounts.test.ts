@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { ACCOUNTS_ENV, atomicEngineAccounts, writeAtomicEngineAccountsFile } from "./atomic-engine-accounts.ts";
+import { ACCOUNTS_ENV, atomicEngineAccounts, writeAtomicEngineAccountsFile, listAccountsForClass } from "./atomic-engine-accounts.ts";
 import type { EngineOwner } from "../shared/personal-bot.ts";
 import type { InstanceConfigMap } from "./contracts.ts";
 import { applyAtomicEngineAccounts } from "./drivers/acp/custom.ts";
@@ -28,7 +28,7 @@ describe("Atomic Engine accounts", () => {
     expect(accounts.map((a) => a.id)).toEqual(["claude", "claude-2", "codex", "ollamaCloud"]);
     expect(accounts[0]).toMatchObject({ provider: "anthropic", kind: "claude-code", model: "claude-opus-5" }); // Chibi's Plata rung, not Añejo Sonnet 5
     expect(accounts[0]!.home).toBeUndefined(); // the default login: Claude Code's own Keychain item
-    expect(accounts[1]!.home).toBe("/tmp/claude-2");
+    expect(accounts[1]!.home).toBe(normalize("/tmp/claude-2"));
     expect(accounts[2]).toMatchObject({ provider: "openai-codex", kind: "codex-cli" });
     expect(accounts.some((a) => a.id === "anthropic-api" || a.id === "openai-api")).toBe(false);
   });
@@ -123,6 +123,18 @@ describe("Atomic Engine accounts", () => {
     expect(text).not.toContain("ollama-key");
     expect(text).not.toContain("restingUntil");
     if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("re-lists the accounts for the class a turn asks for, dropping the keys of the first list", () => {
+    const asked: unknown[] = [];
+    const env: Record<string, string | undefined> = { [ACCOUNTS_ENV]: "[]", ATOMIC_ACCOUNT_KEY_9: "old", PATH: "/bin" };
+    const accounts = (modelClass?: string) => { asked.push(modelClass); return { accounts: [], env: { [ACCOUNTS_ENV]: "[1]", ATOMIC_ACCOUNT_KEY_0: "new" } }; };
+    listAccountsForClass(env, "Reposado", accounts);
+    expect(asked).toEqual(["Reposado"]);
+    expect(env).toEqual({ [ACCOUNTS_ENV]: "[1]", ATOMIC_ACCOUNT_KEY_0: "new", PATH: "/bin" });
+    const other = { PATH: "/bin" };
+    listAccountsForClass(other, "Reposado", accounts);
+    expect(other).toEqual({ PATH: "/bin" });
   });
 
   it("only the Atomic Engine launch gets the accounts", () => {

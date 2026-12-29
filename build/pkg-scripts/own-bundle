@@ -1,0 +1,56 @@
+#!/bin/sh
+# Atomic PKG helper: hand the installed app to the person signed in at this Mac.
+#
+# Runs as root from postinstall. A PKG places /Applications/Atomic.app as
+# root:wheel, and then Atomic cannot replace itself: the macOS updater opens an
+# administrator-password dialog in the middle of an update, which nobody
+# answers on an idle Mac (electron/update-privileges.mjs). Owned by the person,
+# the app updates and restarts on its own, like a copy dragged out of a DMG.
+#
+#   own-bundle APP [CONSOLE_USER [CHOWN]]
+#
+# Only postinstall calls this, with APP fixed. CONSOLE_USER and CHOWN exist so
+# tests can run it as an ordinary user; postinstall never passes them.
+#
+# Ownership is not part of a code signature, so the bundle stays validly
+# signed. Never fails the install: any reason not to chown is a message and 0.
+set -u
+
+APP="${1:-}"
+USER_NAME="${2:-}"
+CHOWN="${3:-/usr/sbin/chown}"
+
+skip() {
+  echo "Atomic stays owned by root: $1" >&2
+  exit 0
+}
+
+[ -n "$APP" ] || skip "no app path"
+# A symlink could point anywhere; only a real directory is handed over.
+if [ -L "$APP" ] || [ ! -d "$APP" ]; then
+  skip "$APP is not a plain app folder"
+fi
+
+if [ -z "$USER_NAME" ]; then
+  # Whoever owns the login session, not who ran the installer (root, or the
+  # MDM agent).
+  USER_NAME="$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || true)"
+fi
+case "$USER_NAME" in
+  ""|root|loginwindow|_mbsetupuser|_*) skip "no regular user is signed in" ;;
+esac
+
+# Numeric ids from the account database: the name is never put in a command.
+USER_ID="$(/usr/bin/id -u "$USER_NAME" 2>/dev/null || true)"
+GROUP_ID="$(/usr/bin/id -g "$USER_NAME" 2>/dev/null || true)"
+case "$USER_ID" in ""|*[!0-9]*) skip "cannot look up $USER_NAME" ;; esac
+case "$GROUP_ID" in ""|*[!0-9]*) skip "cannot look up the group of $USER_NAME" ;; esac
+[ "$USER_ID" -gt 0 ] || skip "the signed-in account is root"
+
+# -h: change a symlink itself, never what it points at.
+if "$CHOWN" -R -h "$USER_ID:$GROUP_ID" "$APP"; then
+  echo "Atomic now belongs to $USER_NAME so it can update itself" >&2
+else
+  echo "Could not hand Atomic to $USER_NAME; it stays owned by root" >&2
+fi
+exit 0

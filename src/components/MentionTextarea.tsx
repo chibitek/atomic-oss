@@ -41,7 +41,8 @@ export function MentionTextarea({ inputRef, peers, everyone = false, ...props }:
     if (inputRef.current) observer.observe(inputRef.current);
     return () => observer.disconnect();
   }, [inputRef, resize, sync]);
-  return <div className="mention-editor relative min-w-0 flex-1 self-center">
+  // min-w-32: the composer row wraps its controls before the input gets narrower.
+  return <div className="mention-editor relative min-w-32 flex-1 self-center">
     <div ref={mirrorRef} dir={props.dir} aria-hidden="true" className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">
       <MentionText text={String(props.value ?? "")} peers={peers} everyone={everyone} />{"\n"}
     </div>

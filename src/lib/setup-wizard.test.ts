@@ -25,13 +25,13 @@ const keys = (picks: PlanId[], desktop = true) => screensFor({ picks, desktop })
 describe("which screens show for which picks", () => {
   it("shows one connect screen per picked plan, in a fixed order", () => {
     expect(keys(["grok", "claude"])).toEqual([
-      "welcome", "about", "plans", "connect:claude", "connect:grok", "atomicEngine", "localAi", "accounts", "computers", "permissions", "phone", "chibi",
+      "welcome", "access", "about", "plans", "connect:claude", "connect:grok", "atomicEngine", "localAi", "accounts", "computers", "permissions", "phone", "chibi",
     ]);
   });
 
   it("adds the API keys step only for 'I have an API key'", () => {
     expect(keys(["claude"])).not.toContain("apiKeys");
-    expect(keys(["apiKey"])).toEqual(["welcome", "about", "plans", "atomicEngine", "localAi", "apiKeys", "accounts", "computers", "permissions", "phone", "chibi"]);
+    expect(keys(["apiKey"])).toEqual(["welcome", "access", "about", "plans", "atomicEngine", "localAi", "apiKeys", "accounts", "computers", "permissions", "phone", "chibi"]);
   });
 
   it("connects nothing for 'I'm not sure' or no picks", () => {
@@ -93,7 +93,7 @@ describe("resuming and the checklist", () => {
     expect(screenKey(screens[resumeIndex(screens, progress, "accounts")]!)).toBe("accounts");
     expect(screenKey(screens[resumeIndex(screens, progress)]!)).toBe("localAi");
     expect(screenKey(screens[resumeIndex(screens, { steps: progress.steps })]!)).toBe("welcome");
-    const pastGreeting = { steps: { welcome: "done" as const, about: "skipped" as const, ...progress.steps } };
+    const pastGreeting = { steps: { welcome: "done" as const, access: "done" as const, about: "skipped" as const, ...progress.steps } };
     expect(screenKey(screens[resumeIndex(screens, pastGreeting)]!)).toBe("connect:grok");
     // a step the person can no longer see falls back too
     expect(resumeIndex(screens, { lastScreen: "connect:kimi" }, "connect:cursor")).toBe(0);
@@ -104,9 +104,9 @@ describe("resuming and the checklist", () => {
     progress = withStep(progress, { step: "plans" }, "done");
     progress = withStep(progress, { step: "connect", plan: "grok" }, "skipped");
     const items = checklist(screens, progress);
-    // the PAW interview comes right after the greeting
-    expect(items[0]).toMatchObject({ key: "about", status: "todo" });
-    expect(items[1]).toMatchObject({ key: "plans", status: "done" });
+    // permissions come before the PAW interview
+    expect(items[0]).toMatchObject({ key: "access", status: "todo" });
+    expect(items[2]).toMatchObject({ key: "plans", status: "done" });
     expect(items.find((item) => item.key === "connect:grok")?.status).toBe("skipped");
     expect(items.find((item) => item.key === "localAi")?.status).toBe("todo");
     expect(items.some((item) => item.key === "welcome")).toBe(false);

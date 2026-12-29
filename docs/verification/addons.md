@@ -29,7 +29,7 @@ stubbed responses. The Settings > Add-ons card and the bot's Model > Add-ons
 choice are render-tested in `src/components/AddonsSettings.test.ts`; they are
 not driven through the headless UI harness.
 
-## RTK, Reticle and the skill add-ons
+## RTK and the skill add-ons
 
 `server/addons-bundled.e2e.test.ts` uses the same fixture with the fake
 Claude CLI's approval knobs (`FAKE_CLAUDE_HOOKS=1`, `FAKE_CLAUDE_ASK=1`,
@@ -49,10 +49,6 @@ It proves:
   The denied push never runs. The allowed listing runs as
   `'<data folder>/rtk/bin/rtk' ls -la`, and RTK's history lands in
   `<data folder>/rtk/`. No PreToolUse hook is registered at that level.
-- With the pinned Reticle in the fixture's add-on folder, a bot set to On
-  mounts `atomic_reticle`, run by the app's Node with telemetry and feedback
-  off, and `--allowedTools` does not pre-allow it; a bot on Default does not
-  get it.
 
 The same flow by hand, in an isolated fixture:
 
@@ -82,3 +78,10 @@ permission decision, and leaves alone any command a project or managed
 Claude permission rule names. The UI design skills and the GitHub threat
 review skill are covered by `server/skill-addons.test.ts` and
 `server/addons.test.ts`; Settings > Add-ons by `src/components/AddonsSettings.test.ts`.
+
+## Retired add-ons and update dates
+
+Reticle is no longer listed, installed or mounted. `server/addons.test.ts`
+checks an old enabled preference cannot mount it; `src/components/AddonsSettings.test.ts`
+checks an older host cannot restore the card. Update tests cover valid, missing
+and invalid release publication timestamps and retention while offline.

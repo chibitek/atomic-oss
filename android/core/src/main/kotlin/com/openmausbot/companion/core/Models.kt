@@ -372,6 +372,11 @@ data class Bot(
      * harness included) means the shipped `cursor` silhouette.
      */
     val mascotBody: String? = null,
+    /** The server's effective mode for this bot: "full" when this thread's own
+     * level is GOD MODE or workspace GOD MODE actually covers this bot. */
+    val workMode: String? = null,
+    /** True when workspace GOD MODE covers this bot. */
+    val workModeWorkspaceOverride: Boolean? = null,
     val tasks: List<BotTask>? = null,
     val messages: List<Message>? = null,
     val activeLeafId: String? = null,
@@ -393,6 +398,9 @@ fun Bot.forTask(requestedThreadId: String): Bot? {
         unread = task.unread ?: if (selected) unread else false,
         approvalMode = task.approvalMode ?: task.autoApprove?.let { if (it) "auto" else "ask" } ?: approvalMode,
         autoApprove = task.autoApprove ?: autoApprove,
+        workMode = if (workMode != null && workModeWorkspaceOverride != true) {
+            task.approvalMode ?: task.autoApprove?.let { if (it) "auto" else "ask" } ?: approvalMode ?: "ask"
+        } else workMode,
         alwaysAllow = task.alwaysAllow ?: alwaysAllow,
         messages = if (selected) messages else null,
         activeLeafId = if (selected) activeLeafId else null,
@@ -1137,3 +1145,16 @@ data class MessageImageAttachment(
     val path: String? = null,
     val mime: String? = null,
 )
+
+/**
+ * GOD MODE for one conversation, as the server runs it for that thread.
+ * workMode is the server's effective mode; the workspace switch alone never
+ * decides it. An older server without workMode falls back to the thread's own
+ * approval level. Mirrors SessionGodMode in the iOS companion.
+ */
+object SessionGodMode {
+    fun isOn(workMode: String?, approvalMode: String?): Boolean =
+        if (workMode != null) workMode == "full" else approvalMode == "full"
+
+    fun label(isOn: Boolean): String = if (isOn) "GOD MODE: On" else "GOD MODE: Off"
+}

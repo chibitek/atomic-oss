@@ -20,7 +20,7 @@ import type { McpServerSpec } from "./contracts.ts";
 import { isRemoteMcpServer, parseStoredMcpServer } from "./mcp-registry.ts";
 import { hydrateMcpServers, mcpLaunchBlocker, mcpLaunchBlockerReason, mcpServersForDisk } from "./mcp-secrets.ts";
 import { secureStdioLaunch } from "../electron/mcp-secrets.mjs";
-import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schema.ts";
+import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schema.ts"; import { SWARM_MAX_PARALLEL } from "../shared/swarm.ts";
 import { dropEnginesOffPlatform, onDeviceFleet, restoreEnginesOffPlatform } from "./engine-platform-fleet.ts";
 
 const optionalText = z.string().optional();
@@ -275,11 +275,11 @@ const browserProfilesSchema = z.array(browserProfileSchema).max(20).superRefine(
 // pre-rename name a stale client may still PATCH) is dropped as a no-op
 // instead of failing the whole stored config or the request.
 const featureConfigSchema = z.object({
+  allBotCollaboration: z.boolean().optional(),
   /** Bots may draft skills (skill_manage, the Verify card's Save as skill,
    * /learn) for your review. On unless explicitly switched off in Settings;
    * every draft still waits for review. */
   skillAuthoring: z.boolean().optional(),
-  /** Show each tool run in the transcript. Off unless explicitly enabled. */
   showToolCalls: z.boolean().optional(),
   /** Experimental built-in browser. Off until explicitly enabled; each bot
    * also has its own switch. */
@@ -364,7 +364,7 @@ const defaultModelSelectionSchema = z.object({
 }).refine((selection) => selection.variant === undefined || selection.effort === undefined,
   "choose either a model variant or an effort level");
 const threadsConfigSchema = z.object({
-  maxConcurrentPerBot: z.number().int().min(1).max(MAX_CONCURRENT_BOT_THREADS),
+  maxConcurrentPerBot: z.number().int().min(1).max(MAX_CONCURRENT_BOT_THREADS), /** Swarm parts running at once; absent follows this computer's memory. */ swarmParallel: z.number().int().min(1).max(SWARM_MAX_PARALLEL).optional(),
   /** Cap each per-thread events/ and native/ NDJSON log at this many
    * bytes; absent (the default) keeps today's unbounded growth (#1280). */
   eventLogMaxBytes: z.number().int().min(MIN_THREAD_EVENT_LOG_BYTES).max(MAX_THREAD_EVENT_LOG_BYTES).optional(),
@@ -384,7 +384,7 @@ const newBotsPatchSchema = z.object({
 /** PATCH threads: every knob is independently patchable, and null clears an
  * event-log knob back to its absent (off) default. */
 const threadsPatchSchema = threadsConfigSchema.extend({
-  maxConcurrentPerBot: threadsConfigSchema.shape.maxConcurrentPerBot.optional(),
+  maxConcurrentPerBot: threadsConfigSchema.shape.maxConcurrentPerBot.optional(), swarmParallel: threadsConfigSchema.shape.swarmParallel.nullable(),
   eventLogMaxBytes: threadsConfigSchema.shape.eventLogMaxBytes.nullable(),
   eventLogRetentionDays: threadsConfigSchema.shape.eventLogRetentionDays.nullable(),
 });
@@ -636,13 +636,13 @@ export interface AppConfig {
   nexusMemory?: { alwaysSave?: boolean; saveMedia?: boolean; mediaMaxMb?: number; readBack?: boolean };
   paw?: { enabled?: boolean; localSource?: string };
   rooms?: { turnTimeoutMinutes: number; handoffLifetimeMinutes?: number; handoffMinRunwayMinutes?: number; handoffHardCapMinutes?: number };
-  threads?: { maxConcurrentPerBot: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
+  threads?: { maxConcurrentPerBot: number; swarmParallel?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
   context?: { rebuildBytes?: number; compactAt?: number; autoCompact?: boolean };
   /** Shared preserves the historical singleton. Per-bot gives every bot a
    * separate container, durable workspace, viewer and lease. */
   localVm?: { mode?: "shared" | "per-bot"; maxInstances?: number; autoStartRuntime?: boolean };
   /** Opt-in product experiments. Every flag defaults to disabled. */
-  features?: { skillAuthoring?: boolean; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; teamRooms?: boolean; terminal?: boolean; localTerminal?: boolean; claudeUserMcp?: boolean; codexUserMcp?: boolean; llmThreadTitles?: boolean; onDeviceHelpers?: boolean; routineMochiiSync?: boolean };
+  features?: { allBotCollaboration?: boolean; skillAuthoring?: boolean; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; teamRooms?: boolean; terminal?: boolean; localTerminal?: boolean; claudeUserMcp?: boolean; codexUserMcp?: boolean; llmThreadTitles?: boolean; onDeviceHelpers?: boolean; routineMochiiSync?: boolean };
   /** Settings → Add-ons workspace switches; see addonEnabled. */
   addons?: Partial<Record<AddonId, boolean>>;
   /** First-run progress; see onboardingConfigSchema. */
@@ -943,11 +943,9 @@ export function onDeviceHelpersEnabled(cfg: AppConfig): boolean {
   return cfg.features?.onDeviceHelpers !== false;
 }
 
-/** Config sections no provider driver reads. A write that touches only
- * these must not rebuild the fleet: rebuilding disposes every engine child
- * and reloads it, seconds of work that would also interrupt in-flight
- * turns. The guided tour writes `onboarding` on every step, so it in
- * particular has to stay cheap. */
+/** Config sections no provider driver reads; a write touching only these
+ * never rebuilds the fleet (server/fleet-reload.ts). The guided tour writes
+ * `onboarding` on every step, so it in particular has to stay cheap. */
 export const FLEET_NEUTRAL_KEYS: ReadonlySet<string> = new Set([
   "workspaceName",
   "profile",
@@ -970,6 +968,8 @@ export const FLEET_NEUTRAL_KEYS: ReadonlySet<string> = new Set([
   "hipaa",
   "personal",
   "subscriptionBots",
+  "mcpServers", // assembled into each turn (persistMcpServers)
+  "godMode", // read per approval; turning it off goes through godModeSwitch
 ]);
 
 /** The keys of a config patch that require the provider fleet to reload. */

@@ -1,5 +1,5 @@
 import { rmSync } from "node:fs";
-import { relative } from "node:path";
+import { relative, sep } from "node:path";
 import * as fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -7,6 +7,9 @@ import { convertForApp } from "./apply.ts";
 import { convertHarness } from "./convert.ts";
 import { readGrokBackup, RECURRING_JOBS_MEMORY } from "./grokbot.ts";
 import { CANARY, FAKE, IDS, makeGrokFixture } from "./test-fixtures.ts";
+
+/** Recorded paths in one spelling, so the allowlists read the same on Windows. */
+const posixPath = (path: string) => path.split(sep).join("/");
 
 const roots: string[] = [];
 afterEach(() => {
@@ -23,7 +26,7 @@ describe("scheduled-comms handoff inventory", () => {
     const root = fixture();
     const touched: string[] = [];
     const recording = { ...fs, readFileSync: ((path: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
-      touched.push(relative(root, String(path)));
+      touched.push(posixPath(relative(root, String(path))));
       return (fs.readFileSync as (...args: unknown[]) => unknown)(path, ...rest);
     }) as typeof fs.readFileSync };
     readGrokBackup(root, { fs: recording });

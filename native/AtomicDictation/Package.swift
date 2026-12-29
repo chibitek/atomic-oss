@@ -40,5 +40,6 @@ let package = Package(
                 .linkedFramework("Speech"),
             ]
         ),
+        .testTarget(name: "AtomicDictationTests", dependencies: ["AtomicDictation"]),
     ]
 )

@@ -56,6 +56,7 @@ native/*/.swiftpm
 
 # Local Xcode archives and exports (scripted TestFlight uploads)
 ios/build/
+ios/ModelTestHost/ModelTestHost.entitlements
 # Derived from src/lib/release-notes.json, never a second notes store.
 ios/AppStore/generated/
 scripts/__pycache__/

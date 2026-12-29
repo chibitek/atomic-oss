@@ -18,6 +18,7 @@ import {
 } from "./chat-model";
 import { defaultBotName } from "./commands";
 import { errorText, openAtomic, type AtomicConnection } from "./connection";
+import { CancellableDelay, runWaitLoop } from "./wait-retry";
 import { historyEntries, isEditorSender, type HistoryScope } from "./history";
 import { dataUrl, IMAGE_EXTENSIONS, imageMime, imageRefusal, MAX_IMAGE_BYTES } from "./images";
 import { currentFolder, type EditorChats } from "./history-store";
@@ -124,7 +125,6 @@ const keyOf = (botId: string, threadId?: string) => `${botId}:${threadId ?? "new
 /** The chat Cmd+D dictates into: the one focused last. */
 const focus: { chat?: ChatPanel } = {};
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const WEBVIEW_ROOTS = ["media", "dist"];
 
@@ -143,6 +143,9 @@ export class ChatPanel implements vscode.Disposable {
   private lastPosted = "";
   private disposed = false;
   private waiting = false;
+  /** Set when following the thread stopped on a permanent error or ran out of retries; cleared by Retry or a new thread. */
+  private followStopped = false;
+  private readonly waitDelay = new CancellableDelay();
   private pollTimer?: ReturnType<typeof setInterval>;
   private team: Bot[] = [];
   private attachments: Attachment[] = [];
@@ -248,6 +251,7 @@ export class ChatPanel implements vscode.Disposable {
   /** Points this chat at another thread, or a new chat with a bot (the side bar view). */
   retarget(target: ChatTarget): void {
     this.stopDictation();
+    this.followStopped = false;
     this.target = target;
     this.pending = undefined;
     this.failedSend = undefined;
@@ -382,6 +386,7 @@ export class ChatPanel implements vscode.Disposable {
           this.attachments = failed.attachments;
           return this.send(failed.text);
         }
+        this.followStopped = false;
         return this.refresh();
       case "back":
         return this.showHome();
@@ -649,6 +654,7 @@ export class ChatPanel implements vscode.Disposable {
       } else {
         const started = await api.startThread(this.target.botId, body, title, images);
         this.target = { botId: started.botId, botName: started.botName, threadId: started.threadId, title };
+        this.followStopped = false;
         this.register();
         this.update({ threadId: started.threadId, botId: started.botId, botName: started.botName });
         await this.history.remember({ botId: started.botId, threadId: started.threadId, title });
@@ -657,6 +663,7 @@ export class ChatPanel implements vscode.Disposable {
         this.opened.fire(this.target);
         void vscode.commands.executeCommand("atomic.refresh");
       }
+      this.followStopped = false;
       this.watch();
     } catch (error) {
       fail(errorText(error));
@@ -700,6 +707,7 @@ export class ChatPanel implements vscode.Disposable {
   }
 
   async reload(): Promise<void> {
+    if (this.disposed) return;
     const api = this.connection.api;
     if (!api || !this.target.threadId || this.state.mode !== "chat") return;
     const threadId = this.target.threadId;
@@ -720,14 +728,15 @@ export class ChatPanel implements vscode.Disposable {
       const merged = withPending(toViewMessages(page.messages, this.target.botName), this.pending);
       this.pending = merged.pending;
       const keepSendError = this.state.retry === "send";
-      const shown = keepSendError ? current : status;
+      const keepShown = keepSendError || this.followStopped;
+      const shown = keepShown ? current : status;
       this.update({
         messages: merged.messages,
         hasMore: page.hasMore,
         title,
         status: shown,
         workingSince: shown !== "working" ? undefined : this.pending ? this.state.workingSince : latestRequestTime(page.messages) ?? this.state.workingSince,
-        ...(keepSendError ? {} : { error: undefined, retry: undefined }),
+        ...(keepShown ? {} : { error: undefined, retry: undefined }),
       });
       if (!this.waiting && (busy === "working" || busy === "waiting")) this.watch();
     } catch (error) {
@@ -737,46 +746,36 @@ export class ChatPanel implements vscode.Disposable {
 
   /** Follows the bot until it settles: wait_thread in slices, re-reading the thread as it goes. */
   watch(): void {
-    if (this.waiting || !this.target.threadId) return;
+    if (this.disposed || this.waiting || this.followStopped || !this.target.threadId) return;
     this.waiting = true;
     const threadId = this.target.threadId;
     void this.waitLoop().catch(() => undefined).then((ended) => {
       this.waiting = false;
-      if (ended && !this.disposed && this.target.threadId === threadId) this.afterTurn(ended);
+      if (this.disposed) return;
+      if (ended && this.target.threadId === threadId) this.afterTurn(ended);
       void this.reload();
     });
   }
 
-  /** The status the turn ended with; undefined when the chat moved on or closed first. */
-  private async waitLoop(): Promise<WaitStatus | undefined> {
+  // The loop itself lives in wait-retry.ts (runWaitLoop): permanent errors stop
+  // following at once, transient errors back off and give up after a bounded
+  // number of tries, and dispose cancels a pending delay.
+  /** The status the turn ended with; undefined when the chat moved on, closed, or stopped following. */
+  private waitLoop(): Promise<WaitStatus | undefined> {
     const threadId = this.target.threadId!;
-    const botId = this.target.botId;
-    const poll = setInterval(() => void this.reload(), 1_000);
-    try {
-      for (;;) {
-        if (this.disposed || this.target.threadId !== threadId) return;
-        const api = this.connection.api;
-        if (!api) return;
-        let result;
-        try {
-          result = await api.waitThread(botId, threadId, 20);
-        } catch (error) {
-          if (this.target.threadId === threadId) this.update({ error: errorText(error), retry: "reload" });
-          await sleep(5_000);
-          continue;
-        }
-        if (this.target.threadId !== threadId) return;
-        this.update({ status: statusFromWait(result.status), error: undefined, retry: undefined });
-        if (result.status === "timed-out") continue;
-        if (result.status === "needs-person") {
-          await sleep(5_000);
-          continue;
-        }
-        return result.status;
-      }
-    } finally {
-      clearInterval(poll);
-    }
+    return runWaitLoop({
+      disposed: () => this.disposed,
+      onThread: (id) => this.target.threadId === id,
+      api: () => this.connection.api,
+      reload: () => this.reload(),
+      status: (status) => this.update({ status: statusFromWait(status), error: undefined, retry: undefined }),
+      transientError: (error) => this.update({ error: errorText(error), retry: "reload" }),
+      gaveUp: (error) => {
+        this.followStopped = true;
+        this.update({ status: "failed", error: errorText(error), retry: "reload" });
+      },
+      delay: this.waitDelay,
+    }, this.target.botId, threadId);
   }
 
   /** While visible and not following a reply: re-read the thread, or the Chats list's live status. */
@@ -825,6 +824,7 @@ ${chatBody(welcomeHtml())}
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.waitDelay.cancel();
     this.stopDictation();
     if (focus.chat === this) focus.chat = undefined;
     if (this.pollTimer) clearInterval(this.pollTimer);

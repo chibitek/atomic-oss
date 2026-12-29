@@ -59,6 +59,10 @@ describe("goalCoordinatorForComposer", () => {
     { id: "writer", name: "Writer" },
   ];
 
+  it("keeps Chibi in charge when the permanent orchestrator is in the room", () => {
+    expect(goalCoordinatorForComposer("@Writer finish this", [...members, { id: "primary", name: "Chibi", builtin: "chibi" }], { defaultResponder: { kind: "member", botId: "first" } })?.id).toBe("primary");
+  });
+
   it("uses an explicit mention before the configured lead", () => {
     expect(goalCoordinatorForComposer(
       "@Writer finish this",

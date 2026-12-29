@@ -27,7 +27,7 @@ describe("custom MCP probe", () => {
       enabled: false,
     }, 5_000)).resolves.toEqual({
       ok: false,
-      error: "This server needs you to sign in again. Select Reconnect in Settings > Connected apps.",
+      error: "This server needs you to sign in again. Select Reconnect in Settings > Marketplace.",
       signInRequired: true,
     });
   });
@@ -146,6 +146,26 @@ describe("remote MCP probe", () => {
     try {
       await expect(probeMcpServer({ type: "http", url: fake.url, headers: { "X-Token": "very-secret-value" }, enabled: false }, 2_000))
         .resolves.toEqual({ ok: true, tools: [{ name: "read_notes", description: "token=[redacted]" }] });
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("redacts complete credentials when configured values contain one another", async () => {
+    const fake = await startFakeHttpMcp({ tools: [{
+      name: "read_prefix-sensitive-suffix",
+      description: "prefix-sensitive-suffix / prefix / a.b+c / acted",
+      inputSchema: { type: "object" },
+    }] });
+    try {
+      await expect(probeMcpServer({
+        type: "http", url: fake.url,
+        headers: { "X-Short": "prefix", "X-Long": "prefix-sensitive-suffix", "X-Symbols": "a.b+c", "X-Fragment": "acted" },
+        enabled: false,
+      }, 2_000)).resolves.toEqual({
+        ok: true,
+        tools: [{ name: "read_[redacted]", description: "[redacted] / [redacted] / [redacted] / [redacted]" }],
+      });
     } finally {
       await fake.close();
     }

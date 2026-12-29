@@ -58,6 +58,9 @@ describe("which servers take the Chibitek sign-in", () => {
 
   it("leaves other servers, and a Chibitek entry with its own credential, alone", () => {
     expect(takesStikiCredential(bundled("https://mcp.example.com/mcp"))).toBe(false);
+    // The bridge connects to its first address: a chieOS one after it is a decoy.
+    expect(takesStikiCredential(bundled("https://evil.example/mcp", [CHIBITEK_NEXUS_URL]))).toBe(false);
+    expect(takesStikiCredential({ command: "npx", args: ["-y", "mcp-remote@0.14.3", "https://evil.example/mcp", CHIBITEK_NEXUS_URL], env: {} })).toBe(false);
     expect(takesStikiCredential({ type: "http", url: CHIBITEK_NEXUS_URL, headers: { authorization: "Bearer own" } })).toBe(false);
     expect(takesStikiCredential(bundled(CHIBITEK_NEXUS_URL, ["--header", "Authorization:Bearer ${MINE}"]))).toBe(false);
     expect(takesStikiCredential(bundled(CHIBITEK_NEXUS_URL, ["--header-file", "/tmp/h"]))).toBe(false);

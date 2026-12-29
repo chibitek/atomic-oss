@@ -257,6 +257,7 @@ describe("control-omb isolated verification loop", () => {
     const session = await launchVerificationServer(parentEnv);
     const env = { OPENMAUSBOT_URL: session.info.url };
     try {
+      expect(JSON.parse(readFileSync(join(session.info.dataDir, "config.json"), "utf8")).features.onDeviceHelpers).toBe(false);
       const doctor = await runControlOmb(["doctor"], { env }) as any;
       expect(doctor.ok).toBe(true);
       // The fixture configures only the fake Claude; the host's on-device

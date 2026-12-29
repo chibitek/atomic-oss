@@ -371,3 +371,225 @@ it("restarts into a downloaded update on its own once the computer has sat idle,
   }));
   updater.checkForUpdates.mockImplementation(async () => null);
 });
+
+// The failure behind "Atomic no longer updates and restarts itself": a copy
+// macOS installed as root (the PKG) cannot be replaced by the signed-in
+// person, so Squirrel opens an administrator-password dialog and, with nobody
+// at the Mac, waits for it forever. The update never leaves "preparing" and
+// the idle restart never runs (electron/update-privileges.mjs).
+const ownedByRoot = { needsAdministrator: true, repairable: true, bundlePath: "/Applications/Atomic.app" };
+const ownedByPerson = { needsAdministrator: false, repairable: false, bundlePath: "/Applications/Atomic.app" };
+
+it("asks once, in the app, instead of opening a password dialog nobody answers, then updates and restarts on its own", async () => {
+  vi.useFakeTimers();
+  registerUpdaterIpc();
+  const emit = (name, payload) => {
+    for (const [event, listener] of updater.on.mock.calls) {
+      if (event === name) listener(payload);
+    }
+  };
+  let privileges = ownedByRoot;
+  let idle = 0;
+  const repair = vi.fn(async () => { privileges = ownedByPerson; });
+  updater.quitAndInstall = vi.fn();
+  await withUserData(() => withFeed(async () => {
+    updater.on.mockClear();
+    await startUpdater({ readManaged: async () => UNMANAGED, systemIdleSeconds: () => idle, privileges: () => privileges, repairPrivileges: repair });
+    updater.checkForUpdates.mockImplementation(async () => emit("update-available", { version: "9.9.9" }));
+    updater.downloadUpdate.mockReset();
+    updater.downloadUpdate.mockImplementation(async () => emit("update-downloaded", { version: "9.9.9" }));
+
+    // the hourly check finds the update but must not start the download that
+    // would raise the system dialog; the card asks for the one approval
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(handlers.get("update:get-state")(localEvent)).toMatchObject({
+      status: "available", version: "9.9.9", adminRequired: true, adminRepairable: true,
+    });
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+
+    // the person approves once: ownership is repaired and the download starts
+    await handlers.get("update:allow-updates")(localEvent);
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(repair).toHaveBeenCalledWith(ownedByRoot);
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    expect(handlers.get("update:get-state")(localEvent)).toMatchObject({ status: "downloaded", version: "9.9.9", adminRequired: false, adminRepairable: false });
+
+    // from here on nobody has to be there: still in use, it waits; idle, it restarts
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+    idle = 5 * 60;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(updater.quitAndInstall).toHaveBeenCalledTimes(1);
+  }));
+  await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByPerson }).catch(() => {});
+  updater.checkForUpdates.mockImplementation(async () => null);
+});
+
+it("keeps the update waiting and says why when the administrator approval is cancelled", async () => {
+  vi.useFakeTimers();
+  registerUpdaterIpc();
+  const emit = (name, payload) => {
+    for (const [event, listener] of updater.on.mock.calls) {
+      if (event === name) listener(payload);
+    }
+  };
+  const repair = vi.fn(async () => { throw Object.assign(new Error("Approval was cancelled."), { cancelled: true }); });
+  await withUserData(() => withFeed(async () => {
+    updater.on.mockClear();
+    await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByRoot, repairPrivileges: repair });
+    updater.checkForUpdates.mockImplementation(async () => emit("update-available", { version: "9.9.9" }));
+    updater.downloadUpdate.mockReset();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await handlers.get("update:allow-updates")(localEvent);
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(handlers.get("update:get-state")(localEvent)).toMatchObject({
+      status: "available", adminRequired: true, adminRepairable: true, adminMessage: "Approval was cancelled.",
+    });
+  }));
+  await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByPerson }).catch(() => {});
+  updater.checkForUpdates.mockImplementation(async () => null);
+});
+
+it("cancelling twice stops cleanly each time: no download, no automatic retry, the button is offered again", async () => {
+  vi.useFakeTimers();
+  registerUpdaterIpc();
+  const emit = (name, payload) => {
+    for (const [event, listener] of updater.on.mock.calls) {
+      if (event === name) listener(payload);
+    }
+  };
+  const repair = vi.fn(async () => { throw Object.assign(new Error("Approval was cancelled."), { cancelled: true, detail: "User canceled. (-128)" }); });
+  await withUserData(() => withFeed(async () => {
+    updater.on.mockClear();
+    await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByRoot, repairPrivileges: repair });
+    const logged = vi.fn();
+    updater.logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: logged };
+    updater.checkForUpdates.mockImplementation(async () => emit("update-available", { version: "9.9.9" }));
+    updater.downloadUpdate.mockReset();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await handlers.get("update:allow-updates")(localEvent);
+    await handlers.get("update:allow-updates")(localEvent);
+    // one prompt per press, and nothing asks again on its own
+    expect(repair).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+    expect(repair).toHaveBeenCalledTimes(2);
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(logged).not.toHaveBeenCalled();
+    expect(handlers.get("update:get-state")(localEvent)).toMatchObject({
+      status: "available", adminRequired: true, adminRepairable: true, adminMessage: "Approval was cancelled.",
+    });
+  }));
+  await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByPerson }).catch(() => {});
+  updater.checkForUpdates.mockImplementation(async () => null);
+});
+
+it("when the repair fails for a reason other than a refusal, logs what macOS said and installs through the standard path", async () => {
+  vi.useFakeTimers();
+  registerUpdaterIpc();
+  const emit = (name, payload) => {
+    for (const [event, listener] of updater.on.mock.calls) {
+      if (event === name) listener(payload);
+    }
+  };
+  const detail = "execution error: chown: /Applications/Atomic.app: Operation not permitted (1)";
+  const repair = vi.fn(async () => { throw Object.assign(new Error("The administrator approval did not go through."), { cancelled: false, detail, exitCode: 1 }); });
+  await withUserData(() => withFeed(async () => {
+    updater.on.mockClear();
+    await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByRoot, repairPrivileges: repair });
+    const logged = vi.fn();
+    updater.logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: logged };
+    updater.checkForUpdates.mockImplementation(async () => emit("update-available", { version: "9.9.9" }));
+    updater.downloadUpdate.mockReset();
+    updater.downloadUpdate.mockImplementation(async () => emit("update-downloaded", { version: "9.9.9" }));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(handlers.get("update:get-state")(localEvent)).toMatchObject({ status: "available", adminRequired: true, adminRepairable: true });
+
+    await handlers.get("update:allow-updates")(localEvent);
+
+    // the real reason is written to the updater log, once
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0][0]).toContain("[ownership-repair]");
+    expect(logged.mock.calls[0][0]).toContain(detail);
+    expect(logged.mock.calls[0][0]).toContain("osascript exit 1");
+    expect(logged.mock.calls[0][0]).toContain("/Applications/Atomic.app");
+    // and the update is not abandoned: the standard download runs
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    const after = handlers.get("update:get-state")(localEvent);
+    expect(after).toMatchObject({ status: "downloaded", version: "9.9.9", adminRepairable: false });
+    expect(after.adminMessage).toBeUndefined();
+
+    // asking again would fail the same way, so it never does
+    await handlers.get("update:allow-updates")(localEvent);
+    expect(repair).toHaveBeenCalledTimes(1);
+  }));
+  await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByPerson }).catch(() => {});
+  updater.checkForUpdates.mockImplementation(async () => null);
+});
+
+it("after a failed repair the Download button goes straight to the standard installer, not back to the repair", async () => {
+  vi.useFakeTimers();
+  registerUpdaterIpc();
+  const emit = (name, payload) => {
+    for (const [event, listener] of updater.on.mock.calls) {
+      if (event === name) listener(payload);
+    }
+  };
+  const repair = vi.fn(async () => { throw Object.assign(new Error("The administrator approval did not go through."), { cancelled: false, detail: "blocked" }); });
+  await withUserData(() => withFeed(async () => {
+    updater.on.mockClear();
+    await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByRoot, repairPrivileges: repair });
+    updater.logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    updater.checkForUpdates.mockImplementation(async () => emit("update-available", { version: "9.9.9" }));
+    updater.downloadUpdate.mockReset();
+    updater.downloadUpdate.mockImplementation(() => new Promise(() => {}));
+    await vi.advanceTimersByTimeAsync(15_000);
+    // the person presses Download on the root-owned copy: the repair is tried once, fails, and the download starts
+    void handlers.get("update:download")(localEvent);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    // pressing it again goes to the same installer and never back to the repair
+    void handlers.get("update:download")(localEvent);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(handlers.get("update:get-state")(localEvent)).toMatchObject({ adminRepairable: false });
+  }));
+  await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByPerson }).catch(() => {});
+  updater.checkForUpdates.mockImplementation(async () => null);
+});
+
+it("lets a person who is at the keyboard take the system's own prompt when one approval cannot fix the install", async () => {
+  vi.useFakeTimers();
+  registerUpdaterIpc();
+  const emit = (name, payload) => {
+    for (const [event, listener] of updater.on.mock.calls) {
+      if (event === name) listener(payload);
+    }
+  };
+  // a standard user: /Applications itself is not theirs to write
+  const shared = { needsAdministrator: true, repairable: false, bundlePath: "/Applications/Atomic.app" };
+  const repair = vi.fn();
+  await withUserData(() => withFeed(async () => {
+    updater.on.mockClear();
+    await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => shared, repairPrivileges: repair });
+    updater.checkForUpdates.mockImplementation(async () => emit("update-available", { version: "9.9.9" }));
+    updater.downloadUpdate.mockReset();
+    updater.downloadUpdate.mockImplementation(() => new Promise(() => {}));
+    await vi.advanceTimersByTimeAsync(15_000);
+    // nothing automatic: it would open a dialog on an idle Mac
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(handlers.get("update:get-state")(localEvent)).toMatchObject({ status: "available", adminRequired: true, adminRepairable: false });
+    // the person pressing Download is there to answer it
+    void handlers.get("update:download")(localEvent);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    expect(repair).not.toHaveBeenCalled();
+  }));
+  await startUpdater({ readManaged: async () => UNMANAGED, privileges: () => ownedByPerson }).catch(() => {});
+  updater.checkForUpdates.mockImplementation(async () => null);
+});

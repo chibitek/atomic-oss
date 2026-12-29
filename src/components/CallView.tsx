@@ -26,11 +26,13 @@ import { speaker } from "@/lib/tts";
 import { localSystemVoiceActive } from "@/lib/local-voice";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { usePushToTalk } from "@/lib/push-to-talk";
-import { BotAvatar } from "./Avatar";
+import { VoiceVisual } from "./VoiceVisual";
 import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPrompt } from "./PendingApproval";
 import { cn } from "@/lib/cn";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { callCapabilityHelp } from "@/lib/call-capability";
+import { CALL_ENDPOINT_MS, callSpeechEnd } from "@/lib/call-speech-end";
+import { Tooltip } from "./Tooltip";
 
 /** Spoken answers to a permission card. Anything else is read as a reply
  * to the bot, not as consent — an approval must never be granted by a
@@ -39,7 +41,6 @@ const YES = /^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|allow|approve|approv
 const NO = /^(no|nope|don'?t|do not|stop|deny|denied|cancel|never|skip it)\b/i;
 
 type Phase = "listening" | "sending" | "working" | "speaking";
-const CALL_ENDPOINT_MS = 850;
 
 export function CallButton({ bot }: { bot: Bot }) {
   return (
@@ -133,7 +134,7 @@ export function CallTargetButton({
 
   return (
     <div ref={rootRef} className="relative">
-      <button
+      <Tooltip label={label}><button
         ref={buttonRef}
         onClick={() => {
           if (active) return endCall(targetId);
@@ -147,7 +148,6 @@ export function CallTargetButton({
         aria-expanded={unavailable ? helpOpen : undefined}
         aria-controls={unavailable ? helpId : undefined}
         aria-label={label}
-        title={label}
         className={cn(
           "relative flex size-9 items-center justify-center rounded-full transition-colors",
           active
@@ -161,7 +161,7 @@ export function CallTargetButton({
         {unavailable && (
           <span className="absolute right-1 top-1 size-1.5 rounded-full bg-warning ring-2 ring-app" aria-hidden="true" />
         )}
-      </button>
+      </button></Tooltip>
 
       {unavailable && helpOpen && (
         <div
@@ -252,6 +252,8 @@ function Call({ bot }: { bot: Bot }) {
   const phaseRef = useRef<Phase>(initialPhase);
   const alive = useRef(true);
   const sayGeneration = useRef(0);
+  const heardRef = useRef("");
+  const failedStarts = useRef(0);
 
   /** Change the rendered phase and the synchronous phase used by native
    * callbacks together. React state alone is too late: the helper can exit
@@ -269,6 +271,7 @@ function Call({ bot }: { bot: Bot }) {
     if (!alive.current || currentCall() !== bot.id) return;
     move("listening");
     setHeard("");
+    heardRef.current = "";
     setNote(null);
     void window.ogb?.speechStart({ endpointMs: CALL_ENDPOINT_MS }).catch(() => {
       if (alive.current && currentCall() === bot.id) {
@@ -322,15 +325,17 @@ function Call({ bot }: { bot: Bot }) {
     if (!bridge) return;
     const offTranscript = bridge.onSpeechTranscript((line) => {
       if (!alive.current || currentCall() !== bot.id || phaseRef.current !== "listening") return;
-      if (line.error) {
-        setNote("Dictation stopped unexpectedly. Check Microphone and Speech Recognition access.");
-        return;
-      }
+      if (line.error) return; // the end event carries the reason (callSpeechEnd)
       if (typeof line.text !== "string") return;
       setHeard(line.text);
+      heardRef.current = line.text;
       if (line.partial !== false) return;
       // final result — Apple's recognizer decided the turn ended
-      const said = line.text.trim();
+      handleSaid(line.text.trim());
+    });
+    function handleSaid(said: string) {
+      failedStarts.current = 0;
+      heardRef.current = "";
       if (!said) return listen();
 
       const open = askedApproval.current;
@@ -394,24 +399,17 @@ function Call({ bot }: { bot: Bot }) {
 
       move("sending");
       dispatch({ type: "send", botId: bot.id, text: said, threadId: bot.threadId });
-    });
+    }
     const offEnd = bridge.onSpeechEnd(({ code, reason }) => {
       if (!alive.current || currentCall() !== bot.id) return;
-      if (code === 2) {
-        setNote("Calls need macOS dictation, which isn't available here yet.");
-        return;
+      const listening = phaseRef.current === "listening";
+      const end = callSpeechEnd({ code, reason, listening, heard: heardRef.current, failures: failedStarts.current });
+      if (end.kind === "note") setNote(end.note);
+      else if (end.kind === "send") handleSaid(end.text);
+      else if (end.kind === "listen") {
+        if (end.failed) failedStarts.current += 1;
+        listen();
       }
-      if (code === 1) {
-        setNote(
-          reason === "helper-build-failed"
-            ? "The dictation helper couldn't be built. Install Apple's Command Line Tools and try again."
-            : "Dictation needs Microphone + Speech Recognition access in System Settings.",
-        );
-        return;
-      }
-      // the helper exits after every final result; if we are still meant
-      // to be listening, that means the user's turn ended — start the next
-      if (phaseRef.current === "listening") listen();
     });
     if (bot.busy && !approval && !question) move("working");
     else listen();
@@ -532,8 +530,6 @@ function Call({ bot }: { bot: Bot }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [bot.id, listen]);
 
-  const mascotState =
-    phase === "listening" ? "listening" : phase === "speaking" ? "sending" : phase === "sending" ? "thinking" : "working";
   const status =
     phase === "listening"
       ? pushToTalk
@@ -546,7 +542,7 @@ function Call({ bot }: { bot: Bot }) {
           : "Working";
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-6 bg-app/95 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-app/95 backdrop-blur-sm">
       <button
         onClick={() => endCall(bot.id)}
         aria-label="Hang up"
@@ -555,7 +551,7 @@ function Call({ bot }: { bot: Bot }) {
         <X size={18} />
       </button>
 
-      <BotAvatar bot={bot} state={mascotState} size={220} animated trackPointer />
+      <VoiceVisual phase={phase} size={320} />
 
       <div className="flex flex-col items-center gap-1.5 text-center">
         <div className="text-[20px] font-medium text-ink">{bot.name}</div>
@@ -582,7 +578,7 @@ function Call({ bot }: { bot: Bot }) {
         <div className="flex max-w-[460px] flex-col items-center gap-2 text-center text-[12.5px] text-warning">
           <span>{note}</span>
           <button
-            onClick={listen}
+            onClick={() => ((failedStarts.current = 0), listen())}
             className="rounded-full border border-warning/40 px-3 py-1.5 text-[12px] hover:bg-warning/10"
           >
             Try microphone again

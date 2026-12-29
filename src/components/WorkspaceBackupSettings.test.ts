@@ -45,6 +45,57 @@ afterEach(() => vi.unstubAllGlobals());
 async function ready() { fixture.api.mockResolvedValueOnce({ busy: false }); render(); fixture.effects[0](); await flush(); }
 
 describe("Settings full backups", () => {
+  it.each([
+    ["", "", "Enter a backup password of at least 12 characters.", true],
+    ["12345678901", "12345678901", "Use at least 12 characters for the backup password.", true],
+    ["x".repeat(1025), "x".repeat(1025), "Use no more than 1024 characters for the backup password.", true],
+    ["123456789012", "", "Confirm your backup password to enable export.", true],
+    ["123456789012", "123456789013", "The backup passwords do not match.", true],
+    ["123456789012", "123456789012", null, false],
+  ])("explains export validation for synthetic inputs (%s)", async (password, confirmation, reason, disabled) => {
+    await ready();
+    const passwords = render().nodes.filter((node) => node.props.type === "password");
+    change(passwords[0], password); change(passwords[1], confirmation);
+    const view = render();
+    const button = view.nodes.find((node) => node.type === "button" && node.props.type === "submit")!;
+    expect(button.props.disabled).toBe(disabled);
+    if (reason) {
+      expect(view.html).toContain(reason);
+      const helpId = view.html.match(/<p id="([^"]+)" role="status" aria-live="polite"/)?.[1];
+      expect(helpId).toBeTruthy();
+      expect(view.html.split(`aria-describedby="${helpId}"`).length - 1).toBe(3);
+    } else expect(view.html).not.toContain("The backup passwords do not match.");
+    expect(fixture.api.mock.calls.some(([path]) => path === "/api/workspace-backup/export")).toBe(false);
+  });
+
+  it("shows restart instructions instead of export controls while a restore is pending", () => {
+    render(); fixture.values[0] = { busy: false, pendingRestore: true };
+    const view = render();
+    expect(view.html).toContain("Fully quit Atomic and reopen it to finish.");
+    expect(view.nodes.filter((node) => node.type === "form")).toHaveLength(0);
+  });
+
+  it("does not require passwords when encryption is off", async () => {
+    await ready();
+    const checkbox = render().nodes.find((node) => node.props.type === "checkbox")!;
+    checkbox.props.onChange!({ target: { checked: false } });
+    const view = render();
+    expect(view.nodes.find((node) => node.type === "button" && node.props.type === "submit")!.props.disabled).toBe(false);
+    expect(view.html).not.toContain("Enter a backup password");
+  });
+
+  it.each([
+    [null, null, "Checking whether backup operations are available."],
+    [{ busy: true }, null, "Another backup or restore is running. Wait for it to finish."],
+    [{ busy: false }, "preview", "A backup operation is running. Wait for it to finish."],
+    [{ busy: false }, "export", "Exporting your full backup. Wait for it to finish."],
+  ])("explains operation availability", (status, busy, reason) => {
+    render(); fixture.values[0] = status; fixture.values[1] = busy;
+    const view = render();
+    expect(view.html).toContain(reason);
+    expect(view.nodes.find((node) => node.type === "button" && node.props.type === "submit")!.props.disabled).toBe(true);
+  });
+
   it("lists ~/atomic_backup and imports a saved workspace backup into the same validate step", async () => {
     const saved = {
       root: "/Users/me/atomic_backup",
@@ -101,11 +152,27 @@ describe("Settings full backups", () => {
     expect(backupCalls()).toHaveLength(2); // one status, one export
     const [path, init] = backupCalls()[1];
     expect(path).toBe("/api/workspace-backup/export");
-    expect(JSON.parse(init.body)).toEqual({ password: "correct horse battery", encrypted: true, includeSecrets: true, clientState: { "omb-drafts": "private draft" } });
+    expect(JSON.parse(init.body)).toEqual({ password: "correct horse battery", encrypted: true, includeSecrets: true, includeTaskWorkspaces: false, clientState: { "omb-drafts": "private draft" } });
     expect(link.href).toBe("/api/workspace-backup/download/download-id");
     expect(link.click).toHaveBeenCalledOnce();
     expect([...storage.values()]).not.toContain("correct horse battery");
     expect(render().html).not.toContain('value="correct horse battery"');
+  });
+
+  it("lets the user opt into including scratch task workspaces on export", async () => {
+    await ready();
+    let view = render();
+    const checkboxes = view.nodes.filter((node) => node.type === "input" && node.props.type === "checkbox");
+    expect(checkboxes).toHaveLength(3);
+    checkboxes[2].props.onChange!({ target: { checked: true } });
+    view = render();
+    const passwords = view.nodes.filter((node) => node.type === "input" && node.props.type === "password");
+    change(passwords[0], "correct horse battery"); change(passwords[1], "correct horse battery");
+    const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
+    fixture.api.mockResolvedValueOnce({ id: "download-id", filename: "fixture.ombbackup" });
+    submit(render().nodes.find((node) => node.type === "form")!); await flush();
+    expect(JSON.parse(backupCalls()[1][1].body)).toMatchObject({ includeTaskWorkspaces: true });
   });
 
   it("uploads a raw file, validates it, and requires exact REPLACE with the staged ID", async () => {
@@ -129,6 +196,28 @@ describe("Settings full backups", () => {
     expect(JSON.parse(backupCalls()[3][1].body)).toEqual({ id: "stage-id", confirmation: "REPLACE", keep: [] });
     expect(storage.get("omb-pending-workspace-restore")).toBe("stage-id");
     expect(render().html).toContain("Fully quit Atomic");
+  });
+
+  it("explains why replace stays disabled until REPLACE is typed exactly", async () => {
+    await ready();
+    const file = new File(["encrypted fixture"], "fixture.ombbackup");
+    render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [file] } });
+    change(render().nodes.filter((node) => node.props.type === "password")[2], "correct horse battery");
+    fixture.api.mockResolvedValueOnce({ id: "upload-id" }).mockResolvedValueOnce({ id: "stage-id", summary });
+    submit(render().nodes.filter((node) => node.type === "form")[1]); await flush();
+    let view = render();
+    expect(view.html).toContain("Type REPLACE to confirm this replacement.");
+    const confirm = view.nodes.filter((node) => node.type === "input" && !node.props.type)[0];
+    change(confirm, "replace");
+    view = render();
+    expect(view.html).toContain("Type REPLACE exactly, in capital letters.");
+    expect(view.nodes.find((node) => node.type === "button" && node.props.children === "Replace workspace")!.props.disabled).toBe(true);
+    change(confirm, "REPLACE");
+    view = render();
+    expect(view.html).not.toContain("Type REPLACE exactly, in capital letters.");
+    expect(view.html).not.toContain("Type REPLACE to confirm this replacement.");
+    expect(view.nodes.find((node) => node.type === "button" && node.props.children === "Replace workspace")!.props.disabled).toBe(false);
+    expect(fixture.api.mock.calls.some(([path]) => path === "/api/workspace-backup/restore")).toBe(false);
   });
 
   it("does not offer a replacement after failed password validation", async () => {
@@ -240,7 +329,7 @@ describe("encryption, secrets and the restore summary", () => {
     vi.stubGlobal("document", { createElement: () => ({ click: vi.fn(), remove: vi.fn() }), body: { append: vi.fn() } });
     fixture.api.mockResolvedValueOnce({ id: "download-id", filename: "fixture.ombbackup" });
     submit(view.nodes.find((node) => node.type === "form")!); await flush();
-    expect(JSON.parse(backupCalls()[1][1].body)).toEqual({ encrypted: false, clientState: {} });
+    expect(JSON.parse(backupCalls()[1][1].body)).toEqual({ encrypted: false, includeTaskWorkspaces: false, clientState: {} });
 
     const file = new File(["plain fixture"], "fixture.ombbackup");
     render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [file] } });

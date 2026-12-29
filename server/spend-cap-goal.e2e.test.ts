@@ -32,6 +32,7 @@ describe("spend cap inside a team goal run", () => {
         'The plan is ready.\n<openmaus-goal>{"status":"continue","next":"Worker","instruction":"Do the thing","detail":"Plan ready"}</openmaus-goal>',
       ]),
     }, undefined, undefined, undefined, { dir: layerDir, licenseKey: "fixture-key" });
+    expect((await put({ features: { allBotCollaboration: true } })).ok).toBe(true);
   }, 60_000);
 
   afterEach(async () => {

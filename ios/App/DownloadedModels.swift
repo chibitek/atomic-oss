@@ -276,6 +276,10 @@ final class DownloadedModels {
     let memoryBudget: LocalMemoryBudget
     init() {
         memoryBudget = DeviceMemoryProbe.measure()
+#if DEBUG
+        // Off unless launched with -atomic-memory-probe; logs only.
+        MemoryHeadroomProbe.startIfEnabled()
+#endif
         warmBrain = UserDefaults.standard.object(forKey: Self.warmBrainKey) as? Bool ?? true
         computePreference = UserDefaults.standard.string(forKey: LocalComputePreference.storageKey)
             .flatMap(LocalComputePreference.init(rawValue:)) ?? .default
@@ -290,6 +294,7 @@ final class DownloadedModels {
         observeMemoryPressure()
     }
     private let runner = DownloadedModelRunner()
+    private let voiceEngine = LocalVoiceEngine()
     private(set) var installed: Set<String> = []
     private(set) var downloading: String?
     private(set) var completedBytes: Int64 = 0
@@ -322,10 +327,10 @@ final class DownloadedModels {
         let center = NotificationCenter.default
         pressureObservers = [
             center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.releaseModel(reason: "memory warning") }
+                Task { @MainActor in self?.releaseModel(reason: "memory warning"); self?.releaseVoice(reason: "memory warning") }
             },
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.releaseModel(reason: "app in background") }
+                Task { @MainActor in self?.releaseModel(reason: "app in background"); self?.releaseVoice(reason: "app in background") }
             },
         ]
     }
@@ -339,7 +344,7 @@ final class DownloadedModels {
         do { try await store.discardInterruptedDownload() }
         catch { self.error = error.localizedDescription }
         var ids: Set<String> = []
-        for model in DownloadableModel.catalog {
+        for model in DownloadableModel.catalog + DownloadableModel.voiceCatalog {
             if await store.installedDirectory(model) != nil { ids.insert(model.id) }
         }
         installed = ids
@@ -366,6 +371,7 @@ final class DownloadedModels {
     func remove(_ model: DownloadableModel) async {
         guard downloading == nil, !generating else { return }
         await runner.release(reason: "removing \(model.id)")
+        await voiceEngine.release(reason: "removing \(model.id)")
         do { try await store.remove(model); await refresh() }
         catch { self.error = error.localizedDescription }
     }
@@ -378,5 +384,24 @@ final class DownloadedModels {
         let reply = try await runner.respond(model: model, directory: directory, question: question, turns: turns, options: options)
         lastMetrics = await runner.lastMetrics
         return reply
+    }
+
+    // MARK: - On-device voice
+
+    /// The speech model voice mode can read replies with.
+    var voiceModel: DownloadableModel? { DownloadableModel.voiceCatalog.first }
+    var voiceInstalled: Bool { voiceModel.map { installed.contains($0.id) } ?? false }
+
+    /// One utterance as WAV audio, read by the downloaded speech model.
+    func voiceSpeech(_ text: String, speaker: LocalVoice.Speaker) async throws -> Data {
+        guard let voice = voiceModel, let directory = await store.installedDirectory(voice) else {
+            throw DownloadedModelError.notInstalled
+        }
+        return try await voiceEngine.speech(text, speaker: speaker, model: voice, directory: directory)
+    }
+
+    func releaseVoice(reason: String) {
+        let engine = voiceEngine
+        Task { await engine.release(reason: reason) }
     }
 }

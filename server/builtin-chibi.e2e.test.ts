@@ -33,8 +33,8 @@ it("boots a fresh data folder with Chibi as General's Chief wearing its built-in
   expect(list[0]).toMatchObject({
     name: "Chibi", builtin: "chibi", chiefOfStaff: true, pinned: true, color: "teal",
     avatarUrl: CHIBI_AVATAR_URL, avatarCrop: "circle", modelSelection: { instanceId: "claude" },
-    // Chibi orchestrates, and a fresh Chibi follows its tier's ladder.
-    tier: "orchestrator",
+    // Chibi orchestrates, in the Plata class by default (Erick, 2026-12-15).
+    tier: "orchestrator", modelClass: "Plata",
   });
   expect(list[0].enginePin).toBeUndefined();
   expect(list[0].section ?? "").toBe("");
@@ -42,8 +42,8 @@ it("boots a fresh data folder with Chibi as General's Chief wearing its built-in
   // The fixture has no `atomic` CLI, so Chibi is on the workspace default.
   const persisted = JSON.parse(readFileSync(join(fixture.info.dataDir, "bots.json"), "utf8"));
   expect(persisted).toHaveLength(1);
-  // The real boot put Chibi on its default once (server/chibi-defaults.ts): Automatic, and recorded.
-  expect(persisted[0].modelClass).toBeUndefined();
+  // The real boot put Chibi on its default once (server/chibi-defaults.ts): the Plata class, and recorded.
+  expect(persisted[0].modelClass).toBe("Plata");
   expect(JSON.parse(readFileSync(join(fixture.info.dataDir, "chibi-defaults.json"), "utf8")).version).toBe(CHIBI_DEFAULTS_VERSION);
 });
 

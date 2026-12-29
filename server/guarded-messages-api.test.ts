@@ -256,6 +256,7 @@ it("refuses a parked conversation after its own provider settles while its teamm
     evidence.push({ command: ["control:omb", ...args, "--url", fixture.info.url], result }); return result;
   };
   try {
+    expect((await api("PATCH", "/api/config", { features: { allBotCollaboration: true } })).status).toBe(200);
     const chief = (await control(["new-bot", "--name", "Guarded coordinator", "--section", "Leadership"])).bot;
     const teammate = (await control(["new-bot", "--name", "Guarded teammate", "--section", "Engineering"])).bot;
     expect((await api("PATCH", `/api/bots/${chief.id}`, {

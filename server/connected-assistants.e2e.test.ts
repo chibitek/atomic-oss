@@ -3,7 +3,7 @@
 // audit log records, and that revoking it is immediate.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
 import { recentAssistantAudit } from "./connected-assistants.ts";
@@ -127,7 +127,7 @@ describe("connected assistant over HTTP", () => {
     expect((await upload(bot.id, threadId, "image/svg+xml")).status).toBe(400);
     const saved = await (await upload(bot.id, threadId)).json() as { path: string; mime: string; bytes: number };
     expect(saved).toMatchObject({ mime: "image/png", bytes: png.byteLength });
-    const id = saved.path.split("/").at(-1)!;
+    const id = basename(saved.path);
     // Stored, but not yet in any message of this thread: not readable through it.
     expect((await asAssistant("GET", `/api/threads/${threadId}/images/${id}?encoding=base64`)).status).toBe(404);
     expect((await asAssistant("POST", `/api/bots/${bot.id}/messages`, {

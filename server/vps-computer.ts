@@ -27,6 +27,8 @@ import { DATA_DIR, isValidSshAlias, vpsSshAlias, type AppConfig } from "./config
 import { augmentedPath, resolveCliSpawn } from "./env-path.ts";
 import { planOptions } from "./spawn-command.ts";
 import { prepareVpsSsh } from "./vps-ssh.ts";
+import { imageBuildArgs } from "./image-build-args.ts";
+import { retryLostInspection, transportFailure } from "./vps-transport.ts";
 import { tailCollector } from "./stream-tail.ts";
 import { loadEnvironmentId } from "./environment.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
@@ -216,6 +218,7 @@ export function vpsSshTunnelArgs(alias: string, localPort: number, privateIp: st
     "ExitOnForwardFailure=yes",
     "-o",
     "PermitLocalCommand=no",
+    "-o", "ControlMaster=no", "-o", "ControlPath=none",
     "-o",
     "ServerAliveInterval=30",
     "-o",
@@ -383,10 +386,6 @@ function isMissingObjectMessage(message: string): boolean {
   return /no such (object|image|container)/i.test(message);
 }
 
-function transportFailure(message: string): string {
-  return `Docker over SSH failed while checking the VPS: ${message.trim().slice(0, 200) || "unknown transport error"}`;
-}
-
 function privateDockerIpv4(value: string | undefined): boolean {
   if (!value) return false;
   const parts = value.split(".").map(Number);
@@ -467,10 +466,11 @@ async function computeVpsComputerStatus(
   viewerConnections.delete(`${alias}:${status.container_name}`);
   const run = (args: string[], timeoutMs = 10_000, input?: string) =>
     runner(vpsDockerArgs(alias, args), { timeoutMs, input });
+  const inspect = (args: string[]) => retryLostInspection(() => run(args));
 
   let inspectedImageId: string | null = null;
   try {
-    const inspected = JSON.parse((await run(["image", "inspect", VPS_IMAGE])).stdout) as Array<{
+    const inspected = JSON.parse((await inspect(["image", "inspect", VPS_IMAGE])).stdout) as Array<{
       Id?: string;
       id?: string;
       Config?: { Labels?: Record<string, string> };
@@ -495,7 +495,7 @@ async function computeVpsComputerStatus(
   }
 
   try {
-    const inspected = JSON.parse((await run(["inspect", status.container_name])).stdout) as Array<{
+    const inspected = JSON.parse((await inspect(["inspect", status.container_name])).stdout) as Array<{
       Config?: { Image?: string; Labels?: Record<string, string>; Env?: string[] };
       HostConfig?: DockerHardeningConfig & {
         Binds?: string[] | null;
@@ -892,7 +892,7 @@ function assertUsableContainer(status: VpsComputerStatus) {
 
 async function prepareVpsImage(alias: string, runner: VpsCommandRunner) {
   await runner(vpsDockerArgs(alias, ["pull", BASE_IMAGE]), { timeoutMs: 10 * 60_000 });
-  await runner(vpsDockerArgs(alias, ["build", "-t", VPS_IMAGE, "-"]), {
+  await runner(vpsDockerArgs(alias, imageBuildArgs("docker", VPS_IMAGE, "-")), {
     input: managedImageDockerfile(),
     timeoutMs: 10 * 60_000,
   });

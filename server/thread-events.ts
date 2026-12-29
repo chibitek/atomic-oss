@@ -119,7 +119,12 @@ function readRecentLines<T>(file: string, limit: number, valid: RecordGuard<T>):
       const start = Math.max(0, position - Math.min(READ_CHUNK, remaining));
       const length = position - start;
       const chunk = Buffer.allocUnsafe(length);
-      const read = readSync(fd, chunk, 0, length, start);
+      let read = 0;
+      while (read < length) {
+        const next = readSync(fd, chunk, read, length - read, start + read);
+        if (next <= 0) break;
+        read += next;
+      }
       if (read <= 0) break;
       bytes = Buffer.concat([chunk.subarray(0, read), bytes]);
       position = start;
@@ -229,6 +234,8 @@ function isRuntimeEvent(value: unknown): value is RuntimeEvent {
       );
     case "turn.wait_started":
       return typeof value.resource === "string" && computerHolderOrMissing(value.holder);
+    case "cap.exhausted":
+      return typeof value.handoffPath === "string" && value.reason === "cap";
     case "turn.wait_ended":
       return (
         typeof value.resource === "string" &&

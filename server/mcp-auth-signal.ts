@@ -14,13 +14,29 @@ import { join } from "node:path";
 export const MCP_SIGNAL_KINDS = ["ok", "sign-in-required", "start-failed", "crashed"] as const;
 export type McpAuthSignalKind = (typeof MCP_SIGNAL_KINDS)[number];
 
+/** Why a start failed, as a fixed word and never error text: the harness
+ * shows it to the person and logs it, so nothing a server printed may ride
+ * along (a stderr line can carry a token or a URL). */
+export const MCP_FAILURE_REASONS = ["timeout", "exited", "could-not-run", "no-tools", "discovery-failed"] as const;
+export type McpFailureReason = (typeof MCP_FAILURE_REASONS)[number];
+
+export interface McpFailureDetail {
+  reason: McpFailureReason;
+  /** The exit code, when the program exited. */
+  code?: number;
+}
+
 export interface McpAuthSignal {
   name: string;
   kind: McpAuthSignalKind;
   at: number;
+  /** Why a start-failed or crashed signal was sent, when the reporter knew. */
+  detail?: McpFailureDetail;
   /** The turn whose server broke, when the reporter knew it: the harness
    * tells that bot's Chief, the way a model fallback does. */
   threadId?: string;
+  /** A tools/call was stranded or attempted against the unavailable server. */
+  toolCallFailed?: true;
 }
 
 const SUFFIX = ".signal.json";
@@ -41,6 +57,15 @@ export function writeMcpAuthSignal(dir: string, signal: McpAuthSignal): void {
   }
 }
 
+/** Only the fixed reasons and a plain integer survive: a signal file is a
+ * foreign input as far as the harness is concerned. */
+function parseDetail(value: unknown): McpFailureDetail | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { reason, code } = value as { reason?: unknown; code?: unknown };
+  if (!MCP_FAILURE_REASONS.includes(reason as McpFailureReason)) return undefined;
+  return { reason: reason as McpFailureReason, ...(typeof code === "number" && Number.isInteger(code) && Math.abs(code) < 1_000_000 ? { code } : {}) };
+}
+
 /** Read and delete every finished signal, oldest first. */
 export function drainMcpAuthSignals(dir: string): McpAuthSignal[] {
   let entries: string[];
@@ -56,7 +81,10 @@ export function drainMcpAuthSignals(dir: string): McpAuthSignal[] {
       const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<McpAuthSignal>;
       if (typeof parsed.name === "string" && MCP_SIGNAL_KINDS.includes(parsed.kind as McpAuthSignalKind)
         && typeof parsed.at === "number" && Number.isFinite(parsed.at)) {
+        const detail = parseDetail(parsed.detail);
         signals.push({ name: parsed.name, kind: parsed.kind as McpAuthSignalKind, at: parsed.at,
+          ...(detail ? { detail } : {}),
+          ...(parsed.toolCallFailed === true ? { toolCallFailed: true as const } : {}),
           ...(typeof parsed.threadId === "string" && parsed.threadId ? { threadId: parsed.threadId } : {}) });
       }
     } catch {

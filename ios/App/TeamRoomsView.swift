@@ -1,5 +1,6 @@
 import CompanionCore
 import CoreImage.CIFilterBuiltins
+import PhotosUI
 import SwiftUI
 
 /// Team Rooms and Channels through the paired computer
@@ -24,7 +25,7 @@ struct TeamRoomsView: View {
                                        description: Text("Team Rooms are off on your computer."))
             } else if let status = list?.status, status.state != "ready" {
                 ContentUnavailableView("Sign in on your computer", systemImage: "person.badge.key",
-                                       description: Text("Team Rooms use your computer's Chibitek sign-in. Sign in there first."))
+                                       description: Text("Team Rooms use your computer's chieOS sign-in. Sign in there first."))
             } else if let list, list.rooms.isEmpty, !loading {
                 ContentUnavailableView {
                     Label("No rooms yet", systemImage: "person.3")
@@ -359,6 +360,15 @@ struct TeamRoomView: View {
     @State private var room: TeamRoomDetail?
     @State private var draft = ""
     @State private var sending = false
+    @State private var attachments: [PendingMessageAttachment] = []
+    /// One draft keeps one id until it is sent or changed, so a retry never posts it twice.
+    @State private var draftId = UUID().uuidString
+    @State private var preparing = false
+    @State private var pickingPhotos = false
+    @State private var pickingFiles = false
+    @State private var pickedPhotos: [PhotosPickerItem] = []
+    @State private var openingFile: String?
+    @State private var preview: FilePreviewItem?
     @State private var showingMembers = false
     @State private var showingInvite = false
     @State private var confirmingLeave = false
@@ -390,7 +400,7 @@ struct TeamRoomView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(room?.messages ?? []) { message in
-                            TeamRoomMessageRow(message: message) {
+                            TeamRoomMessageRow(roomId: roomId, message: message, openingFile: openingFile, open: open) {
                                 Task { await saveToNexus(messageId: message.id) }
                             }
                                 .id(message.id)
@@ -415,8 +425,59 @@ struct TeamRoomView: View {
                 }
             }
             if room?.archived == false {
+                let choices = TeamRoomMentions.choices(in: draft, names: room?.taggableNames ?? [])
+                if !choices.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack {
+                            ForEach(room?.bots.filter { choices.contains($0.displayName) } ?? []) { bot in
+                                Button { mention(bot) } label: {
+                                    Text(bot.available ? bot.displayName : "\(bot.displayName) · Away")
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel(Text("Mention \(bot.displayName)"))
+                            }
+                            ForEach(room?.members.filter { !$0.isMe && choices.contains($0.name) } ?? []) { person in
+                                Button(person.name) { draft = TeamRoomMentions.inserting(person.name, into: draft) }
+                                    .buttonStyle(.bordered)
+                                    .accessibilityLabel(Text("Mention \(person.name)"))
+                            }
+                            ForEach(room?.groupTags.filter { choices.contains($0) } ?? [], id: \.self) { tag in
+                                Button { draft = TeamRoomMentions.inserting(tag, into: draft) } label: {
+                                    Label("@\(tag)", systemImage: "person.3")
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel(Text("Mention \(tag)"))
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                }
+                if !attachments.isEmpty || preparing {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(attachments) { attachment in
+                                PendingAttachmentChip(attachment: attachment) {
+                                    guard !sending else { return }
+                                    attachments.removeAll { $0.id == attachment.id }
+                                }
+                            }
+                            if preparing { ProgressView() }
+                        }
+                        .padding(.horizontal, 10)
+                    }
+                }
                 HStack(alignment: .bottom) {
-                    TextField("Message the room. @mention a bot to ask it.", text: $draft, axis: .vertical)
+                    if room?.sendsFiles == true {
+                        Menu {
+                            Button("Photo Library", systemImage: "photo.on.rectangle") { pickingPhotos = true }
+                            Button("Choose File", systemImage: "paperclip") { pickingFiles = true }
+                        } label: {
+                            Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel(Text("Attach a file"))
+                        .disabled(sending || preparing || attachments.count >= AttachmentPolicy.maximumItems)
+                    }
+                    TextField("Message the room. Use @ to tag a bot or a person.", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(1...5)
                     Button {
@@ -425,7 +486,7 @@ struct TeamRoomView: View {
                         Image(systemName: "arrow.up.circle.fill").font(.title2)
                     }
                     .accessibilityLabel(Text("Send"))
-                    .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(sending || preparing || (attachments.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
                 .padding(10)
             } else if room?.archived == true {
@@ -435,6 +496,22 @@ struct TeamRoomView: View {
                     .padding(10)
             }
         }
+        .photosPicker(isPresented: $pickingPhotos, selection: $pickedPhotos,
+                      maxSelectionCount: max(1, AttachmentPolicy.maximumItems - attachments.count),
+                      matching: .images, preferredItemEncoding: .current)
+        .onChange(of: pickedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            Task {
+                await attach { try await AttachmentImporter.photos(items, addingTo: attachments) }
+                pickedPhotos = []
+            }
+        }
+        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            Task { await attach { try await AttachmentImporter.files(result.get(), addingTo: attachments) } }
+        }
+        .fullScreenCover(item: $preview) { item in FilePreviewView(item: item) { preview = nil } }
+        .onChange(of: draft) { draftId = UUID().uuidString }
+        .onChange(of: attachments) { draftId = UUID().uuidString }
         .navigationTitle(room?.title ?? title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -555,7 +632,7 @@ struct TeamRoomView: View {
     }
 
     private func mention(_ bot: TeamRoomBot) {
-        draft += (draft.isEmpty || draft.hasSuffix(" ") ? "" : " ") + "@\(bot.displayName) "
+        draft = TeamRoomMentions.inserting(bot.displayName, into: draft)
     }
 
     private func act(_ work: @escaping (CompanionClient) async throws -> Void, done: LocalizedStringKey? = nil) async {
@@ -574,11 +651,36 @@ struct TeamRoomView: View {
         if grew { await session.markTeamRoomRead(roomId) }
     }
 
+    private func attach(_ pick: () async throws -> [PendingMessageAttachment]) async {
+        preparing = true
+        defer { preparing = false }
+        do {
+            let picked = try await pick()
+            if let large = picked.first(where: { $0.bytes > AttachmentPolicy.maximumTeamRoomFileBytes }) {
+                throw AttachmentPolicyError.itemTooLarge(name: large.name, limitMB: 25)
+            }
+            attachments += picked
+        } catch is CancellationError {
+        } catch { session.actionError = error.localizedDescription }
+    }
+
+    private func open(_ file: TeamRoomFile) {
+        guard openingFile == nil else { return }
+        openingFile = file.id
+        Task {
+            preview = await session.previewTeamRoomFile(roomId: roomId, file: file)
+            openingFile = nil
+        }
+    }
+
     private func send() async {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
+        guard !body.isEmpty || !attachments.isEmpty else { return }
         sending = true
-        if await session.postTeamRoom(roomId, body: body) { draft = "" }
+        if await session.postTeamRoom(roomId, body: body, attachments: attachments, clientMsgId: draftId) {
+            draft = ""
+            attachments = []
+        }
         sending = false
         await reload()
     }
@@ -807,7 +909,10 @@ struct TeamRoomInviteSheet: View {
 }
 
 private struct TeamRoomMessageRow: View {
+    let roomId: String
     let message: TeamRoomMessage
+    let openingFile: String?
+    let open: (TeamRoomFile) -> Void
     let saveToNexus: () -> Void
 
     var body: some View {
@@ -831,7 +936,12 @@ private struct TeamRoomMessageRow: View {
                 .accessibilityHint(Text("Save to Nexus or copy"))
                 // Selectable by touch and hold, with links that open in the
                 // browser or copy from a long-press menu.
-                SelectableInlineText(source: message.body, markdown: false, style: .body)
+                if !message.words.isEmpty {
+                    SelectableInlineText(source: message.words, markdown: false, style: .body)
+                }
+                ForEach(message.files ?? []) { file in
+                    TeamRoomFileCard(roomId: roomId, file: file, opening: openingFile == file.id) { open(file) }
+                }
                 if message.turnStatus == "waiting_approval" {
                     Text("Waiting for the bot's owner to approve")
                         .font(.caption2)
@@ -842,6 +952,51 @@ private struct TeamRoomMessageRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+}
+
+/// A file in a room: a picture shows itself, anything else its name and
+/// size. Tapping opens it, where it can be shared or saved.
+private struct TeamRoomFileCard: View {
+    @Environment(Session.self) private var session
+    let roomId: String
+    let file: TeamRoomFile
+    let opening: Bool
+    let open: () -> Void
+    @State private var picture: UIImage?
+
+    var body: some View {
+        Button(action: open) {
+            if let picture {
+                Image(uiImage: picture)
+                    .resizable().scaledToFill()
+                    .frame(maxWidth: 240).frame(height: 176)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: file.isPicture ? "photo" : "doc.fill").foregroundStyle(Color.accentColor)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(file.name).font(.footnote.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if opening { ProgressView() }
+                }
+                .padding(.horizontal, 10)
+                // A picture keeps the height it will have, so nothing jumps.
+                .frame(height: file.isPicture ? 176 : 48)
+                .frame(maxWidth: 280, alignment: .leading)
+                .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+        .accessibilityLabel(Text("Open \(file.name)"))
+        .task {
+            guard file.isPicture, picture == nil, let data = try? await session.teamRoomFile(roomId: roomId, file: file).data else { return }
+            picture = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 720, height: 720 * 1.5))
         }
     }
 }

@@ -1,4 +1,8 @@
 import { NewRoomDialog } from "./NewTeamRoomDialog";
+import { RoomComposer } from "./RoomComposer";
+import { RoomMessage, type RoomFile } from "./RoomMessage";
+import { channelDraftId, channelMentionChoices } from "@/lib/composer-channel";
+import { appendComposerDraft } from "@/lib/drafts";
 // Team Rooms (docs/chibitek/team-room-plan.md): rooms shared with people at
 // other installs, each bringing their own bots. Desktop UI for v1: the list,
 // a room, invite links, the join preview, "Add my bot" and "What my bot may
@@ -6,25 +10,25 @@ import { NewRoomDialog } from "./NewTeamRoomDialog";
 // renders them.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Bot as BotIcon, Copy, Link2, LogOut, MessageSquarePlus, Save, Send, Settings2, Users, X } from "lucide-react";
+import { AlertTriangle, Bot as BotIcon, Copy, Link2, LogOut, MessageSquarePlus, Save, Settings2, Users, X } from "lucide-react";
 import { badgeText } from "../../shared/badge-count";
 import { cn } from "@/lib/cn";
 import { isPrimaryBot } from "../../shared/primary-bot";
+import { CHANNEL_SHARE_CATEGORIES, ROOM_SHARE_CATEGORIES, type SharePolicy } from "../../shared/team-rooms";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError, useStore } from "@/state/store";
+import { Tooltip } from "./Tooltip";
 
 // ── Wire shapes (server/team-rooms/service.ts) ─────────────────────────
 
-export type ShareKey = "tasks" | "freeBusy" | "memories" | "accounts" | "files";
-export const SHARE_KEYS: ShareKey[] = ["tasks", "freeBusy", "memories", "accounts", "files"];
-
 export interface TeamRoomSummary { kind?: "room" | "channel"; id: string; title: string; isOwner: boolean; crossCompany: boolean; companies: string[]; unread: number; archived: boolean; lastMessageAt: string | null }
 export interface TeamRoomDetail extends TeamRoomSummary {
+  staffChannel?: boolean;
   me: string;
   members: { userId: string; name: string; company: string; role: "owner" | "member"; isMe: boolean }[];
-  bots: { id: string; displayName: string; botName: string; ownerUserId: string; ownerName: string; isMine: boolean; localBotId: string | null; available: boolean; share: Record<ShareKey, boolean>; dailyTurnCap: number }[];
-  messages: { id: string; seq: number; kind: "human" | "bot" | "system"; author: string; authorUserId: string | null; botId: string | null; body: string; at: string; mentions: string[]; imported: boolean; mine: boolean; turnStatus?: string }[];
+  bots: { id: string; displayName: string; botName: string; ownerUserId: string; ownerName: string; isMine: boolean; localBotId: string | null; localThreadId?: string | null; goalRun?: import("@/lib/composer-goal").GoalRun; available: boolean; share: SharePolicy; dailyTurnCap: number }[];
+  messages: { id: string; seq: number; kind: "human" | "bot" | "system"; author: string; authorUserId: string | null; botId: string | null; body: string; at: string; mentions: string[]; imported: boolean; mine: boolean; turnStatus?: string; files?: RoomFile[] }[];
   approvals: { id: string; botId: string; summary: string; approverName: string; isMine: boolean }[];
   pendingTurns: { id: string; botId: string; status: string }[];
 }
@@ -269,7 +273,7 @@ export function JoinDialog({ initialLink, onClose, onJoined }: { initialLink: st
   );
 }
 
-function ShareSettingsDialog({ bot, onClose, onSaved }: { bot: TeamRoomDetail["bots"][number]; onClose: () => void; onSaved: () => void }) {
+function ShareSettingsDialog({ bot, channel, onClose, onSaved }: { bot: TeamRoomDetail["bots"][number]; channel: boolean; onClose: () => void; onSaved: () => void }) {
   const [share, setShare] = useState(bot.share);
   const [cap, setCap] = useState(bot.dailyTurnCap);
   const [error, setError] = useState<string | null>(null);
@@ -283,9 +287,9 @@ function ShareSettingsDialog({ bot, onClose, onSaved }: { bot: TeamRoomDetail["b
   };
   return (
     <Modal title={t("teamRooms.shareSettings.title", { bot: bot.displayName })} onClose={onClose}>
-      <p className="text-[12px] text-ink-secondary">{t("teamRooms.shareSettings.always")}</p>
+      <p className="text-[12px] text-ink-secondary">{t(channel ? "teamRooms.shareSettings.alwaysChannel" : "teamRooms.shareSettings.always")}</p>
       <ul className="mt-3 space-y-2">
-        {SHARE_KEYS.map((key) => (
+        {(channel ? CHANNEL_SHARE_CATEGORIES : ROOM_SHARE_CATEGORIES).map((key) => (
           <li key={key}>
             <label className="flex items-center justify-between gap-3 text-[13px]">
               <span>{t(`teamRooms.shareSettings.${key}` as LocaleKey)}</span>
@@ -320,7 +324,6 @@ function RoomView({ roomId, onLeft }: { roomId: string; onLeft: () => void }) {
   const { state } = useStore();
   const [room, setRoom] = useState<TeamRoomDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
   const [dialog, setDialog] = useState<"invite" | "members" | null>(null);
   const [shareBot, setShareBot] = useState<TeamRoomDetail["bots"][number] | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -342,7 +345,6 @@ function RoomView({ roomId, onLeft }: { roomId: string; onLeft: () => void }) {
 
   const myBots = useMemo(() => state.bots.filter((bot) => !bot.personal && !bot.hidden && (room?.kind !== "channel" || isPrimaryBot(bot))), [state.bots, room?.kind]);
   const botsById = useMemo(() => new Map((room?.bots ?? []).map((bot) => [bot.id, bot])), [room?.bots]);
-  const mentionsOwnBot = Boolean(room?.crossCompany && room.bots.some((bot) => bot.isMine && draft.toLowerCase().includes(`@${bot.displayName.toLowerCase()}`)));
 
   const act = async (work: () => Promise<unknown>, done?: string) => {
     setError(null);
@@ -354,17 +356,11 @@ function RoomView({ roomId, onLeft }: { roomId: string; onLeft: () => void }) {
       setError(teamRoomError(cause));
     }
   };
-  const send = () => {
-    const body = draft.trim();
-    if (!body) return;
-    setDraft("");
-    void act(() => api(`/api/team-rooms/${roomId}/messages`, { method: "POST", body: JSON.stringify({ body, clientMsgId: crypto.randomUUID() }) }));
-  };
-
   if (!room) {
     return <div className="flex flex-1 items-center justify-center text-[13px] text-ink-secondary">{error ?? t("teamRooms.loading")}</div>;
   }
   const iAmOwner = room.isOwner;
+  const tagged = channelMentionChoices({ bots: room.bots, people: room.members.map((member) => ({ ...member, isMe: false })) });
   return (
     <section className="flex min-w-0 flex-1 flex-col">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-hairline/40 px-5 py-3">
@@ -406,9 +402,9 @@ function RoomView({ roomId, onLeft }: { roomId: string; onLeft: () => void }) {
         {room.bots.map((bot) => (
           <span key={bot.id} className="inline-flex items-center gap-1.5 rounded-full border border-hairline/60 px-2.5 py-1 text-[12px]">
             <span className={cn("size-2 rounded-full", bot.available ? "bg-success" : "bg-ink-secondary/40")} aria-hidden />
-            <button className="hover:underline" onClick={() => setDraft((text) => `${text}${text && !text.endsWith(" ") ? " " : ""}@${bot.displayName} `)}>{bot.displayName}</button>
+            <button className="hover:underline" onClick={() => appendComposerDraft(channelDraftId(room.id), `@${bot.displayName} `, " ")}>{bot.displayName}</button>
             {!bot.available && <span className="text-ink-secondary">{t("teamRooms.bot.away")}</span>}
-            {bot.isMine && room.kind !== "channel" && <button aria-label={t("teamRooms.bot.share")} title={t("teamRooms.bot.share")} onClick={() => setShareBot(bot)} className="text-ink-secondary hover:text-ink"><Settings2 size={13} /></button>}
+            {bot.isMine && (room.kind !== "channel" || room.staffChannel) && <button aria-label={t("teamRooms.bot.share")} title={t("teamRooms.bot.share")} onClick={() => setShareBot(bot)} className="text-ink-secondary hover:text-ink"><Settings2 size={13} /></button>}
             {(bot.isMine || iAmOwner) && <button aria-label={t("teamRooms.bot.remove")} title={t("teamRooms.bot.remove")} onClick={() => void act(() => api(`/api/team-rooms/bots/${bot.id}`, { method: "DELETE" }))} className="text-ink-secondary hover:text-danger"><X size={12} /></button>}
           </span>
         ))}
@@ -429,7 +425,7 @@ function RoomView({ roomId, onLeft }: { roomId: string; onLeft: () => void }) {
                     <Save size={11} />{t("teamRooms.nexus.save")}
                   </button>
                 </div>
-                <p className="mt-0.5 whitespace-pre-wrap break-words text-[13px]">{message.body}</p>
+                <RoomMessage roomId={roomId} body={message.body} files={message.files} peers={tagged} />
                 {status && <p className="mt-0.5 text-[11px] text-ink-secondary">{status}</p>}
               </li>
             );
@@ -443,16 +439,9 @@ function RoomView({ roomId, onLeft }: { roomId: string; onLeft: () => void }) {
         <div ref={endRef} />
       </div>
       {!room.archived ? (
-        <div className="shrink-0 border-t border-hairline/40 px-5 py-3">
-          {mentionsOwnBot && <p className="mb-2 text-[12px] text-warning">{t("teamRooms.composer.ownBotVisible")}</p>}
-          <div className="flex items-end gap-2">
-            <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} aria-label={t("teamRooms.composer.label")}
-              placeholder={t("teamRooms.composer.placeholder")}
-              onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); } }}
-              className="min-h-[44px] flex-1 resize-none rounded-xl border border-hairline/60 bg-app px-3 py-2 text-[13px]" />
-            <button className={primary} disabled={!draft.trim()} onClick={send} aria-label={t("teamRooms.composer.send")}><Send size={14} /></button>
-          </div>
-          <div className="mt-1 flex justify-end">
+        <div className="shrink-0 pt-2">
+          <RoomComposer room={room} onError={setError} onSent={load} />
+          <div className="flex justify-end px-5 pb-2">
             <button className="text-[11px] text-ink-secondary hover:text-ink" onClick={() => void act(() => api(`/api/team-rooms/${roomId}/save-to-nexus`, { method: "POST", body: JSON.stringify({}) }), t("teamRooms.nexus.saved"))}>{t("teamRooms.nexus.saveRoom")}</button>
           </div>
         </div>
@@ -470,7 +459,7 @@ function RoomView({ roomId, onLeft }: { roomId: string; onLeft: () => void }) {
           </ul>
         </Modal>
       )}
-      {shareBot && <ShareSettingsDialog bot={shareBot} onClose={() => setShareBot(null)} onSaved={() => { setShareBot(null); void load(); }} />}
+      {shareBot && <ShareSettingsDialog bot={shareBot} channel={room.kind === "channel"} onClose={() => setShareBot(null)} onSaved={() => { setShareBot(null); void load(); }} />}
     </section>
   );
 }
@@ -562,7 +551,7 @@ export function TeamRoomsPage() {
 
 /** "Share to a Team Room" in a bot conversation's header. Hidden unless
  * Team Rooms are on, and never offered for the Private Bot. */
-export function ShareToTeamRoomButton({ bot }: { bot: { id: string; name: string; threadId: string; personal?: true; tasks?: { threadId: string; title?: string }[] } }) {
+export function ShareToTeamRoomButton({ bot, showLabel = false }: { showLabel?: boolean; bot: { id: string; name: string; threadId: string; personal?: true; tasks?: { threadId: string; title?: string }[] } }) {
   const { dispatch } = useStore();
   const { enabled } = useTeamRoomsStatus();
   const [open, setOpen] = useState(false);
@@ -570,9 +559,8 @@ export function ShareToTeamRoomButton({ bot }: { bot: { id: string; name: string
   const title = bot.tasks?.find((task) => task.threadId === bot.threadId)?.title || bot.name;
   return (
     <>
-      <button onClick={() => setOpen(true)} aria-label={t("teamRooms.share.button")} title={t("teamRooms.share.button")} className="rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink">
-        <Users size={18} />
-      </button>
+      <Tooltip label={t("teamRooms.share.button")}><button onClick={() => setOpen(true)} aria-label={t("teamRooms.share.button")} className="flex items-center gap-2 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink">
+        <Users size={18} />{showLabel && <span>{t("teamRooms.share.button")}</span>}</button></Tooltip>
       {open && <ShareThreadDialog botId={bot.id} threadId={bot.threadId} defaultTitle={title} onClose={() => setOpen(false)}
         onShared={(roomId) => { setOpen(false); dispatch({ type: "showTeamRooms", roomId }); }} />}
     </>

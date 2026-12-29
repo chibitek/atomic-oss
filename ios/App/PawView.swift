@@ -221,9 +221,9 @@ struct FrontierModelsView: View {
                     }
                 }
             } header: {
-                Text("Chibitek MCP servers")
+                Text("chieOS MCP servers")
             } footer: {
-                Text("On by default in Atomic. They run on your computer and sign in there with your Chibitek account.")
+                Text("On by default in Atomic. They run on your computer and sign in there with your chieOS account.")
             }
         }
         .navigationTitle("Frontier models")

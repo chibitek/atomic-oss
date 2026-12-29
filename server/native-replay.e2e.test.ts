@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
+import { separateTaskScope } from "./testing/task-scope.ts";
 
 it("sends history once through the real OpenAI-compatible server route after a rewind", async () => {
   const requests: any[] = [];
@@ -48,10 +49,15 @@ it("sends history once through the real OpenAI-compatible server route after a r
     await api("POST", `/api/bots/${bot.id}/messages/${second.id}/edit`, { threadId: bot.activeTaskId, text: "Revised second request" });
     await wait();
     expect(requests).toHaveLength(3);
-    const outgoing = JSON.stringify(requests.at(-1).messages);
+    const separated = separateTaskScope(requests.at(-1).messages);
+    const outgoing = JSON.stringify(separated.delivery);
+    const scopeTexts = separated.records.flat().map((entry) => entry.text);
     expect(outgoing.split("NATIVE_REPLAY_SENTINEL").length - 1).toBe(1);
+    expect(scopeTexts.filter((text) => text.includes("NATIVE_REPLAY_SENTINEL"))).toHaveLength(1);
     expect(outgoing).toContain("Revised second request");
     expect(outgoing).not.toContain("Second request");
+    expect(scopeTexts).toContain("Revised second request");
+    expect(scopeTexts).not.toContain("Second request");
     await cli("messages", "--bot", bot.id, "--task", bot.activeTaskId, "--limit", "30");
   } finally {
     if (fixture) {

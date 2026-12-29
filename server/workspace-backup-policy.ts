@@ -36,3 +36,10 @@ export function excludedWorkspaceAuthPath(path: string): boolean {
 export function ephemeralWorkspaceTokenPath(path: string): boolean {
   return /^(?:hook|agents|browser|phone|accounts|computer)-tokens(?:\/|$)/.test(path);
 }
+
+const TASK_WORKSPACE_BUILD_DIR = /^(?:.+-derived|.+\.xcarchive|dist.*|release|build|target|out|coverage|\.gradle|Pods|\.swiftpm|\.parcel-cache|\.svelte-kit|\.nuxt|\.output|storybook-static|\.cache|tmp|\.tmp)$/;
+
+/** Rebuildable build outputs and git internals inside task-workspaces. */
+export function excludedTaskWorkspaceEntry(path: string, name: string, isDirectory: boolean): boolean {
+  return path.startsWith("task-workspaces/") && (name === ".git" || (isDirectory && TASK_WORKSPACE_BUILD_DIR.test(name)));
+}

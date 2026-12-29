@@ -84,8 +84,9 @@ file's `levels`).
 
 **Rubric: Artificial Analysis.** The source is the Artificial Analysis Intelligence Index
 (https://artificialanalysis.ai/leaderboards/models), read from its free Data API:
-`GET https://artificialanalysis.ai/api/v2/data/llms/models` with the key in the `x-api-key`
-header (1,000 requests a day; Atomic makes one a week). Each effort is listed as its own model
+`GET https://artificialanalysis.ai/api/v2/language/models/free`, page by page, with the key in the
+`x-api-key` header (100 requests a day; Atomic reads a few pages a week). The older
+`/api/v2/data/llms/models` answers 410 since 2026-11-04. Each effort is listed as its own model
 ("GPT-6 Astra (medium)", "Claude Opus 5.5 (Adaptive Reasoning, High Effort)"); Atomic splits the
 name into the model and its effort. Attribution to https://artificialanalysis.ai/ is required:
 Settings shows it under the classes matrix and `GET /api/model-levels` returns it.
@@ -103,11 +104,10 @@ Settings shows it under the classes matrix and `GET /api/model-levels` returns i
 4. **Overrides.** A person can set any model's class in Settings; the override wins, is shown as
    one, and the data's own class stays visible beside it.
 5. **Ordering within a class.** The weekly rankings' rank first when a model's class came from
-   them; then cost per task and speed (tokens per second) from the variants its score used:
-   cheapest per task first, then cheapest per token, then fastest; subscriptions still come before API keys when a
-   ladder is walked. The free API carries price per token and speed but not cost per task: the
-   bundled baseline keeps the leaderboard page's cost per task, and a refresh keeps it for the
-   same Artificial Analysis row.
+   them. Then **Mezcal puts the strongest model first** (2026-12-23), and the other classes the
+   cheapest per task, then cheapest per token, then fastest, from the variants the score used.
+   Subscriptions still come before API keys when a ladder is walked. A row without a cost per task
+   keeps the bundled figure for the same Artificial Analysis row.
 6. **Effort.** Atomic's per-model effort (low, medium, high) maps to the variant of the same
    name; Settings lists every variant, and the chip shows the effort the bot asks for.
 
@@ -124,7 +124,7 @@ Settings shows it under the classes matrix and `GET /api/model-levels` returns i
    same model; they still supply its cost and speed;
 4. the keyless LMArena boards on Hugging Face (`lmarena-ai/leaderboard-dataset`, CC BY 4.0), when
    there is no key, the Artificial Analysis fetch fails or is stale, or it has no score for the model: the
-   model's overall percentile among the models Atomic can run (the mean of its scored capability
+   model's overall percentile among the models in Atomic's own catalog, whatever accounts are connected (the mean of its scored capability
    percentiles, below), by quartile: 0.75 and above Mezcal, 0.50 Plata, 0.25 Reposado, else Añejo;
 5. the bundled baselines: Artificial Analysis rows recorded from the API on 2026-09-25
    (`server/model-levels/aa-baseline.ts`), then the LMArena rows (`baseline.ts`);
@@ -218,7 +218,7 @@ when a turn walks the ladder (`expandAnySubscription` in `server/ladder-order.ts
 engine the catalog lists for that model, the rung's own engine first, the others by harness
 weight, every account of each. A route the ladder already names keeps its own place. API keys
 that serve the model still join only the ladder's last band. A provider's own bot (Claude,
-ChatGPT, Muse and the rest) does not walk tier ladders, so the choice never crosses its provider.
+ChatGPT, Muse and the rest) prefers its own provider, then uses the class ladder when its company accounts are unavailable. Personal subscription bots retain their personal boundary.
 
 A rung's provider is its engine's subscription provider (`SUBSCRIPTION_PROVIDERS` in
 `shared/subscription-bots.ts`), else, on a harness that reaches several hosts, its model's host
@@ -252,19 +252,23 @@ fails keeps its last good rows.
    Examples: Claude Fable 5.1 runs out, the turn continues on GPT-6 Astra (both Mezcal); Grok 4.7
    runs out, it continues on Claude Opus 5 (both Plata), or, when no Plata subscription is free, on
    the closest class below that has one.
-5. **Nothing in the chat, one quiet banner (revised 2026-10-26).** No message and no interruption to
-   Chibi. The model chip keeps its class label ("Mezcal (Med)"). The switch is recorded in the
-   turn's details and inspector log, the usage ledger, and each engine's health and rest history in
-   Settings. In the thread whose turn moved, a small non-modal banner says so and when the engine
-   it left resets ("Switched from Claude to Codex · GPT-6. Claude resets at 1:00 PM."), then fades
-   after eight seconds. It never takes focus, can be closed, is not replayed after a reconnect,
-   and is turned off per device: desktop Settings > Engines and tiers ("Show a banner when a turn
-   switches engines", `src/lib/engine-switch.ts`), iPhone Settings ("Engine switch banner",
-   `EngineSwitch`). The pay-per-use notice is unchanged.
+5. **Nothing in the chat, nothing on the screen (revised 2026-12-16).** No message, no card, no
+   question, no notification, no Chief turn and no interruption to Chibi or the person: a fallback
+   never stops the work. The model chip keeps its class label ("Mezcal (Med)"). The switch is
+   recorded in the turn's details and inspector log, the usage ledger, each engine's health and
+   rest history in Settings, and as one chip in the Chief's Team incidents thread (the Chief is
+   not woken and nothing is unread). An automatic placement for the Private Bot never lands on a
+   company Mezcal model, which would need the company-cost confirmation; it uses company Plata or
+   lower, and a Mezcal model the person picks themselves still asks. The small "Switched from
+   Claude to Codex" banner is OFF by default and is something a person turns on, per device:
+   desktop Settings > Engines and tiers ("Show a banner when a turn switches engines",
+   src/lib/engine-switch.ts), iPhone Settings ("Engine switch banner", EngineSwitch). A
+   pay-per-use key follows suitable local models automatically. Explicitly paused keys stay paused;
+   Private Bot company-cost confirmation and workspace spending limits still apply.
 6. **Only when nothing is left.** Every bot, of any tier, pinned or not, falls to the next
    subscription the person has (revised 2026-10-02, see "Every bot falls to the next
    subscription"). The order of what is tried is always: subscriptions in the required class, then
-   subscriptions in each lower class (closest first), then in each higher class, then API keys in
+   subscriptions in each lower class (closest first), then in each higher class, then suitable local models in class order, then API keys in
    the required class, then in the other classes in the same order. If nothing at all is available,
    and only then, the turn stops with one plain line saying which engines are resting and until
    when.
@@ -363,6 +367,8 @@ engine's recent spend and rest history.
   (`TaskRecord.modelAuto`): threads created while the bot is unpinned, and idle threads that still
   ran on the bot's previous default when a person unpinned it (Automatic or rebalance). A thread
   whose model a person chose keeps it, and every thread keeps its model while the bot is pinned.
+  (Revised 2026-10-13: unpinning, or a class, now hands over every thread a person did not pick by
+  hand, busy ones from their next turn; see "Which threads follow a class set for the bot".)
   Rooms still use the bot's default model, which the rebalance sets to the proposed engine.
 - **Rebalance.** `GET /api/engine-tiers/rebalance` previews every visible bot: current engine, stored
   tier, suggested tier, and the engine each tier's ladder would pick. `POST` applies only the listed
@@ -405,7 +411,7 @@ engine's recent spend and rest history.
   `runtime.error.failure`. A third class, `stalled`, is covered under "Stalls" below. Quota and plan
   words always win over a 429 (see "The Grok free-usage incident"); a fourth class,
   `rate_limited`, is a true short rate limit: retried by the drivers that retry, and, when a turn
-  still fails on it, the engine rests 2 minutes (doubling within an hour, capped at 15 minutes, or
+  still fails on it (on any driver; 2026-12-23), the engine rests 2 minutes (doubling within an hour, capped at 15 minutes, or
   until a stated retry time up to an hour out) and the turn moves the same silent way. A fifth,
   `request_rejected`, is a provider's reasonless 400: the ACP driver tags exactly
   "Internal error: Bad Request (session/prompt ...)" (`isOpaqueRequestRejection`), which is what
@@ -553,10 +559,26 @@ one minute.
 The fix follows OpenRouter's routing. Any error is a reason to try the next candidate, and a
 provider that just failed is deprioritised so it is not hammered.
 
-- **Dead credentials.** `CREDENTIAL_DEAD` (`server/engine-failure.ts`) covers an expired, revoked
+- **Dead credentials.** `CREDENTIAL_DEAD` (`server/permanent-failure.ts`) covers an expired, revoked
   or disabled key, and "signing in again will not renew". It classifies as `auth_failed` with
   `permanent`. The ACP core reads it from any agent's words (`classifyAcpError`), and OpenCode's
-  support reads it too.
+  support reads it too. Since 2026-12-23 it also covers a key account's dead access token: a 401
+  that names `invalid_api_key` and says the token is invalid or expired (a Qwen account had taken
+  59 half-hour rests on it). A lapsed OAuth login is not this, and keeps its 30 minutes.
+- **Permanent failures (2026-12-23).** `isPermanentFailure` (`server/permanent-failure.ts`) is the
+  one place that decides a failure lasts until the person acts. Besides a dead credential it knows
+  two `provider_error` causes: the plan does not include the product ("Your current subscription
+  does not have access to Kimi Code") and the model was retired ("This model has been retired").
+  The failover gate asks it for every failed turn, however the failure was read. A permanent
+  failure takes the dead-key rest below (`permanent` on the rest entry), where a `provider_error`
+  used to come back after a minute and be tried again all day. `failureRest`
+  (`server/injected-model-rest.ts`) says whose rest it is: a plan without access rests the account
+  (one provider on Hermes), and a retired model rests that model alone, so the account's other
+  models still run. Atomic Engine itself never takes the long rest: it owns no account, so the
+  account's own engine takes it when a turn fails there. Settings shows these two as an ordinary
+  rest ("Resting until" and a time of day) and "Provider error" in the history; only a dead key
+  or token says "API key expired". A turn with no other engine to move to takes no rest and shows
+  the provider's own words, as before.
 - **Dead-key rest.** A dead key rests the whole account, with no provider scope, so Atomic Engine
   skips it through `resting_until` as well. The rest lasts up to 7 days (`keyExpired`). It is
   probed silently from 30 minutes on, doubling. A refresh that still sees the key configured never
@@ -896,17 +918,31 @@ finds a subscription free, the episode ends as before.
 
 - **Discovery.** Ollama's `/api/tags`, `/api/ps` and `/api/show` (capabilities, kept per name and
   digest), and LM Studio's `/api/v0/models` when it runs, through the same hosts as the local
-  inject rows (`server/drivers/local-inject.ts`). Ollama Cloud rows (a `:cloud` or `-cloud` tag, or
-  a remote host), embedding models and models whose details list no `completion` are left out.
-  The list is read when the person chooses local mode and again, in the background, when a turn
-  finds it older than a minute.
-- **The model** (`chooseLocalModel`, pure). The smallest installed model that does the job, never
-  the biggest: it must chat, use tools (bots act through tools) and see images when the turn has
-  them. Engineering takes a coding model (coder, coding, devstral, ...) and nothing else; other
-  tiers prefer a general model, then a coding one, then a specialist (medgemma, ...). A loaded
-  model wins, then one that fits in free memory, then one that fits the machine (its size times
-  1.2, plus 1 GB, plus 4 GB for everything else, within total memory); a model too big is never
-  chosen.
+  inject rows (`server/drivers/local-inject.ts`). LM Studio is read from `/api/v1/models` (size,
+  loaded context), and from `/api/v0/models` (no size) when that is not there. Ollama Cloud rows (a
+  `:cloud` or `-cloud` tag, or a remote host), embedding models and models whose details list no
+  `completion` are left out. The list is read when the person chooses local mode and again, in the
+  background, when a turn finds it older than a minute.
+- **The model** (`chooseLocalModel`, pure; the plan is `docs/plans/2026-12-01-local-model-picker.md`).
+  The largest installed model that does the job and fits (Erick, 2026-12-01; it used to be the
+  smallest). It must chat, use tools (bots act through tools) and see images when the turn has
+  them, and it is never a specialist (medgemma, ... , `LOCAL_MODEL_DENYLIST`) or a cloud row.
+  It fits when its weights plus its KV cache are within 60% of total memory, or 50% on a computer
+  that also runs other services (Settings, Local models, "This computer also runs other
+  services", off by default; `server/local-model-settings.ts`). The cache is sized for the window
+  Atomic Engine asks Ollama for (the Modelfile's `num_ctx`, else the model's own window), never
+  more than 131,072 tokens (`LOCAL_CONTEXT_CAP`, Erick, 2026-12-01; the host's provider block in
+  the engine's `config.yaml` carries the same `context_length`, which the engine reads as the cap on
+  the `num_ctx` it sends), at the
+  server's KV cache type (`OLLAMA_KV_CACHE_TYPE` with `OLLAMA_FLASH_ATTENTION`, else f16), from the
+  layers, KV heads and head size in `/api/show`; with only layers and embedding size it is bounded
+  by layers times embedding length; with neither, by half the weights per 16,384 tokens
+  (`server/local-model-memory.ts`). A model of unknown size, or one that loads at under half its
+  listed size, is skipped; a loaded model counts at least what the server holds for it; models other
+  servers hold in memory count against the budget. Engineering takes a coding model and nothing
+  else; other tiers prefer a general model, then a coding one. Each level of memory pressure
+  (macOS `kern.memorystatus_vm_pressure_level`, free memory elsewhere) steps one model down the
+  list, read at every placement, and the choice never falls back to a cloud model.
 - **The engine** (`localEngineFor`). One that lists the model among its Local rows and can serve
   the bot: available, not chat-only, able to delegate when the bot must, not refused, not stalled.
   The engine the ladder had reached goes first, then the bot's own. A subscription engine that is
@@ -984,7 +1020,8 @@ Every engine instance is Company or Personal (docs/chibitek/team-room-and-person
 pay-per-use band all read one refusal (`engineTierRefusal`, skip reason `owner`): company bots
 never land on a Personal account, and the Private Bot never on a Company one. The Private Bot
 has its own pay-per-use episodes (`scope: "personal"`), whose keys run only after the person's
-yes, and stops with one line when nothing personal is free.
+yes, and stops with one line when nothing personal is free. An unapproved company key is asked for
+the same way, in an episode marked `company: true`.
 
 ## Subscription bots: the one failover exception (0.1.126)
 
@@ -1019,6 +1056,32 @@ the class its tier asks for. A bot chooses its engine in exactly one mode (`Engi
   class's generated ladder (`ladderForClass`). Failover is unchanged and starts from that class:
   its subscriptions, then the other classes, then API keys last. A subscription bot on a class takes
   its provider's best model in it (on Automatic it keeps the flagship). A sweep stays Routine.
+- **A turn keeps its plan (2026-10-13).** A turn's plan (`EnginePlan`: tier, mode, class, ladder)
+  is taken once when it starts and travels with it (`FailoverTurnRecord.plan`, `TurnFailover.plan`):
+  its failover, its Private Bot placement and its Jev rerun read that plan, never the store. A class
+  chosen for the thread or the bot while a turn runs is saved at once and applies from the next
+  turn; the running turn finishes in the class it started with.
+- **The class menu previews the turn's plan.** Each option comes from `enginePlan` with that class
+  (`classSelection` takes the plan), so the preview and the turn cannot drift: on Chibi's Primary
+  Bot sweep while it is routed as an internal sweep, every option uses the Routine ladder.
+  Naming a regular thread after the sweep does not change its tier.
+- **Private Bot fallback ignores the chosen class for ungraded models.** The lower-class pass over
+  company compute counts a model nothing grades as the tier's class (`pinnedClass`), the same rule
+  the dispatch-time cost gate applies. This does not add models outside the chosen ladder or
+  permit automatic premium company compute; when no eligible model remains, the turn is refused.
+- **Which threads follow a class set for the bot (Erick, 2026-10-13).** Putting the bot on a class
+  or on Automatic (`setEngineTier` with `modelClass`, a class or null, or with `enginePin: false`:
+  bot settings, "Thread + bot default", Reset to default, rebalance) hands every thread to the bot's
+  mode, its own thread class cleared, except threads whose model a person picked by hand. A busy
+  thread is handed over too and follows from its next turn (its running turn keeps its plan). A
+  pick by hand is the private `TaskRecord.modelPicked`: set when a person chooses the thread's
+  model with "Only this thread" (`switchTaskModel` without `updateBotDefault`), cleared by a class
+  for that thread, by Reset to default from it, and by making its model the bot's default. A tier
+  change alone still hands over only idle threads on the previous default. Migration, once per bot
+  (`BotRecord.modelPicksMarked`, set on every new bot): a saved thread whose model differs from the
+  bot's default and that is not Atomic's to choose (no `modelAuto`) counts as picked by hand. It is
+  conservative on purpose: a thread a default change left behind on the old model is kept as it was
+  rather than moved, and a person can hand it back with a class or Reset to default.
 - **API.** `GET /api/bots/:id/model-classes?threadId=` (paired clients too) lists each class with the
   engine and model its ladder would pick for this bot now, with the same refusals a turn applies,
   and the bot's and thread's modes; `disabled` on hosted workspaces. `PATCH
@@ -1034,34 +1097,43 @@ the class its tier asks for. A bot chooses its engine in exactly one mode (`Engi
   `Claude (claude-sonnet-5)` first, through the company Claude subscription. It falls through the
   remaining subscription and key bands normally when that route is unavailable.
 
-## Free models in Auto (2026-11-03)
+## Allow free models (2026-11-03, revised 2026-12-29)
 
-Spec: `docs/specs/free-models-in-auto`. Free-tier accounts (OpenRouter, Google
-AI Studio, Groq, Cerebras, NVIDIA NIM) are the last band of every ladder, after
-subscriptions and pay-per-use keys. Two switches keep it safe by default:
-"Include free models in Auto" under Classes & failover is off
-(`engineTiers.includeFree`), and a bot handles client data unless its
-`clientData` is set to false. Client-data bots never run on a free model.
+Spec: `docs/specs/free-models-in-auto`. With **Allow free models** on
+(`engineTiers.includeFree`, off by default), Atomic Engine (Auto) uses the free
+accounts a person added (OpenRouter, Google AI Studio, Groq, Cerebras, NVIDIA
+NIM, Pollinations) after every subscription and local model and before any
+pay-per-use key: subscription, local, free, key. A free model can also be
+picked by hand at any time, whatever the switch says.
 
-- **Free tab.** Settings > Engines > Free lists only the free presets, each
-  with a "Sign up free" link straight to the provider and its key link. No
-  middleman sits between Atomic and the provider.
+Between 0.1.238 and 0.2.7 the switch saved but routing ignored it. That was a
+misreading of "free becomes available only if the user chooses to": turning the
+switch on is the choice (Erick, 2026-12-29).
+
+- **One tap.** The switch is in Settings > AI & accounts > Classes & failover,
+  in the class menu under Atomic Engine (Auto), and in the iPhone class menu.
+  No confirmation. Each place carries the one training warning.
+- **No extra guards.** A free turn has the same memory, context and tools as any
+  other, client-data bots included, and can run the PAW setup interview. What an
+  engine cannot do still counts: free accounts have no workspace file tools, so
+  engineering and repository bots pass them over.
+- **Which model.** The best graded model the account lists, class by class
+  (`server/failover-extras.ts`). With none graded and no model set, the first
+  listed model that can hold a conversation (`listedDefault`), because some
+  providers list embedding or safety models first.
 - **Label.** The chat's engine name ends in "free" while a free model serves
   the thread, and the failover banner and incident text say "· free".
-- **Team incident.** Every turn that lands on a free model files a
-  `free-fallback` incident with the Chief, whether failover moved it there
-  mid-turn or the ladder started it there because every paid engine was
-  resting. It is a run that went on, so it never asks for a retry and does
-  not notify the person. A failover onto a free engine files this instead of
-  `engine-fallback`, so one move is one report.
-- **Turning it off.** Switching the setting off removes the key from
-  config.json. Before this fix the off write stored `undefined`, which the
-  config validator refused with a 500, so the switch could not be turned off.
+- **Spending.** A free turn is not pay-per-use: it opens no notice and is not
+  counted. With "Use local models (free)" chosen, a local model still goes first.
+- **Private Bot.** It uses free accounts too, after its own subscriptions, local
+  models and company subscriptions, and before company keys.
+- **Not covered.** Primary Bot sweeps do not use the free band.
+- **Limits.** Free tiers cap prompt size. Pollinations' anonymous tier refuses
+  more than 16,000 characters, tools included (checked 2026-12-29), so a full
+  Atomic turn does not fit; the turn moves on.
 - **Test.** `server/free-fallback.e2e.test.ts` drives the real server with fake
-  Claude and a local OpenAI-compatible free-tier fixture: off by default the
-  turn stops with the plain line and the free engine gets no request; on, the
-  turn finishes free with the label and an incident, and the next turn starts
-  free and files another; a client-data bot never reaches the free engine.
+  Claude and a local OpenAI-compatible free-tier fixture, with the switch off
+  and on.
 
 ## Related
 
@@ -1099,6 +1171,70 @@ incomplete-history notice means a write/read failed or an unfinished turn surviv
 a server restart. These records establish provider-reported identity, not an
 independent attestation of the provider's internal routing.
 
+## Chibi is in the Plata class by default (2026-12-15)
+
+Erick, 2026-12-15: "Atomic on Mac and ALL others, Chibi by default needs to be in the Plata class using
+the best models rated the users subscriptions - As Atomic Engine of course which has rules and matrix
+and fall back code for this."
+
+- **The class is Chibi's own.** Until now Chibi's default was Automatic (the Orchestrator tier's class,
+  Plata unless a person changed it in Settings). Chibi is now put in the Plata class itself
+  (`CHIBI_DEFAULT_CLASS`, `shared/engine-tiers.ts`), so the model picker shows Plata checked and Chibi stays
+  Plata if the Orchestrator tier is later set to another class.
+- **Same engine, same rules.** While the Orchestrator asks for Plata (its default, and the reset below
+  puts it back), Plata's ladder for Chibi is the Orchestrator's own (`ladderForClass`): Atomic Engine (Auto)
+  first, which runs each subscription's best Plata model and walks the class across every subscription
+  before it drops one ("Atomic Engine picks by class" below), then Claude Opus 5
+  (`CHIBI_DEFAULT_RUNG`), then the graded Plata models, then the usual failover. Nothing about the matrix,
+  grading or failover changed.
+- **Every install, once.** `CHIBI_DEFAULTS_VERSION` is 3, so `applyChibiDefaults` puts every existing
+  Chibi back on the default once more: Orchestrator tier edits dropped, Chibi in Plata on Atomic Engine
+  (Auto) when it is ready (else its Claude default, else the nearest graded model), and every thread of
+  its following Chibi again (`setEngineTier` `followThreads`). A new Chibi is made in Plata
+  (`ensureBuiltinChibi`). A class, model or Automatic a person picks afterwards holds.
+- **Not hosted workspaces.** Where models are chosen centrally (hosted models) Chibi gets no class, as before.
+- **Platforms.** This is the desktop server, the same code on macOS and Windows; the iPhone and iPad app
+  shows the class the paired computer reports. "This iPhone" mode (Chibitek-hosted chat, own keys,
+  on-device models) has no Atomic Engine and is unchanged.
+
+## Every bot on Atomic Engine, and a turn that keeps going (2026-12-23)
+
+Erick, 2026-12-23: turns kept stopping instead of moving on, keys he added were not used, and Claude
+Fable 5.2 was not graded at the top. "If it fails for any reason, just go to the next one."
+
+- **Every bot, once.** `applyBotEngineDefaults` (`server/bot-engine-defaults.ts`) puts every bot an
+  install already has on Automatic with Atomic Engine (Auto), on the first start where that engine is
+  ready. Left alone: Chibi, subscription bots, Private Bots, and bots on a model this computer serves.
+  Threads follow the same rule (Erick, 2026-12-24): one with its own model or class goes back to its
+  bot's class, unless its model runs on this computer. What it replaced, bots and threads, is kept in
+  `DATA_DIR/bot-engine-defaults.json`.
+  Raise `BOT_ENGINE_DEFAULTS_VERSION` to apply it again.
+- **Engineering asks for Plata** (`DEFAULT_TIER_CLASSES`), on Atomic Engine (Auto). The same update
+  drops a saved Engineering ladder and class, and moves a bot named or titled for engineering from the
+  Writing tier to Engineering.
+- **Atomic Engine is told the turn's class.** `SendTurnInput.engineClass` reaches the engine's process
+  (`listAccountsForClass`), so each account starts on its model in that class. It always used the
+  Orchestrator's class before.
+- **A failure rules out only what failed.** `server/tried-routes.ts`: one provider or one model on an
+  engine that has several, the whole engine otherwise. Before, one Hermes provider's error lost the
+  turn every other plan and key set up in Hermes. A turn that starts on a resting model follows the same
+  rule (`restingRoute`).
+- **The next engine is told which actions were refused.** The note it gets no longer lists them as done.
+- **A short rate limit moves the turn on** once the driver's own retries are spent, instead of ending
+  it (2026-11-08 to 2026-12-23). With "Ask before switching" it still stops. With nothing else free it
+  says so.
+- **Keys inside Hermes join the key band** without a rung naming them, one model a class from each key
+  (`server/failover-extras.ts`). Pay-per-use still asks once, and still comes last: another account at
+  the same company is now tried before a paid key at a different one.
+- **A ChatGPT account runs its own models.** A step that names no model used Codex's default from the
+  person's `config.toml`, which could be an Ollama model Codex then refused (`accountModel`).
+- **A saved ladder no longer hides the rest of its class.** Failover walks the saved rungs first, then
+  the class's other models.
+- **A tool that failed no longer fails the answer** on OpenAI-compatible accounts. The tool's row shows
+  the failure. A tool the person denied still ends the turn as `tool_error`.
+- **A newer Artificial Analysis index** that shares too few models with the bundled scores to be put on
+  their scale is refused, and the last good rows stay (`incomparableIndex`).
+
 ## Atomic Engine (Auto) is the default (2026-11-15)
 
 Erick, 2026-11-15: Chibi and new bots default to Atomic Engine (Auto). This replaces the 2026-10-13
@@ -1108,10 +1244,16 @@ rule that Chibi runs on Claude; Claude is now Chibi's fallback under it.
   `{ engine: "atomic-engine", model: "atomic/auto" }`) is the first rung of every tier's hand-written
   ladder (`DEFAULT_LADDERS`) and generated ladder (`generateLadders`, one more pinned rung). It carries
   no class: the engine picks its own model (subscriptions first, then local models, then pay per use)
-  and fails over by itself. A ladder a person edited is kept as edited.
+  and fails over by itself. A ladder a person edited keeps their rungs in their order, behind it:
+  `atomicAutoFirst` (`shared/engine-tiers.ts`) puts the rung first when the ladder is read
+  (`engineTierLadders`, so a turn, Settings and the rebalance preview agree) and when it is saved
+  (`withLadder`), moving it up if the ladder names it lower and never repeating it (2026-12-23:
+  ladders saved before 2026-11-15 had replaced the default whole, so their bots never started on
+  Atomic Engine). An Atomic Engine rung on one named model is another rung and stays where it is.
+  A pinned bot walks no ladder and is not touched.
 - **Chibi.** `chibiDefaultSelection` puts Chibi on Atomic Engine (Auto) when that engine is available,
   signed in, allowed and lists `atomic/auto`; otherwise on its Claude default as below.
-  `CHIBI_DEFAULTS_VERSION` is 2, so every install's Chibi is put back on the default once more
+  `CHIBI_DEFAULTS_VERSION` was 2 (3 since 2026-12-15, above), so every install's Chibi is put back on the default once more
   (Automatic, the Orchestrator's own class and generated ladder, every thread following), whatever it
   was set to.
 - **New bots.** With no saved workspace default, `selectDefaultModelSelection` makes a new bot on
@@ -1122,7 +1264,7 @@ rule that Chibi runs on Claude; Claude is now Chibi's fallback under it.
   next rungs run exactly as before.
 - **Engineering included (Erick, 2026-11-16).** Engineering bots also start on Atomic Engine (Auto)
   and may end a turn on a local model inside the engine (after the engine's subscriptions; the
-  engine starts once per launch, at the Orchestrator's class). Atomic's own remaining rungs still
+  engine started at the Orchestrator's class until 2026-12-23, now at the class the turn asks for). Atomic's own remaining rungs still
   pass over an unnamed local model for Engineering, as before.
 
 ## Chibi's Claude fallback (2026-11-13)
@@ -1261,8 +1403,15 @@ When Ollama, LM Studio, oMLX, EXO or Unsloth is running on this computer, Atomic
 after every subscription and before Atomic's pay-per-use notice (Erick, 2026-11-15). Atomic already
 probes those hosts to list the engine's models. The latest probe is kept
 (`server/atomic-engine-local.ts`), and each host that answered becomes one `local` account at the end of
-the engine's manifest: provider `custom`, the host's base URL, and one model (one it has loaded, else
-the first it lists). An Ollama `:cloud` model is the Ollama Cloud plan and stays with that subscription.
+the engine's manifest: provider `custom`, the host's base URL, and one model: the local-model picker's
+choice for that host (the largest that fits memory, see "The model" above; it was one the host had
+loaded, else the first it listed, until 2026-12-01). The picker only sees models the engine's catalog
+lists, so one Hermes would refuse for its context is never picked. An Ollama `:cloud` model is the
+Ollama Cloud plan and stays with that subscription.
+"Use cloud when best" (Erick, 2026-12-01), read simply: the chain names a local rung only when a local
+model fits the budget, so otherwise the chain ends at the subscriptions and the engine moves on to
+Atomic's pay-per-use notice, the existing cloud rung. No cloud provider is added. Local mode (the
+user chose local) never reads the chain and stays strictly local, with no cloud fallback.
 The host's key (usually a fixed placeholder; Unsloth's token) reaches only the engine's environment.
 The engine side is chibitek/atomic-engine `Dev_Erick-local-accounts` (the `local` account kind).
 `omlx`, `exo` and `unsloth` now count as local in `LOCAL_PROVIDERS` and in the engine's overlay.
@@ -1282,11 +1431,8 @@ tight (the Rebalance table). The Atomic Engine name is never dropped. Atomic Eng
 that row anywhere puts the bot or thread on Atomic Engine (Auto), the same as the class menu's top row, not
 on a pin. `atomic/auto` is the id other harnesses see (PR 7).
 
-**Allow free models** sits right under it. It's the same setting as Settings → Classes & failover
-(`engineTiers.includeFree`, formerly "Include free models in Auto"), with the same risks dialog before it
-turns on. Free models now come **after every subscription and before any pay-per-use key**, in class order
-(`resolveLadder` bands subscription → free → key; `resolveFailover` passes in the same order). So a free
-model is tried before the one-time pay-per-use notice. Client-data bots still never use free models.
+**Allow free models** sits right under it. It's the same setting as Settings > AI & accounts > Classes &
+failover (`engineTiers.includeFree`). See "Allow free models" above for the order and what it covers.
 
 ### Atomic Engine from Claude Code and Codex: agent and `atomic/auto` (PR 7, 2026-11-15)
 
@@ -1325,9 +1471,8 @@ pay-per-use episode had run a single turn on a key. What changed in the failover
   not offer, instead of being skipped as "no-model".
 - **The paid-key ask comes before an engine's raw error** when a paused key is the one way left.
 
-Not done here, tracked as follow-ups: tries are still keyed by engine, so a second provider on Hermes
-or Atomic Engine is not tried in the same turn after the first fails; Hermes per-token models join the
-key band only when a rung names them; the "Keep going" button does not retry the stopped turn.
+Not done here: the "Keep going" button does not retry the stopped turn. (Tries keyed by provider and
+model, and Hermes per-token models in the key band, came on 2026-12-23, above.)
 
 ### Classes on AA's newer index, and free models after every subscription (2026-11-22)
 
@@ -1377,10 +1522,71 @@ tools. It serves one small model, gpt-oss-20b, which Atomic grades Añejo (the c
 checked, so prompts may be stored.
 
 - It's a provider account like the other free tiers (`pollinationsFree`, `keyless: true`), added by
-  hand in Settings > AI & accounts > Free. Nothing adds it by default, and the free band needs
-  Include free models on too.
-- The add form has no key field. It shows the privacy warning, and Add stays off until the person
-  ticks "I understand prompts sent here may be stored by Pollinations".
+  hand in Settings > AI & accounts > Free. Nothing adds it by default, and Auto uses it only with
+  Allow free models on.
+- The add form has no key field. It shows the one training warning.
 - `config.key` is the fixed placeholder `anonymous`, not a secret.
 - It comes last in the free band (`keyless` on the engine candidate sorts it after every other free
-  model). Like every free model it's never used for client data.
+  model).
+
+### Recovering incompatible model access (2026-12-01)
+
+Before a direct, routine or room turn is dispatched, an incompatible model selection
+uses the same recovery decision as a Chief's team-setup proposal. Atomic first checks
+an available, authorized bot default, then the existing model ladder. It preserves
+execution grants, account ownership, provider restrictions and computer requirements;
+this recovery does not introduce metered spending. No eligible choice produces a plain
+message naming the access problem instead of launching the incompatible provider.
+
+A recovered turn uses a temporary selection and keeps existing conversation pins.
+The Chief receives the selected model through the existing deduplicated incident path.
+Team setup records both the requested and effective model in its proposal/receipt;
+confirmation rechecks the effective choice and does not silently replace it again.
+The bot default changes only when that setup actually applies. Existing conversations
+keep their models and permissions and receive the same preflight check on their next turn.
+Workspace-wide grants use the same switch rules in team setup and runtime routing.
+
+Verified in isolated server fixtures on 2026-12-01, plus the shared recovery regression.
+This does not classify unusual tone as a model error or add a last-good model registry.
+
+## Release 0.1.238 fallback checks
+
+Automatic local choices must pass the same memory, coding and image-capability checks as local mode.
+Unknown or oversized local models are skipped. Engineering and repository bots never fall back to
+engines without workspace file tools. (Free providers were excluded here until 2026-12-29.)
+
+### Explicit bulk move
+
+Settings → Engines and tiers has **Move all to Atomic Engine**. Pressing it moves visible, idle company bots that can use Atomic Engine to Auto, retaining each bot’s class. Pinned bots, Private Bot and explicitly chosen chat models stay unchanged. Unavailable or busy bots are reported as skipped. Upgrading never runs this action.
+
+## Who each account is, and Test (2026-12-23)
+
+Erick could not tell which login each of about 35 engines used: three Claude accounts had been
+signed out without notice, and a Grok engine reported "usage balance exhausted" while Grok's own
+page showed usage left. Three changes, all on the existing account rows in Settings > AI & accounts.
+
+**Who is signed in.** An engine's snapshot carries `account` (`server/contracts.ts`): an email,
+else a team or organisation name. Claude and Codex report it through their own status commands.
+Grok, Cursor and Gemini now read it from the file their CLI wrote at sign-in
+(`server/drivers/account-identity.ts`): display fields only, no network call, never a token.
+Engines whose login holds no name (Kimi, Qwen, OpenCode Go, Hermes, Muse, Vibe, Antigravity,
+Droid, and every API-key account) show nothing rather than a guess. A rest is filed under that
+account (`engineAccount`), so rests on those three engines now say whose they are.
+
+**Test on every row.** `POST /api/engines/:instanceId/test` (`server/routes/engine-test.ts`)
+sends the same tiny turn a silent probe sends, through the engine's own adapter on its hidden
+probe thread (`server/engine-turn-test.ts`). A pass means the next real turn will work, which the
+key check behind the old Test could not promise. A failure shows the reason in the words a rest
+uses ("Out of tokens") and then the provider's own, with secrets masked. A signed-out or missing
+engine fails without a turn. A bot's token is refused, and so is a hosted workspace.
+
+**A passing Test ends the rest.** Whatever the reason, the engine is back in use at once, and the
+rest history says "a test passed" (`endedBy: "test"`). A failed or timed-out Test never changes a
+rest. Before this, only a failed sign-in ended early; an engine out of tokens stayed benched after
+the plan was fixed.
+
+**The trail.** The server log records each change once: `[accounts] <instance> signed out`,
+`[accounts] <instance> signed in as <email>` (`server/account-sign-in-log.ts`), and
+`[accounts] <instance> test passed` or `test failed: <reason>`. The state is kept in memory, so
+each engine's sign-in is recorded once after a restart. A missing CLI or a failed status check is
+not recorded as a sign-out.

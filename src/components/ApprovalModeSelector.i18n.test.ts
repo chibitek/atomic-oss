@@ -1,5 +1,5 @@
 // A held note explains why a bot stopped by naming the button that would
-// have let it continue: "… so Approve for me stopped to ask." If the note and
+// have let it continue: "… so Auto stopped to ask." If the note and
 // the selector ever disagree, the note points at a control the reader cannot
 // find — which is the one thing this copy must never do.
 import { describe, expect, it, afterEach } from "vitest";
@@ -38,16 +38,16 @@ describe("held notes name the buttons the selector shows", () => {
   it("resolves the labels when they are read, not when the module loads", () => {
     setLocale("pt-br");
     expect(approvalModeOptions().map((option) => option.label)).toEqual([
-      // new levels, not yet drafted: English fallback
+      // renamed levels fall back to English until the pack is refreshed
+      "Auto",
+      "Manual",
+      "Accept edits",
       "Plan",
-      "Pedir aprovação",
-      "Auto-accept edits",
-      "Aprovar por mim",
       "GOD MODE",
       "Personalizado (config.toml)",
     ]);
 
     setLocale("ja");
-    expect(approvalModeOptions()[3].label).toBe("自動で承認");
+    expect(approvalModeOptions().find((o) => o.mode === "auto")!.label).toBe("Auto");
   });
 });

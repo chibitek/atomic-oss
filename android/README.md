@@ -177,3 +177,4 @@ Turning it on means writing keep rules *and testing them* against a real pairing
 and a real session, because no unit test reaches that failure mode and a
 minified APK that launches proves nothing. Until someone does that work, `false`
 is the tested state, and roughly 34 MB is its price.
+

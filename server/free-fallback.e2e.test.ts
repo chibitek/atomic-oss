@@ -1,11 +1,9 @@
-// Free models in Auto, end to end through the real server
-// (docs/specs/free-models-in-auto): a subscription engine that is out of
-// funds hands the turn to a free-tier account whenever "Include free models
-// in Auto" is on. A turn that lands on the free band says "free" on the
-// engine and files a Team incident with the Chief; with the setting off the
-// turn stops with the existing plain line. A free turn keeps the same memory
-// and context as every other turn. Fake Claude plus a free-tier OpenAI-compatible
-// account served by a local fixture, in a disposable home.
+// "Allow free models", end to end through the real server
+// (docs/specs/free-models-in-auto): with the setting on, a subscription engine
+// that is out of funds hands the turn to a free account, labelled "free". With
+// it off the turn stops with the existing plain line. A free turn keeps the
+// same memory and context as every other turn. Fake Claude plus a free-tier
+// OpenAI-compatible account served by a local fixture, in a disposable home.
 //
 // POSIX-gated like the other CLI e2es (the fake Claude is a shebang script).
 import { spawn, type ChildProcess } from "node:child_process";
@@ -24,11 +22,11 @@ const FREE_REPLY = "Hello from the free model.";
 const posixOnly = describe.skipIf(process.platform === "win32");
 
 type Message = { role?: string; kind?: string; text?: string; tool?: { ok?: boolean; name?: string } };
-type Bot = { id: string; threadId: string; busy: boolean; clientData?: boolean; messages: Message[];
+type Bot = { builtin?: string; id: string; threadId: string; busy: boolean; clientData?: boolean; messages: Message[];
   tasks: Array<{ title: string; threadId: string; modelSelection: { instanceId: string } }> };
 type RuntimeEvent = { type?: string; to?: { label?: string } };
 /** The one loose shape of every API response this test reads. */
-type ApiBody = { bots: Bot[]; bot: Bot; includeFree?: boolean; messages: Message[]; entries: Array<{ kind: string; data: RuntimeEvent }> };
+type ApiBody = { bots: Bot[]; bot: Bot; includeFree?: boolean; payPerUse?: unknown; messages: Message[]; entries: Array<{ kind: string; data: RuntimeEvent }> };
 type ChatRequest = { messages: Array<{ role: string; content: unknown }>; tools?: Array<{ function?: { name?: string } }> };
 
 posixOnly("free models fallback e2e", () => {
@@ -83,7 +81,7 @@ posixOnly("free models fallback e2e", () => {
   const errorChips = (messages: Message[]) => messages.filter((message) => message.kind === "activity" && message.tool?.ok === false);
   const events = async (threadId: string) =>
     (await api("GET", `/api/threads/${threadId}/events?limit=500`)).body.entries.filter((entry) => entry.kind === "runtime").map((entry) => entry.data);
-  /** A writing bot in its own section with its own Chief. clientData is
+  /** A writing bot in its own section. clientData is
    * left at its default unless the test says otherwise. */
   const team = async (section: string, clientData?: boolean) => {
     const make = async (name: string) => {
@@ -91,17 +89,9 @@ posixOnly("free models fallback e2e", () => {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { tier: "writing", enginePin: false, section })).status).toBe(200);
       return bot;
     };
-    const chief = await make(`${section} Chief`);
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const bot = await make(`${section} writer`);
     if (clientData !== undefined) expect((await api("PATCH", `/api/bots/${bot.id}`, { clientData })).status).toBe(200);
-    return { chief, bot: await getBot(bot.id) };
-  };
-  const incidentChips = async (chiefId: string) => {
-    const incidents = (await getBot(chiefId)).tasks.find((task) => task.title === "Team incidents");
-    if (!incidents) return [];
-    return (await api("GET", `/api/threads/${incidents.threadId}/messages?limit=100`)).body.messages
-      .map((message) => message.tool?.name ?? "").filter(Boolean);
+    return { bot: await getBot(bot.id) };
   };
   const includeFree = async (on: boolean) => {
     const res = await api("PUT", "/api/engine-tiers/include-free", { includeFree: on });
@@ -119,6 +109,7 @@ posixOnly("free models fallback e2e", () => {
     claudeModeFile = join(home, "claude-mode");
     claudeDump = join(home, "claude-dump.json");
     writeFileSync(join(dataDir, "config.json"), JSON.stringify({
+      features: { allBotCollaboration: true },
       instances: {
         fakeClaude: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" } },
         // The free-tier Groq account, pointed at the local fixture.
@@ -177,9 +168,9 @@ posixOnly("free models fallback e2e", () => {
     expect(freeRequests).toBe(0);
   }, 60_000);
 
-  it("with the setting on, finishes the turn on the free engine, labels it free and files a Team incident", async () => {
+  it("with the setting on, finishes the turn on the free engine, labels it free and spends nothing", async () => {
     await includeFree(true);
-    const { chief, bot } = await team("Free", false);
+    const { bot } = await team("Free", false);
     writeFileSync(claudeModeFile, "usage-limit");
 
     // Failover: Claude runs out mid-turn and the same turn finishes free.
@@ -192,17 +183,12 @@ posixOnly("free models fallback e2e", () => {
     const switched = (await events(bot.threadId)).find((event) => event.type === "turn.engine_failover")!;
     expect(switched).toMatchObject({ from: { instanceId: "fakeClaude" }, to: { instanceId: "freeGroq" } });
     expect(switched.to?.label).toMatch(/· free$/);
-    await waitFor(async () => (await incidentChips(chief.id)).some((chip) => /ran on a free model/.test(chip)), "the free-fallback incident");
-    expect((await incidentChips(chief.id)).filter((chip) => /ran on a free model/.test(chip))).toEqual([
-      expect.stringMatching(/out of funds|failed \(usage_limited\).*· free/),
-    ]);
-    // One report for the move, not an engine-fallback as well.
-    expect((await incidentChips(chief.id)).some((chip) => /continued on another engine/.test(chip))).toBe(false);
+    // A free turn is not pay-per-use: no spending notice opens.
+    expect((await api("GET", "/api/engine-tiers")).body.payPerUse).toEqual([]);
 
-    // Turn start: Claude now rests, so the next turn goes straight to free and is reported again.
+    // Turn start: Claude now rests, so the next turn goes straight to free.
     const next = await turn(bot.id, "Add the metrics section.");
     expect(texts(next)).toContain(FREE_REPLY);
-    await waitFor(async () => (await incidentChips(chief.id)).filter((chip) => /ran on a free model/.test(chip)).length === 2, "the second free-fallback incident");
   }, 90_000);
 
   it("runs a client-data bot on the free engine when the setting is on", async () => {
@@ -214,6 +200,17 @@ posixOnly("free models fallback e2e", () => {
     expect(texts(messages)).toContain(FREE_REPLY);
     expect(freeRequests).toBeGreaterThan(0);
   }, 60_000);
+
+  it("runs the Private Bot on the free engine only when the setting is on", async () => {
+    const { bot } = (await api("POST", "/api/personal-bot", { name: "Sample Private Bot" })).body;
+    writeFileSync(claudeModeFile, "usage-limit");
+    await includeFree(false);
+    const before = freeRequests;
+    expect(texts(await turn(bot.id, "Draft my note."))).not.toContain(FREE_REPLY);
+    expect(freeRequests).toBe(before);
+    await includeFree(true);
+    expect(texts(await turn(bot.id, "Draft my note again."))).toContain(FREE_REPLY);
+  }, 90_000);
 
   it("gives a free turn the same memory and context as a paid one", async () => {
     // Paid: the subscription turn gets PAW in its prompt and the Nexus tools.
