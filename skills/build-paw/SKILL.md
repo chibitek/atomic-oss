@@ -1,14 +1,14 @@
 ---
 name: build-paw
 description: >-
-  Use when setting up a Personal AI Workspace (PAW) on the user's machine, when
+  Use when setting up a PAW (Personal Artificial Workflows) workspace on the user's machine, when
   PAW files are empty or missing, or whenever the user shares a new lasting fact,
   preference, rule, tool, team, or project that should be saved into PAW. The
   agent MUST interview the user (plain questions, small groups), write answers
   into the matching PAW files, confirm before saving locked policies, and keep
   PAW updated going forward. Never store secrets or customer PII.
 ---
-# Build PAW (Personal AI Workspace): interview, write, keep updated
+# Build PAW (Personal Artificial Workflows): interview, write, keep updated
 
 Atomic already creates `~/workspace/PAW` (under the home folder as `workspace/PAW` on
 Windows too; Node path joining handles the separator) from its empty template when needed. Prefer filling that tree from
@@ -17,7 +17,7 @@ to match when a file is still missing. Use Atomic's confirm-before-write helpers
 for locked policy files under `org/policies/`.
 
 
-PAW is a plain-markdown context workspace any AI tool can read (Claude Code, Claude Desktop, Cursor, Codex, Gemini, and similar). It is inspired by the Interpretable Context Methodology (ICM) by Van Clief and McDermott.
+PAW is a plain-markdown context workspace any AI tool can read (Claude Code, Claude Desktop, Cursor, Codex, Gemini, and similar). It is inspired by the Interpretable Context Methodology by Van Clief and McDermott.
 
 **This skill is not a manual fill-in form.** You (the LLM) MUST run the interview yourself, write the answers into PAW, and keep doing so as the user shares new lasting facts.
 
@@ -28,7 +28,7 @@ A ready skeleton lives next to this pack in `paw-skeleton/`. Prefer copying it, 
 Many people who run this are not technical. Unless the person clearly is, explain each idea in
 plain words the first time it comes up, one idea at a time:
 
-- *PAW* is "your AI's memory of how you work: one folder every AI tool can read, so you never
+- *PAW* is "one folder for your workflows, skills and AI instructions that every AI tool can read, so you never
   explain yourself twice."
 - *A team pack* is "a labeled drawer for one kind of work."
 - *A pointer* is "a sticky note on each app that says the full instructions are over here."

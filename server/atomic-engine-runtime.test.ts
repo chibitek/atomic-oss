@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { AtomicEngineAsset } from "./atomic-engine-release.ts";
+import type { AtomicEngineAsset } from "./editions/current.ts";
 import { AtomicEngineInstallError, atomicEngineHome, installAtomicEngine, managedAtomicEngine } from "./atomic-engine-runtime.ts";
 
 const posixOnly = describe.skipIf(process.platform === "win32");

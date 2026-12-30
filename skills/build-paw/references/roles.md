@@ -16,7 +16,7 @@ For each role below:
 
 - **Pack:** the default `departments/<id>` name.
 - **Stays put:** what the pack's `CONTEXT.md` should hold (rules and references that rarely change).
-- **Working notes:** what changes per job. Keep these out of PAW unless the person asks; PAW holds
+- **Working notes:** what changes per job. Keep these out of PAW (Personal Artificial Workflows) unless the person asks; PAW holds
   how the work is done, not the work itself.
 - **Steps:** a usual order of work to record under "Process" in `CONTEXT.md`, with a person
   checking between steps. Rename or drop steps to match how they really work.

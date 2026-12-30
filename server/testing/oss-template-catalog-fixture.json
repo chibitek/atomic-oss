@@ -1,0 +1,46 @@
+{
+  "format": "openmaus.catalog",
+  "version": 1,
+  "templates": [
+    {
+      "slug": "sample-mail-helper",
+      "name": "Sample mail helper",
+      "tagline": "Draft replies to new mail.",
+      "summary": "A test fixture for a drafts-only mail helper.",
+      "category": "Productivity",
+      "release": "1.0.0",
+      "setupMinutes": 5,
+      "featured": true,
+      "publisher": "community",
+      "kind": "starter",
+      "audience": [
+        "individual",
+        "msp"
+      ],
+      "tags": [
+        "mail"
+      ],
+      "manifest": "sample-mail-helper.json",
+      "connectors": [
+        {
+          "id": "google-direct",
+          "required": true
+        },
+        {
+          "id": "microsoft-direct",
+          "required": false
+        }
+      ],
+      "capabilities": {
+        "can": [
+          "Reads mail",
+          "Creates drafts"
+        ],
+        "never": [
+          "Never sends without your approval",
+          "Never deletes mail"
+        ]
+      }
+    }
+  ]
+}

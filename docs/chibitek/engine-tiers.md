@@ -1114,7 +1114,7 @@ switch on is the choice (Erick, 2026-12-29).
   in the class menu under Atomic Engine (Auto), and in the iPhone class menu.
   No confirmation. Each place carries the one training warning.
 - **No extra guards.** A free turn has the same memory, context and tools as any
-  other, client-data bots included, and can run the PAW setup interview. What an
+  other, client-data bots included, and can run the PAW (Personal Artificial Workflows) setup interview. What an
   engine cannot do still counts: free accounts have no workspace file tools, so
   engineering and repository bots pass them over.
 - **Which model.** The best graded model the account lists, class by class

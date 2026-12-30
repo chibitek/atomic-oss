@@ -97,12 +97,11 @@ describe("MCP Marketplace", () => {
     expect(alreadyAdded(configured, { urls: ["https://mcp.stripe.com"], packages: [] })).toBeUndefined();
   });
 
-  it("lists the registry before anything is typed, and every chieOS app on its own shelf", () => {
+  it("lists the registry before anything is typed and does not offer chieOS apps", () => {
     const html = renderToStaticMarkup(createElement(McpMarketplace, { query: "", onQueryChange: noop, onOpenMcp: noop, request: pending() }));
     expect(html).toContain("Searching the registry");
-    const shelf = html.slice(html.indexOf('data-testid="marketplace-chieos"'), html.indexOf('data-testid="marketplace-recommended"'));
-    for (const server of CHIEOS_MCP_SERVERS) expect(shelf).toContain(`aria-label="Add ${server.name}"`);
-    expect(html.split('aria-label="Add Mochii"')).toHaveLength(2);
+    expect(CHIEOS_MCP_SERVERS).toEqual([]);
+    expect(html).not.toContain('aria-label="Add Mochii"');
   });
 
   const card = (link: ServerLink) => renderToStaticMarkup(createElement(FeaturedCard, {

@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.2.8-oss.1",
+    "added": [
+      "Features removed from the code: the open-source edition now physically removes the chieOS-only features, instead of shipping them inactive. These are chieOS sign-in, Nexus memory and relay, syncing PAW (Personal Artificial Workflows) between machines, Team Rooms and Channels, the Pocket Chibi Mochii tools, Stiki persona governance, the Biggie Email Inbox Manager template, and the chieOS Marketplace shelf and company MCP tenancy. The public code now matches what this edition actually provides.",
+      "Local PAW: PAW, which holds your workflows, skills and AI instructions, stays local on your computer. Syncing it between machines is a Nexus feature.",
+      "Built-in Chibi: Chibi uses a built-in default persona, so the open-source edition works without Stiki controlling that persona.",
+      "About chieOS: where a removed feature used to appear, a short note says that it is part of chieOS and links to https://chieos.com. This lets you know where to find the feature without interrupting your work.",
+      "Public Atomic Engine build: a new build path packages Atomic Engine from the clean MIT-licensed upstream https://github.com/NousResearch/hermes-agent. It refuses to build from a checkout containing Chibitek-only folders, so anyone can build a public engine. This release contains source code only.",
+      "Review templates for routines: four routine templates scan sources, suggest improvements, suggest SEO and AEO changes, or review a newsletter before it goes out. They save a paused routine for you to review, and an approval gate keeps the bot from sending, publishing or deploying anything without your approval.",
+      "Templates gallery: browse, filter and preview templates from a configured community or team library. Templates are checked for secrets and personal data before they are accepted.",
+      "Existing browser profiles on Mac: you can choose to let the Cua Driver use a browser profile you are already signed in to. This is off by default and you can revoke it at any time, so your signed-in browser sessions stay under your control.",
+      "Consistent naming: public documentation now uses PAW throughout."
+    ]
+  },
+  {
     "version": "0.2.7",
     "added": [
       "Atomic Live and working on your computer: Atomic Live: control your computer live by voice or typing from a compact pill, with a frosted Chibi HUD, visual targeting and hands-free conversation on desktop and iPhone. You can ask for help with what is in front of you without switching to a chat window. Safety rules block risky actions, and a privacy shield and capture protection keep sensitive content out of view.",

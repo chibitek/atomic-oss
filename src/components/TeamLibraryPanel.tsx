@@ -18,13 +18,15 @@ import {
   Plug,
   Search,
   UploadCloud,
-  Users,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { HarnessImport } from "./HarnessImport";
+import { TemplateGallery } from "./templates/TemplateGallery";
+import { TemplatePreviewDetails } from "./templates/TemplatePreviewDetails";
+import type { GalleryTemplate } from "@/lib/template-gallery";
 
 import { MAX_TEAM_BACKUP_BYTES, TEAM_BACKUP_EXCLUSIONS } from "../../shared/team-backup";
 import { takeImportName } from "../../shared/import-name";
@@ -49,6 +51,8 @@ interface TeamCatalogEntry {
 interface TeamCatalog {
   repositoryUrl: string;
   teams: TeamCatalogEntry[];
+  templates?: GalleryTemplate[];
+  remoteError?: string;
 }
 
 export interface TeamImportResult {
@@ -101,14 +105,6 @@ async function openExternal(url: string): Promise<void> {
   if (opened) opened.opener = null;
 }
 
-function TeamGlyph({ index }: { index: number }) {
-  return (
-    <div className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", TEAM_GLYPHS[index % TEAM_GLYPHS.length])}>
-      <Users size={20} />
-    </div>
-  );
-}
-
 export function TeamLibraryPanel({
   onClose,
   onImported,
@@ -135,6 +131,7 @@ export function TeamLibraryPanel({
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All");
   const [error, setError] = useState("");
   const [scoutFolder, setScoutFolder] = useState("");
   const [scouting, setScouting] = useState(false);
@@ -230,7 +227,7 @@ export function TeamLibraryPanel({
     previewManifest(teamImportPreview(manifest), "file");
   };
 
-  const loadLibraryTeam = async (entry: TeamCatalogEntry) => {
+  const loadLibraryTeam = async (entry: { slug: string }) => {
     setBusySlug(entry.slug);
     setError("");
     try {
@@ -391,14 +388,6 @@ export function TeamLibraryPanel({
     }
   };
 
-  const normalizedSearch = search.trim().toLowerCase();
-  const visibleTeams = (catalog?.teams ?? []).filter((entry) => {
-    if (!normalizedSearch) return true;
-    return `${entry.name} ${entry.summary} ${entry.category} ${entry.skills.join(" ")} ${entry.requires.apps.join(" ")}`
-      .toLowerCase()
-      .includes(normalizedSearch);
-  });
-
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 sm:p-6"
@@ -491,6 +480,7 @@ export function TeamLibraryPanel({
                   <p className="mt-1">Review each skill in its bot profile before enabling it. Imported instructions do not run automatically.</p>
                 </div>
               )}
+              <TemplatePreviewDetails manifest={pending.manifest} catalog={catalog?.templates ?? []} added={{ bots: pending.members.length, skills: pending.skills?.length ?? 0, playbooks: pending.playbooks, routines: pending.routines }} />
               <div className="mt-6 text-[12px] font-medium text-ink-secondary">Team members</div>
               <div className="mt-2 grid grid-cols-1 gap-x-10 md:grid-cols-2">
                 {pending.members.map((member, index) => (
@@ -601,54 +591,20 @@ export function TeamLibraryPanel({
 
             <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-5 sm:px-8">
               {tab === "explore" && (
-                <div>
-                  <div className="mb-3 text-[12px] font-medium text-ink-secondary">
-                    {search ? "Search results" : "Community templates"}
-                  </div>
-                  {catalogLoading && (
-                    <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-ink-secondary">
-                      <Loader2 size={16} className="animate-spin" /> Loading templates…
-                    </div>
-                  )}
-                  {!catalogLoading && catalogError && (
-                    <div className="rounded-xl bg-danger/10 p-4 text-[13px] text-danger">
-                      <p>{catalogError}</p>
-                      <button onClick={() => void loadCatalog()} className="mt-3 rounded-full bg-raised px-3.5 py-2 text-ink hover:bg-raised-hover">Try again</button>
-                    </div>
-                  )}
-                  {!catalogLoading && catalog && (
-                    <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
-                      {visibleTeams.map((entry, index) => (
-                        <article key={entry.slug} className="flex min-h-[104px] items-center gap-3 border-b border-hairline/35 px-1 py-4">
-                          <TeamGlyph index={index} />
-                          <div className="min-w-0 flex-1">
-                            <h3 className="truncate text-[14px] font-medium text-ink">{entry.name}</h3>
-                            <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{entry.outcome ?? entry.summary}</p>
-                            <p className="mt-1 truncate text-[11.5px] text-ink-secondary/80">
-                              {entry.members} bots · {entry.skills.length} playbooks
-                              {entry.requires.apps.length > 0 && ` · ${entry.requires.apps.join(", ")}`}
-                              {entry.setupMinutes && ` · ~${entry.setupMinutes} min`}
-                            </p>
-                          </div>
-                          <button
-                            onClick={() => void loadLibraryTeam(entry)}
-                            disabled={busySlug !== null}
-                            className="flex min-w-[72px] items-center justify-center gap-1.5 rounded-full bg-raised px-3.5 py-2 text-[12.5px] text-ink hover:bg-raised-hover disabled:opacity-40"
-                          >
-                            {busySlug === entry.slug && <Loader2 size={13} className="animate-spin" />}
-                            {busySlug === entry.slug ? "Loading" : "Load"}
-                          </button>
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                  {!catalogLoading && catalog && visibleTeams.length === 0 && (
-                    <div className="flex min-h-56 flex-col items-center justify-center text-center">
-                      <div className="text-[14px] font-medium text-ink">No templates found</div>
-                      <div className="mt-1 text-[12.5px] text-ink-secondary">Try a different search.</div>
-                    </div>
-                  )}
-                </div>
+                <TemplateGallery
+                  templates={catalog?.templates ?? []}
+                  communityTeams={catalog?.teams ?? []}
+                  category={category}
+                  onCategory={setCategory}
+                  search={search}
+                  loading={catalogLoading}
+                  error={catalogError}
+                  remoteError={catalog?.remoteError}
+                  onRetry={() => void loadCatalog()}
+                  busySlug={busySlug}
+                  onOpenTemplate={(template) => void loadLibraryTeam(template)}
+                  onOpenTeam={(slug) => void loadLibraryTeam({ slug })}
+                />
               )}
 
               {tab === "import" && (

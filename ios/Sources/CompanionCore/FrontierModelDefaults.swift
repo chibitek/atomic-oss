@@ -368,7 +368,5 @@ public struct DefaultMcpServer: Equatable, Sendable, Identifiable {
 
 public enum ChibitekMcpDefaults {
     public static let all: [DefaultMcpServer] = [
-        DefaultMcpServer(name: "mochii", label: "Mochii", url: "https://mochii-mcp.example.invalid/api/mcp"),
-        DefaultMcpServer(name: "nexus", label: "Nexus", url: "https://api.nexus.example.invalid/mcp"),
     ]
 }

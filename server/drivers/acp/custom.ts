@@ -21,7 +21,7 @@ import { currentAtomicEngineAccounts, listAccountsForClass, writeAtomicEngineAcc
 import { rememberLocalModels } from "../../atomic-engine-local.ts";
 import { LocalModelInventory } from "../../local-models-mode.ts";
 import { ATOMIC_AUTO_MODEL } from "../../../shared/atomic-auto.ts";
-import { atomicEngineAsset } from "../../atomic-engine-release.ts";
+import { atomicEngineAsset } from "../../editions/current.ts";
 import { ATOMIC_ENGINE_MODULE_ARGS, bundledAtomicEngine, installAtomicEngine, managedAtomicEngine, type ManagedAtomicEngine } from "../../atomic-engine-runtime.ts";
 import type { EngineInstall, ModelCatalog, ProviderSnapshot } from "../../contracts.ts";
 import { findCliCandidates } from "../../env-path.ts";

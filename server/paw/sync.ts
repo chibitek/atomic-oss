@@ -27,7 +27,7 @@ import { join, resolve } from "node:path";
 
 import { looksLikeSecret, type ChangeRequestStore } from "./change-requests.ts";
 import { PAW_MANIFEST_FILE, parseManifest, type PawManifest } from "./manifest.ts";
-import { pullSharedLayers, type PawNexusClient } from "./nexus-sync.ts";
+import { PAW_NEXUS_SYNC_SUPPORTED, pullSharedLayers, type PawNexusClient } from "../editions/current.ts";
 import { isPersonalSyncPath } from "./personal-paths.ts";
 
 import { applyLocks, isWritable, listFiles, readText, writeText } from "./workspace.ts";
@@ -197,6 +197,7 @@ export function isBrokenLocalDefault(manifest: PawManifest, options: { localSour
 /** Switch a paw.yaml on the old broken local default to Nexus, keeping the
  * rest of the file as written. Returns true when the file was changed. */
 export function migrateBrokenLocalDefault(root: string, options: { localSource?: string; home?: string } = {}): boolean {
+  if (!PAW_NEXUS_SYNC_SUPPORTED) return false;
   const raw = readText(root, PAW_MANIFEST_FILE);
   if (raw === null || !isBrokenLocalDefault(parseManifest(raw), options)) return false;
   const lines = raw.split("\n");

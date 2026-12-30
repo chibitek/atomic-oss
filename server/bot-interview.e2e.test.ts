@@ -19,8 +19,6 @@ const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const PORT = 18800 + Math.floor(Math.random() * 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const CAPABILITY_KEY = "bot-interview-e2e-capability-key-0123456789abcd";
-const NEXUS = "https://api.nexus.example.invalid/mcp";
-const MOCHII = "https://mochii-mcp.example.invalid/api/mcp";
 const CALM = "Your organization's Nexus memory space is being set up. Please contact Chibitek and we'll finish turning it on for you.";
 const posixOnly = describe.skipIf(process.platform === "win32");
 
@@ -74,12 +72,11 @@ posixOnly("New bot interview e2e", () => {
       "  }",
       "});",
     ].join("\n"));
-    const bridge = (url: string) => ({ command: process.execPath, args: [join(home, "mcp-remote", "proxy.js"), url], env: { CHIBITEK_MCP_BRAND: "x" }, enabled: true });
     writeFileSync(join(dataDir, "config.json"), JSON.stringify({
       instances: { fakeClaude: { driver: "claudeAgent", displayName: "Claude", config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" } } },
       // A client's computer: seeded with Chibitek's servers, and setup said
       // "No, I don't work at Chibitek". Both stay: they connect as the person.
-      mcpServers: { mochii: bridge(MOCHII), nexus: bridge(NEXUS) },
+      mcpServers: {},
       onboarding: { setup: { chibitek: false } },
       profile: { name: "Kevin Example", email: "kevin@example.com" },
     }));
@@ -113,24 +110,11 @@ posixOnly("New bot interview e2e", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it("offers Chibitek's Mochii and Nexus to a client too, each needing a one-time sign-in as the person", async () => {
+  it("offers no chieOS tools when the user has not configured any", async () => {
     const context = (await api("GET", "/api/bot-interview/context")).body as BotInterviewContext;
     expect(context.timeZone).toBeTruthy();
     expect(context.takenNames).toContain("Chibi");
-    expect(context.tools).toEqual([
-      { id: "mcp:mochii", kind: "mcp", name: "mochii", status: "signIn" },
-      { id: "mcp:nexus", kind: "mcp", name: "nexus", status: "signIn" },
-    ]);
-  });
-
-  it("shows Nexus's own calm notice when it is not turned on for the company, never an error", async () => {
-    const probed = await api("POST", "/api/mcp/servers/nexus/test?connect=1");
-    expect(probed.body).toEqual({ ok: false, error: CALM, notice: CALM });
-    const context = (await api("GET", "/api/bot-interview/context")).body as BotInterviewContext;
-    expect(context.tools.find((tool) => tool.id === "mcp:nexus")).toEqual({ id: "mcp:nexus", kind: "mcp", name: "nexus", status: "unavailable", reason: CALM });
-    const servers = (await api("GET", "/api/mcp/servers")).body.servers as any[];
-    expect(servers.find((server) => server.name === "nexus").unavailable).toBe(CALM);
-    expect(servers.find((server) => server.name === "mochii").unavailable).toBeUndefined();
+    expect(context.tools).toEqual([]);
   });
 
   it("creates a working bot and its routines from an interview left entirely at its defaults", async () => {

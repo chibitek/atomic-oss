@@ -1,15 +1,15 @@
-# PAW: Personal AI Workspace (design)
+# PAW (Personal Artificial Workflows): design
 
 Status: design agreed with Erick Grau on 2026-10-02. v1 built for Atomic 0.1.124: see paw-v1.md for what shipped and what is deferred.
 Tracked in Mochii (Atomic project): "PAW (Personal AI Workspace): name chosen, trademark search and
 design" (7ebe45e8), "Atomic installs the context workspace by default" (d48dc204), "Org-level context
 workspace template" (f94438e3).
 
-PAW is Chibitek's context workspace for people and organizations. It is inspired by, and credits,
-the Interpretable Context Methodology (ICM) by Van Clief and McDermott; PAW is Chibitek's own
+PAW is Chibitek's workspace for the workflows, skills and AI instructions of people and organizations. It is inspired by, and credits,
+the Interpretable Context Methodology by Van Clief and McDermott; PAW is Chibitek's own
 implementation and name. Existing `~/workspace/ICM` folders keep working.
 
-## What PAW keeps from ICM
+## What PAW keeps from the Interpretable Context Methodology
 
 - The folders are the system: plain markdown any AI tool can read (Atomic, Claude Code, Codex,
   Gemini, Cursor).
@@ -112,8 +112,8 @@ work), creates `~/workspace/PAW` and `~/repos`, fills `me/about-me.md`, and join
 department pack. For Chibitek staff the organization layer is Chibitek's. For other organizations
 an Administrator setting chooses the template.
 
-## Migration from Erick's ICM
+## Migration from Erick's legacy PAW folder
 
 Erick's current `~/workspace/ICM` becomes the source for Chibitek's organization layer and his own
-personal layer. Nothing is deleted; the old path keeps working, and Atomic reads PAW first and ICM
+personal layer. Nothing is deleted; the old path keeps working, and Atomic reads PAW first and the legacy folder
 second until the move is complete.

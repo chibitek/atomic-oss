@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
 import type { ModelSelection } from "../shared/wire.ts";
-import type { NexusToolClient } from "./nexus-memory/client.ts";
+import type { NexusToolClient } from "./editions/current.ts";
 
 const modelSchema = z.object({ instanceId: z.string(), model: z.string() });
 const runSchema = z.object({

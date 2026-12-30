@@ -17,7 +17,8 @@ import { api } from "@/state/store";
 import { cn, FULL_NAME_CLASS } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { CHIEOS_MCP_SERVERS, featuredMcpIcon, MCP_FEATURED, type McpFeaturedServer } from "../../shared/mcp-featured";
+import { featuredMcpIcon, MCP_FEATURED, type McpFeaturedServer } from "../../shared/mcp-featured";
+import { ChieosMcpShelf } from "@/editions/current";
 import type { ThreatScanResult } from "../../shared/threat-scan";
 import { ThreatScanVerdict, threatScanOf } from "./ThreatScanVerdict";
 import { ServiceBotPicker } from "./ServiceBotPicker";
@@ -355,13 +356,7 @@ export function McpMarketplace({
         />
       </label>
       <BestMatch query={query} data={claudeConnectors} renderFeatured={featuredCard} />
-      <section aria-labelledby="mcp-chieos-title" className="mb-9" data-testid="marketplace-chieos">
-        <h3 id="mcp-chieos-title" className="text-[15px] font-semibold text-ink">{t("mcpMarket.chieos.title")}</h3>
-        <p className="mt-1 max-w-[640px] text-[12.5px] leading-relaxed text-ink-secondary">{t("mcpMarket.chieos.subtitle")}</p>
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {CHIEOS_MCP_SERVERS.map(featuredCard)}
-        </div>
-      </section>
+      <ChieosMcpShelf featuredCard={featuredCard} />
       <RecommendedServices data={claudeConnectors} renderAdd={compactAdd} />
       <section aria-labelledby="mcp-featured-title">
         <h3 id="mcp-featured-title" className="text-[15px] font-semibold text-ink">{t("mcpMarket.featured.title")}</h3>

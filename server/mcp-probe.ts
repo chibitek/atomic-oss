@@ -4,7 +4,7 @@ import {
   stripWorkspaceCredentialEnv,
 } from "./config.ts";
 import { createLineSplitter } from "./mcp-bridge.ts";
-import { chieosAccessNotice } from "./company-mcp-tenancy.ts";
+import { chieosAccessNotice } from "./editions/current.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
 import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "./contracts.ts";
 import { isRemoteMcpServer } from "./mcp-registry.ts";

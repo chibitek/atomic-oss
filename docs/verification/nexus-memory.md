@@ -32,7 +32,7 @@ pnpm exec vitest run server/nexus-memory/
 - `server/nexus-memory/nexus-memory.test.ts` also covers each bot's memory state (connected, not
   connected, off, HIPAA bot, Private Bot), scope-checked edit and forget, and
   the MEMORY.md mirror (the Private Bot's as a signed personal memory, secrets masked, kept
-  across a restart). `server/paw/paw.test.ts` covers the PAW layers a bot
+  across a restart). `server/paw/paw.test.ts` covers the PAW (Personal Artificial Workflows) layers a bot
   loads and Suggest a change. `src/components/bot-settings/MemorySection.test.ts`
   renders each UI state.
 - `server/nexus-memory/lanes.test.ts` is the table of which call goes on

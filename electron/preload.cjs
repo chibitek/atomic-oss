@@ -180,6 +180,7 @@ const bridge = {
     enable: () => ipcRenderer.invoke("cua:linux-enable"),
     disable: () => ipcRenderer.invoke("cua:linux-disable"),
     retry: () => ipcRenderer.invoke("cua:linux-retry"),
+    setExistingProfileAuth: (authorized) => ipcRenderer.invoke("cua:set-existing-profile-auth", Boolean(authorized)),
   },
   /** Arms exactly one display-media request from the current renderer frame. */
   beginScreenPreviewIntent: () => ipcRenderer.sendSync("screen:preview-intent"),

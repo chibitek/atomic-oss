@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "atomic-templates-catalog.schema.json",
+  "title": "Atomic templates catalog",
+  "description": "catalog.json for an Atomic templates directory. Same format id and version as openmaus.catalog v1, listing templates instead of teams. A templates list from a team library is ignored by the templates parser, and a templates catalog that also carries an empty teams list still parses as a team catalog.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "templates"
+  ],
+  "properties": {
+    "format": {
+      "const": "openmaus.catalog"
+    },
+    "version": {
+      "const": 1
+    },
+    "templates": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/template"
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "connectorId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "capabilities": {
+      "type": "object",
+      "required": [
+        "can",
+        "never"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "can": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "never": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "required": [
+        "slug",
+        "name",
+        "tagline",
+        "category",
+        "publisher",
+        "kind",
+        "manifest"
+      ],
+      "properties": {
+        "slug": {
+          "$ref": "#/$defs/slug"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tagline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "release": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "maxLength": 30
+        },
+        "setupMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "publisher": {
+          "enum": [
+            "chibitek",
+            "msp",
+            "community"
+          ],
+          "description": "Assigned by the catalog. A manifest cannot label itself."
+        },
+        "kind": {
+          "enum": [
+            "starter",
+            "team",
+            "routine-bundle"
+          ]
+        },
+        "audience": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "individual",
+              "msp"
+            ]
+          }
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "manifest": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*\\.json$",
+          "description": "Must equal <slug>.json, a file beside the catalog."
+        },
+        "connectors": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "required"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/connectorId"
+              },
+              "required": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "capabilities": {
+          "$ref": "#/$defs/capabilities"
+        }
+      }
+    }
+  }
+}

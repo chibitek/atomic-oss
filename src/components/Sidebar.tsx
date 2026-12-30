@@ -1,4 +1,4 @@
-import { SidebarChannelsView } from "./SidebarChannelsView";
+import { SidebarChannelsView, useTeamRoomsStatus } from "@/editions/current";
 import { badgeText, readyBadgeCount, readyStatus } from "../../shared/ready-queue";
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -90,7 +90,6 @@ import { SidebarComposeButton, SidebarNewMenu, sidebarHeaderMenuClass } from "./
 import { SidebarViewSortRow } from "./SidebarBotSortMenu";
 import { PersonalBadge, SidebarPersonalBotEntry } from "./PersonalBot";
 import { openNewBot } from "@/lib/open-new-bot";
-import { useTeamRoomsStatus } from "@/components/TeamRoomsPage";
 
 function preview(bot: Bot): string {
   if (bot.activity === "waiting-on-you") return t("sidebar.preview.waiting");

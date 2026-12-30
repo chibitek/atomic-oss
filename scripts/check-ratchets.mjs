@@ -142,11 +142,29 @@ export function compare(current, baseline) {
   return { grown: grown.sort(byFile), shrunk: shrunk.sort(byFile) };
 }
 
+const OSS_OVERLAY = "scripts/oss-export/overlay/";
+
 export function collect(ratchet, root = ROOT) {
   const counts = new Map();
-  for (const [rel, text] of trackedSources(root, ratchet.globs)) {
+  const sources = trackedSources(root, ratchet.globs);
+  let baseline;
+  for (const [rel, text] of sources) {
     const count = ratchet.count(rel, text);
-    if (count > 0) counts.set(rel, count);
+    if (count <= 0) continue;
+    // An open-source overlay replaces one existing file in the public copy.
+    // It may carry that file's grandfathered counts, but nothing beyond them.
+    if (rel.startsWith(OSS_OVERLAY)) {
+      const original = rel.slice(OSS_OVERLAY.length);
+      if (sources.has(original)) {
+        if (!baseline) {
+          const file = path.join(root, BASELINE_DIR, ratchet.name + "-baseline.txt");
+          baseline = fs.existsSync(file) ? parseBaseline(fs.readFileSync(file, "utf8")) : new Map();
+        }
+        const inherited = Math.min(baseline.get(original) || 0, ratchet.count(original, sources.get(original)));
+        if (count <= inherited && !baseline.has(rel)) continue;
+      }
+    }
+    counts.set(rel, count);
   }
   return counts;
 }

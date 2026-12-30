@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ home: "", script: "", socketReady: false, children: [], calls: [], embeddedDelays: [], hosts: [], handlers: new Map() }));
+const fixture = vi.hoisted(() => ({ home: "", script: "", socketReady: false, embeddedGrantSocketReady: false, children: [], calls: [], spawnCalls: [], embeddedDelays: [], hosts: [], handlers: new Map() }));
 vi.mock("electron", () => ({ app: { isPackaged: false, getPath: () => fixture.home }, ipcMain: { handle: (name, handler) => fixture.handlers.set(name, handler) } }));
 // registerCuaIpc() also wires Atomic Live (electron/atomic-live.mjs), which needs the real BrowserWindow and friends; its own
 // controller tests cover it, so this launch test stubs it out.
@@ -34,6 +34,7 @@ vi.mock("node:fs", async (original) => {
   return { ...fs, default: { ...fs.default, existsSync: (file) => {
     if (file === "/Applications/CuaDriver.app/Contents/MacOS/cua-driver") return true;
     if (String(file).endsWith("cua-driver.sock")) return fixture.socketReady;
+    if (/cua-\d+-[0-9a-f]+\.sock$/.test(String(file))) return fixture.embeddedGrantSocketReady;
     return fs.existsSync(file);
   } } };
 });
@@ -54,8 +55,22 @@ vi.mock("node:child_process", async (original) => {
     // Always run this inert Node child, never open the operator's native app.
     const child = process.execFile(globalThis.process.execPath, ["-e", fixture.script], options, (error, stdout, stderr) => {
       if (!error && command === "/usr/bin/open") fixture.socketReady = true;
+      if (!error && Array.isArray(args) && args[0] === "stop") fixture.socketReady = false;
+  fixture.embeddedGrantSocketReady = false;
+  fixture.spawnCalls = [];
       callback(error, stdout, stderr);
     });
+    fixture.children.push(child);
+    return child;
+  };
+  const spawn = (command, args, options) => {
+    fixture.spawnCalls.push({ command, args, options });
+    const child = process.spawn(
+      globalThis.process.execPath,
+      ["-e", "process.stdin.resume(); process.stdin.on('end', () => process.exit(0));"],
+      options,
+    );
+    fixture.embeddedGrantSocketReady = true;
     fixture.children.push(child);
     return child;
   };
@@ -68,7 +83,7 @@ vi.mock("node:child_process", async (original) => {
     promise.child = child;
     return promise;
   };
-  return { ...process, execFile };
+  return { ...process, execFile, spawn };
 });
 
 let cua;
@@ -236,6 +251,82 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
     fixture.script = "setTimeout(() => console.log(JSON.stringify({ accessibility: true })), 120)";
     await expect(cua.cuaPermissionsStatus()).resolves.toEqual({ available: true, accessibility: true });
     expect(fixture.calls[0]).toMatchObject({ args: ["permissions", "status", "--json"], options: { timeout: 5_000, maxBuffer: 65_536, killSignal: "SIGKILL" } });
+  });
+
+  it("spawns embedded cua-driver with --grant existing-profile when authorized and keeps --grant off mcpArgs", async () => {
+    vi.stubEnv("OPENMAUSBOT_CUA_GRANT_EXISTING_PROFILE", "1");
+    fixture.embeddedDelays = [1];
+    const conn = await cua.startCua();
+    expect(conn).toMatchObject({
+      mode: "embedded",
+      existingProfileAuthorized: true,
+      mcpArgs: ["mcp", "--embedded", "--socket", conn.socketPath],
+    });
+    expect(conn.mcpArgs).not.toContain("--grant");
+    expect(fixture.spawnCalls).toHaveLength(1);
+    expect(fixture.spawnCalls[0].args).toEqual([
+      "serve",
+      "--embedded",
+      "--socket",
+      conn.socketPath,
+      "--host-bundle-id",
+      "com.chibitek.atomic",
+      "--grant",
+      "existing-profile",
+    ]);
+    expect(fixture.spawnCalls[0].options.env.CUA_DRIVER_PARENT_LIVENESS_STDIN).toBe("1");
+    await cua.stopCua();
+  });
+
+  it("launches standalone CuaDriver.app with --grant existing-profile when authorized", async () => {
+    vi.stubEnv("OPENMAUSBOT_CUA_GRANT_EXISTING_PROFILE", "1");
+    const conn = await cua.startCua();
+    expect(conn).toMatchObject({
+      mode: "standalone",
+      mcpArgs: ["mcp"],
+      existingProfileAuthorized: true,
+    });
+    expect(fixture.calls[0]).toMatchObject({
+      command: "/usr/bin/open",
+      args: ["-n", "-g", "/Applications/CuaDriver.app", "--args", "serve", "--grant", "existing-profile"],
+    });
+  });
+
+  it("persists existing-profile authorization via IPC and restarts an already-running standalone daemon", async () => {
+    fixture.socketReady = true;
+    await expect(cua.startCua()).resolves.toMatchObject({
+      mode: "standalone",
+      existingProfileAuthorized: false,
+    });
+    cua.registerCuaIpc();
+    const setAuth = fixture.handlers.get("cua:set-existing-profile-auth");
+    const getAuth = fixture.handlers.get("cua:existing-profile-auth-status");
+    const event = { senderFrame: { url: "http://127.0.0.1:19777/" } };
+
+    const granted = await setAuth(event, true);
+    expect(granted).toMatchObject({
+      authorized: true,
+      ready: true,
+      status: "ready",
+      existingProfileAuthorized: true,
+    });
+    expect(getAuth(event)).toEqual({ authorized: true, active: true });
+    expect(JSON.parse(readFileSync(join(fixture.home, "cua-existing-profile-auth.json"), "utf8")).authorized).toBe(true);
+    expect(fixture.calls.some((c) => c.args[0] === "stop" && c.args[1] === "--socket")).toBe(true);
+    expect(fixture.calls.some((c) =>
+      c.command === "/usr/bin/open" &&
+      c.args.includes("--grant") &&
+      c.args.includes("existing-profile"),
+    )).toBe(true);
+
+    const revoked = await setAuth(event, false);
+    expect(revoked).toMatchObject({
+      authorized: false,
+      ready: true,
+      status: "ready",
+      existingProfileAuthorized: false,
+    });
+    expect(JSON.parse(readFileSync(join(fixture.home, "cua-existing-profile-auth.json"), "utf8")).authorized).toBe(false);
   });
 });
 

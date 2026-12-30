@@ -195,9 +195,9 @@ describe("Chibitek MCP servers on by default", () => {
   };
   const read = (dataDir) => JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
 
-  it("lists Mochii and Nexus, matching the server's tenancy URLs", async () => {
-    const tenancy = await import("../server/company-mcp-tenancy.ts");
-    expect(CHIBITEK_MCP_SERVERS).toEqual({ mochii: tenancy.CHIBITEK_MOCHII_URL, nexus: tenancy.CHIBITEK_NEXUS_URL });
+  it("uses only non-resolvable placeholder addresses for legacy MCP defaults", () => {
+    const urls = Object.values(CHIBITEK_MCP_SERVERS);
+    for (const url of urls) expect(new URL(url).hostname.endsWith(".example.invalid")).toBe(true);
   });
 
   it("adds both to an existing config once, through the sign-in bridge, with no secret", () => {

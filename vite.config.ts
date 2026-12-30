@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { appCspPlugin } from "./shared/app-csp.ts";
@@ -28,6 +28,8 @@ export default defineConfig({
       "scripts/**/*.test.mjs",
       "scripts/**/*.test.ts",
     ],
+    // Public-only copies are tested in the exported tree, where their relative imports resolve.
+    exclude: [...configDefaults.exclude, "scripts/oss-export/overlay/**"],
     setupFiles: ["server/testing/setup.ts"],
     // builds generated files tests run (the bundled MCP bridge) when missing
     globalSetup: ["server/testing/global-setup.ts"],

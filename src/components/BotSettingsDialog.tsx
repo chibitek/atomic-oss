@@ -1,3 +1,4 @@
+import { ChibiPersonaEditionNote } from "@/editions/current";
 // Per-bot settings as a right sidebar with fold-out (accordion) categories —
 // same shell pattern as InspectorPanel. Every section lives under
 // bot-settings/; this dialog owns only the fetches (overview, system-prompt,
@@ -29,7 +30,6 @@ import { VisibilitySection } from "./bot-settings/VisibilitySection";
 import { t } from "@/lib/i18n";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import type { PromptPreviewData } from "./bot-settings/PromptPreview";
-
 const sectionLabel = (entry: (typeof BOT_SECTIONS)[number]) => (entry.labelKey ? t(entry.labelKey) : entry.label);
 
 function sectionMatches(entry: (typeof BOT_SECTIONS)[number], query: string): boolean {
@@ -244,7 +244,7 @@ export function BotSettingsDialog({ bot }: { bot: Bot }) {
           // changed, the request errored) keeps showing it rather than
           // replacing a fully populated card with an error block — the same
           // precedence PromptPreview already gives its own data vs. error.
-          <OverviewSection
+          <><ChibiPersonaEditionNote builtin={bot.builtin} /><OverviewSection
             overview={overview}
             refreshError={overview !== null && overviewError}
             prompt={prompt}
@@ -254,7 +254,7 @@ export function BotSettingsDialog({ bot }: { bot: Bot }) {
               dispatch({ type: "toggleSettings", open: false });
               dispatch({ type: "send", botId: bot.id, text: "/setup", threadId: bot.threadId });
             } : undefined}
-          />
+          /></>
         );
       case "identity":
         return (

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.8-oss.1 - 2026-12-29
+
+Atomic by chieOS 0.2.8-oss.1 is a pre-release of the open-source edition. It comes before 0.2.8 in version order, so a later open-source release can use the same version number once every feature it should contain has been reviewed.
+
+#### A separate open-source edition
+- **Features removed from the code:** the open-source edition now physically removes the chieOS-only features, instead of shipping them inactive. These are chieOS sign-in, Nexus memory and relay, syncing PAW (Personal Artificial Workflows) between machines, Team Rooms and Channels, the Pocket Chibi Mochii tools, Stiki persona governance, the Biggie Email Inbox Manager template, and the chieOS Marketplace shelf and company MCP tenancy. The public code now matches what this edition actually provides.
+- **Local PAW:** PAW, which holds your workflows, skills and AI instructions, stays local on your computer. Syncing it between machines is a Nexus feature.
+- **Built-in Chibi:** Chibi uses a built-in default persona, so the open-source edition works without Stiki controlling that persona.
+- **About chieOS:** where a removed feature used to appear, a short note says that it is part of chieOS and links to https://chieos.com. This lets you know where to find the feature without interrupting your work.
+- **Public Atomic Engine build:** a new build path packages Atomic Engine from the clean MIT-licensed upstream https://github.com/NousResearch/hermes-agent. It refuses to build from a checkout containing Chibitek-only folders, so anyone can build a public engine. This release contains source code only.
+
+#### New features
+- **Review templates for routines:** four routine templates scan sources, suggest improvements, suggest SEO and AEO changes, or review a newsletter before it goes out. They save a paused routine for you to review, and an approval gate keeps the bot from sending, publishing or deploying anything without your approval.
+- **Templates gallery:** browse, filter and preview templates from a configured community or team library. Templates are checked for secrets and personal data before they are accepted.
+- **Existing browser profiles on Mac:** you can choose to let the Cua Driver use a browser profile you are already signed in to. This is off by default and you can revoke it at any time, so your signed-in browser sessions stay under your control.
+- **Consistent naming:** public documentation now uses PAW throughout.
+
+The production features released up to Atomic 0.2.8 were already included in open-source 0.2.7, wherever they apply to this edition.
 ## 0.2.7 - 2026-12-29
 
 Atomic by chieOS 0.2.7 brings the open-source edition up to date from 0.1.217. This version is deliberately below the current hosted edition so a later open-source release can catch up.

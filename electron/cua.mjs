@@ -15,7 +15,7 @@
 // <userData>/cua-connection.json for the harness server to hand to drivers.
 
 import { app, ipcMain } from "electron";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -31,6 +31,12 @@ const { localOnly } = localOriginModule;
 
 const require = createRequire(import.meta.url);
 const { createCuaConnectionStore } = require("./cua-connection.cjs");
+const {
+  createExistingProfileAuthStore,
+  isExistingProfileAuthorized,
+  standaloneOpenArgs,
+  startEmbeddedWithExistingProfileGrant,
+} = require("./cua-existing-profile.cjs");
 const {
   createLinuxCuaPreferenceStore,
   createLinuxCuaRuntime,
@@ -73,6 +79,13 @@ let stateListener = () => {};
 const connectionStore = createCuaConnectionStore({
   getUserData: () => app.getPath("userData"),
 });
+const existingProfileAuthStore = createExistingProfileAuthStore({
+  getUserData: () => app.getPath("userData"),
+});
+
+function existingProfileAuthorized() {
+  return isExistingProfileAuthorized({ store: existingProfileAuthStore });
+}
 
 function ensureLinuxRuntime() {
   if (!linuxRuntime) {
@@ -196,26 +209,49 @@ async function loadEmbeddedSdk() {
   return import(pathToFileURL(path.join(process.resourcesPath, "cua-sdk", "cua-sdk.mjs")).href);
 }
 
-async function attachStandalone(signal) {
+async function runAbortableExec(command, args, options, signal) {
+  const proc = execFileAsync(command, args, options);
+  // execFile's AbortSignal path can send TERM independently of its timeout
+  // killSignal. Stop must also bound a launcher that ignores TERM.
+  const abort = () => proc.child?.kill("SIGKILL");
+  signal.addEventListener("abort", abort, { once: true });
+  if (signal.aborted) abort();
+  try { return await proc; }
+  finally { signal.removeEventListener("abort", abort); }
+}
+
+async function attachStandalone(signal, { grantExistingProfile = false, forceRestart = false } = {}) {
   // Windows must stay on the owned embedded host, never an unrelated daemon.
   if (process.platform !== "darwin") return null;
   const driver = fs.existsSync(INSTALLED_DRIVER) ? INSTALLED_DRIVER : null;
   if (!driver) return null;
+  if (forceRestart && (await socketAlive(STANDALONE_SOCKET))) {
+    signal.throwIfAborted();
+    try {
+      await runAbortableExec(driver, ["stop", "--socket", STANDALONE_SOCKET], {
+        timeout: 5_000, killSignal: "SIGKILL", maxBuffer: 8_192,
+        env: { ...process.env, ...CUA_ENV },
+      }, signal);
+    } catch {
+      signal.throwIfAborted();
+    }
+    for (let i = 0; i < 15; i++) {
+      signal.throwIfAborted();
+      if (!(await socketAlive(STANDALONE_SOCKET))) break;
+      await delay(100, undefined, { signal });
+    }
+  }
   if (!(await socketAlive(STANDALONE_SOCKET))) {
     signal.throwIfAborted();
     // Launch CuaDriver.app through LaunchServices so Accessibility /
     // Screen Recording stay on com.trycua.driver — the identity this
     // machine already granted — instead of the freshly signed OpenMausBot.
-    const launch = execFileAsync("/usr/bin/open", ["-a", "CuaDriver"], {
-      timeout: 8_000, killSignal: "SIGKILL", maxBuffer: 8_192,
-    });
-    // execFile's AbortSignal path can send TERM independently of its timeout
-    // killSignal. Stop must also bound a launcher that ignores TERM.
-    const abort = () => launch.child.kill("SIGKILL");
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort();
-    try { await launch; }
-    finally { signal.removeEventListener("abort", abort); }
+    await runAbortableExec(
+      "/usr/bin/open",
+      standaloneOpenArgs({ existingProfileAuthorized: grantExistingProfile }),
+      { timeout: 8_000, killSignal: "SIGKILL", maxBuffer: 8_192 },
+      signal,
+    );
     for (let i = 0; i < 25; i++) {
       signal.throwIfAborted();
       if (await socketAlive(STANDALONE_SOCKET)) break;
@@ -229,6 +265,7 @@ async function attachStandalone(signal) {
     mcpCommand: driver,
     mcpArgs: ["mcp"],
     mcpEnv: { ...CUA_ENV },
+    existingProfileAuthorized: grantExistingProfile,
   };
 }
 
@@ -269,7 +306,7 @@ function watchMacPermissions() {
   permissionWatch.unref?.();
 }
 
-async function startEmbedded(binary, signal) {
+async function startEmbedded(binary, signal, { grantExistingProfile = false } = {}) {
   // Import from the staged Resources tree in production. The app intentionally
   // excludes general node_modules, so a bare package import only works in dev.
   const sdk = await loadEmbeddedSdk();
@@ -287,6 +324,14 @@ async function startEmbedded(binary, signal) {
       watchMacPermissions();
       throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and Atomic starts Computer Use on its own once both are on`);
     }
+    if (grantExistingProfile) {
+      const started = await startEmbeddedWithExistingProfileGrant({
+        binary, driverBinary: resolveEmbeddedDriverBinary(binary),
+        hostBundleId: HOST_BUNDLE_ID, cuaEnv: CUA_ENV, signal, socketAlive, spawnProcess: spawn, fileSystem: fs,
+      });
+      embeddedHost = started.host;
+      return started.connection;
+    }
   }
   // The native SDK owns the child lifecycle but exposes no windowsHide option.
   const host = new sdk.EmbeddedCuaDriverHost(resolveEmbeddedDriverBinary(binary), HOST_BUNDLE_ID);
@@ -300,6 +345,7 @@ async function startEmbedded(binary, signal) {
       mcpCommand: binary,
       mcpArgs: ["mcp", "--embedded", "--socket", conn.socketPath],
       mcpEnv: { ...CUA_ENV, CUA_DRIVER_EMBEDDED: "1", CUA_DRIVER_HOST_BUNDLE_ID: HOST_BUNDLE_ID },
+      existingProfileAuthorized: false,
     };
   } catch (err) {
     try {
@@ -312,7 +358,7 @@ async function startEmbedded(binary, signal) {
   }
 }
 
-export async function startCua() {
+export async function startCua({ restartStandalone = false } = {}) {
   if (process.platform === "linux") return ensureLinuxRuntime().initialize();
   lifecycleGeneration++;
   startupAbort?.abort();
@@ -326,17 +372,21 @@ export async function startCua() {
     });
   }
 
+  const grantExistingProfile = existingProfileAuthorized();
   const wantEmbedded =
     process.platform === "win32" || app.isPackaged || process.env.OPENMAUSBOT_CUA_EMBEDDED === "1";
   let nextConnection;
 
   if (wantEmbedded) {
     try {
-      nextConnection = await startEmbedded(binary, signal);
+      nextConnection = await startEmbedded(binary, signal, { grantExistingProfile });
     } catch (err) {
       signal.throwIfAborted();
       try {
-        nextConnection = await attachStandalone(signal);
+        nextConnection = await attachStandalone(signal, {
+          grantExistingProfile,
+          forceRestart: restartStandalone,
+        });
       } catch (standaloneError) {
         signal.throwIfAborted();
         nextConnection = {
@@ -355,13 +405,24 @@ export async function startCua() {
     // Dev machine with the platform CuaDriver daemon already running. Windows
     // is deliberately excluded: there the shared pipe belongs to whatever
     // driver the user happens to have, so it is never adopted implicitly.
-    nextConnection = {
-      mode: "standalone",
-      socketPath: STANDALONE_SOCKET,
-      mcpCommand: binary,
-      mcpArgs: ["mcp"],
-      mcpEnv: { ...CUA_ENV },
-    };
+    if (restartStandalone) {
+      try {
+        nextConnection = await attachStandalone(signal, { grantExistingProfile, forceRestart: true });
+      } catch (standaloneError) {
+        signal.throwIfAborted();
+        nextConnection = { mode: "unavailable", reason: `standalone restart failed: ${standaloneError?.message ?? standaloneError}` };
+      }
+      nextConnection ??= { mode: "unavailable", reason: "standalone cua-driver did not restart cleanly" };
+    } else {
+      nextConnection = {
+        mode: "standalone",
+        socketPath: STANDALONE_SOCKET,
+        mcpCommand: binary,
+        mcpArgs: ["mcp"],
+        mcpEnv: { ...CUA_ENV },
+        existingProfileAuthorized: grantExistingProfile,
+      };
+    }
   } else {
     nextConnection = {
       mode: "unavailable",
@@ -452,36 +513,53 @@ export function registerCuaIpc() {
     }
     return ensureLinuxRuntime().getStatus();
   }));
+  const restartDesktopCua = ({ restartStandalone = false } = {}) => {
+    // Concurrent IPC requests share the whole stop/start sequence. A later
+    // explicit Stop (including quit) or startup cancels its delayed restart.
+    const platformLabel = process.platform === "darwin" ? "macOS" : "Windows";
+    macRetry ??= (async () => {
+      try {
+        const stopping = stopCua();
+        const generation = lifecycleGeneration;
+        await stopping;
+        if (generation !== lifecycleGeneration) throw new Error("Computer use restart cancelled");
+        const connection = await startCua({ restartStandalone });
+        const ready = connection?.mode === "embedded" || connection?.mode === "standalone";
+        return {
+          enabled: ready,
+          status: ready ? "ready" : "error",
+          reasonCode: ready ? undefined : "permissions-required",
+          message: connection?.reason,
+        };
+      } catch (error) {
+        console.error(`[cua] ${platformLabel} retry failed:`, error);
+        return {
+          enabled: false,
+          status: "error",
+          reasonCode: "permissions-required",
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    })().finally(() => { macRetry = null; });
+    return macRetry;
+  };
+
+  ipcMain.handle("cua:existing-profile-auth-status", localOnly("cua:existing-profile-auth-status", () => ({
+    authorized: existingProfileAuthorized(),
+    active: connectionStore.get()?.existingProfileAuthorized === true,
+  })));
+  ipcMain.handle("cua:set-existing-profile-auth", localOnly("cua:set-existing-profile-auth", async (_event, authorized) => {
+    if (typeof authorized !== "boolean") throw new Error("authorized must be a boolean");
+    existingProfileAuthStore.setAuthorized(authorized);
+    if (process.platform !== "darwin" && process.platform !== "win32") {
+      return { authorized, ready: false, status: "unavailable", existingProfileAuthorized: false, message: "Existing-profile authorization is only supported on macOS and Windows." };
+    }
+    const result = await restartDesktopCua({ restartStandalone: true });
+    return { authorized, ready: result.enabled, status: result.status, existingProfileAuthorized: connectionStore.get()?.existingProfileAuthorized === true, message: result.message };
+  }));
   ipcMain.handle("cua:linux-retry", localOnly("cua:linux-retry", async () => {
     if (process.platform === "darwin" || process.platform === "win32") {
-      // Concurrent IPC requests share the whole stop/start sequence. A later
-      // explicit Stop (including quit) or startup cancels its delayed restart.
-      const platformLabel = process.platform === "darwin" ? "macOS" : "Windows";
-      macRetry ??= (async () => {
-        try {
-          const stopping = stopCua();
-          const generation = lifecycleGeneration;
-          await stopping;
-          if (generation !== lifecycleGeneration) throw new Error("Computer use restart cancelled");
-          const connection = await startCua();
-          const ready = connection?.mode === "embedded" || connection?.mode === "standalone";
-          return {
-            enabled: ready,
-            status: ready ? "ready" : "error",
-            reasonCode: ready ? undefined : "permissions-required",
-            message: connection?.reason,
-          };
-        } catch (error) {
-          console.error(`[cua] ${platformLabel} retry failed:`, error);
-          return {
-            enabled: false,
-            status: "error",
-            reasonCode: "permissions-required",
-            message: error instanceof Error ? error.message : String(error),
-          };
-        }
-      })().finally(() => { macRetry = null; });
-      return macRetry;
+      return restartDesktopCua();
     }
     if (process.platform !== "linux") {
       return { enabled: false, status: "unavailable", reasonCode: "unsupported-platform" };

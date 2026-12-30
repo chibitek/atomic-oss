@@ -1,0 +1,197 @@
+{
+  "format": "openmaus.package",
+  "version": 1,
+  "package": {
+    "id": "sample-mail-helper",
+    "release": "1.0.0",
+    "name": "Sample mail helper",
+    "tagline": "Draft replies to new mail.",
+    "summary": "A test fixture for a drafts-only mail helper.",
+    "category": "Productivity",
+    "author": {
+      "name": "Atomic"
+    },
+    "license": "Apache-2.0",
+    "featured": true,
+    "tags": [
+      "mail"
+    ],
+    "outcomes": [
+      "Get reply drafts to review."
+    ],
+    "setupMinutes": 5,
+    "requirements": {
+      "apps": [
+        {
+          "slug": "google",
+          "label": "Google account",
+          "reason": "Read mail and create drafts."
+        },
+        {
+          "slug": "microsoft",
+          "label": "Microsoft account",
+          "reason": "Fallback: read mail and create drafts.",
+          "optional": true
+        }
+      ],
+      "capabilities": [
+        "mail.read",
+        "mail.draft",
+        "calendar.read"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios"
+      ]
+    },
+    "agents": [
+      {
+        "key": "mail-helper",
+        "name": "Mail helper",
+        "title": "Helps with mail",
+        "description": "Prepares reply drafts.",
+        "soul": "You prepare reply drafts for the user to review.",
+        "appearance": {
+          "color": "teal"
+        },
+        "skills": [
+          "mail-drafts"
+        ]
+      }
+    ],
+    "skills": {
+      "version": 1,
+      "entries": [
+        {
+          "name": "mail-drafts",
+          "description": "Prepare reply drafts.",
+          "instructions": "---\nname: mail-drafts\ndescription: Prepare reply drafts.\n---\n\nPrepare a draft and wait for the user to review it."
+        }
+      ]
+    },
+    "routines": [
+      {
+        "key": "morning-sweep",
+        "name": "Sample routine",
+        "agent": "mail-helper",
+        "prompt": "[HITL approval gate] Prepare drafts only and wait for explicit approval.",
+        "runOn": "maus",
+        "schedule": {
+          "type": "daily",
+          "time": "08:00",
+          "weekdays": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "durationMinutes": 15,
+        "enabledAfterInstall": false
+      },
+      {
+        "key": "afternoon-sweep",
+        "name": "Sample routine",
+        "agent": "mail-helper",
+        "prompt": "[HITL approval gate] Prepare drafts only and wait for explicit approval.",
+        "runOn": "maus",
+        "schedule": {
+          "type": "daily",
+          "time": "15:00",
+          "weekdays": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "durationMinutes": 15,
+        "enabledAfterInstall": false
+      },
+      {
+        "key": "weekly-voice-tune-up",
+        "name": "Sample routine",
+        "agent": "mail-helper",
+        "prompt": "[HITL approval gate] Prepare drafts only and wait for explicit approval.",
+        "runOn": "maus",
+        "schedule": {
+          "type": "daily",
+          "time": "16:00",
+          "weekdays": [
+            5
+          ]
+        },
+        "durationMinutes": 10,
+        "enabledAfterInstall": false
+      }
+    ]
+  },
+  "template": {
+    "schema": 1,
+    "kind": "starter",
+    "audience": [
+      "individual",
+      "msp"
+    ],
+    "safety": {
+      "outbound": "drafts-only",
+      "hitl": true
+    },
+    "connectors": [
+      {
+        "id": "google-direct",
+        "via": "atomic-accounts",
+        "required": true,
+        "scopesIntent": [
+          "mail.read",
+          "mail.draft"
+        ]
+      },
+      {
+        "id": "microsoft-direct",
+        "via": "atomic-accounts",
+        "required": false,
+        "scopesIntent": [
+          "mail.read",
+          "mail.draft"
+        ]
+      }
+    ],
+    "setup": {
+      "questions": [
+        {
+          "key": "inboxes",
+          "prompt": "Which inboxes should I manage?"
+        },
+        {
+          "key": "vips",
+          "prompt": "Anyone whose mail should always reach you?"
+        },
+        {
+          "key": "followUpDays",
+          "prompt": "After how many business days should I flag a follow-up?",
+          "default": 3
+        }
+      ]
+    },
+    "ui": {
+      "badgeCap": 10,
+      "staleQueueDays": 30,
+      "maxOptions": 3
+    },
+    "capabilities": {
+      "can": [
+        "Reads mail",
+        "Creates drafts"
+      ],
+      "never": [
+        "Never sends without your approval",
+        "Never deletes mail"
+      ]
+    }
+  }
+}

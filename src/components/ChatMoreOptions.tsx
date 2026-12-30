@@ -3,7 +3,7 @@ import { useStore, type Bot, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { ThreadHistoryButton } from "./ThreadHistory";
 import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
-import { ShareToTeamRoomButton } from "./TeamRoomsPage";
+import { ShareToTeamRoomButton } from "@/editions/current";
 import { ThreadReposChip } from "./Repos";
 import { useEffect, useState } from "react";
 import { Ellipsis } from "lucide-react";

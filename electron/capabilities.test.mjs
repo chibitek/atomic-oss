@@ -196,6 +196,21 @@ describe("desktop capabilities", () => {
     expect(localComputerReady("darwin", { ...readyConnection(), mcpArgs: ["other"] })).toBe(false);
   });
 
+  it("exposes existingProfileAuthorized locally and hides it from remote renderers", () => {
+    const local = desktopCapabilities({
+      platform: "darwin",
+      localConnection: { ...readyConnection("standalone"), existingProfileAuthorized: true },
+    });
+    expect(local.localComputer.existingProfileAuthorized).toBe(true);
+
+    const remote = desktopCapabilities({
+      platform: "darwin",
+      localConnection: { ...readyConnection("standalone"), existingProfileAuthorized: true },
+      remote: true,
+    });
+    expect(remote.localComputer.existingProfileAuthorized).toBe(false);
+  });
+
   it("enables limited Linux control only for the complete supervised X11 contract", () => {
     const connection = {
       schemaVersion: 1,

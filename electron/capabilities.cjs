@@ -161,6 +161,9 @@ function desktopCapabilities({
     if (typeof localConnection?.compositor === "string") {
       localComputer.compositor = localConnection.compositor;
     }
+    if (typeof localConnection?.existingProfileAuthorized === "boolean") {
+      localComputer.existingProfileAuthorized = localConnection.existingProfileAuthorized;
+    }
   }
   if (!localAvailable) {
     localComputer.reasonCode =
@@ -183,6 +186,7 @@ function desktopCapabilities({
       session: "",
       compositor: "",
       message: "",
+      existingProfileAuthorized: false,
     }, unavailable);
   }
 

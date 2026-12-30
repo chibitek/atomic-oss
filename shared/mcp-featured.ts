@@ -1,3 +1,5 @@
+import { CHIEOS_MCP_SERVERS } from "./editions/current.ts";
+
 export const MCP_REMOTE_PACKAGE = "mcp-remote@0.14.3";
 
 // Featured services in Settings > Marketplace: official remote MCP
@@ -53,24 +55,7 @@ export interface McpFeaturedServer {
 }
 
 export const MCP_FEATURED: readonly McpFeaturedServer[] = Object.freeze([
-  // chieOS, the Chibitek suite. The list is chibitek/stiki
-  // docs/SUITE_MCP_SERVER_CATALOG.md; Atomic's own chieOS sign-in signs every
-  // one of them in (server/chibitek-mcp-credentials.ts), and each server
-  // decides from that identity whether the person's plan includes it. Mochii
-  // and Nexus keep the address existing installs already use.
-  { id: "mochii", name: "Mochii", description: "Projects, tasks, comments, meetings and time off.", category: "chieos", url: "https://mochii-mcp.example.invalid/api/mcp", transport: "http" },
-  { id: "nexus", name: "Nexus", description: "Your shared memory: notes, facts, files and action items.", category: "chieos", url: "https://api.nexus.example.invalid/mcp", transport: "http" },
-  { id: "vision", name: "Vision", description: "Reports, dashboards, service levels and client satisfaction.", category: "chieos", url: "https://vision-mcp.example.invalid/mcp", transport: "http" },
-  { id: "siem", name: "SIEM", description: "Security incidents, alerts, detections and findings.", category: "chieos", url: "https://siem-mcp.example.invalid/mcp", transport: "http", aliases: ["chibitek siem"] },
-  { id: "biggie", name: "Biggie", description: "Search and summarize your inbox and check your calendar.", category: "chieos", url: "https://biggie-mcp.example.invalid/mcp", transport: "http", aliases: ["skippy"] },
-  { id: "chibidocs", name: "ChibiDocs", description: "Agreements, quotes, presentations and signatures. Chibitek staff only for now.", category: "chieos", url: "https://chibidocs-mcp.example.invalid/mcp", transport: "http", aliases: ["chibi docs"] },
-  { id: "beacon", name: "Beacon", description: "Devices, software, compliance and vulnerabilities.", category: "chieos", url: "https://beacon-mcp.example.invalid/mcp", transport: "http", aliases: ["fleet"] },
-  { id: "kyc", name: "KYC", description: "Customers, contacts, leads, pipelines and tasks.", category: "chieos", url: "https://kyc-mcp.example.invalid/mcp", transport: "http" },
-  { id: "workflow", name: "Workflower", description: "IT support tickets, agent runs, approvals and playbooks.", category: "chieos", url: "https://workflow-mcp.example.invalid/mcp", transport: "http", aliases: ["workflower"] },
-  { id: "kira", name: "Kira", description: "Call logs, tickets, appointments and the knowledge base.", category: "chieos", url: "https://kira-mcp.example.invalid/mcp", transport: "http" },
-  { id: "design", name: "Design", description: "Design projects, files, brand assets and templates.", category: "chieos", url: "https://design-mcp.example.invalid/mcp", transport: "http", aliases: ["chieos design"] },
-  { id: "pulse", name: "Pulse", description: "SEO, search performance, content and campaigns. Chibitek staff only for now.", category: "chieos", url: "https://pulse-mcp.example.invalid/mcp", transport: "http" },
-  { id: "stiki", name: "Stiki", description: "People, roles and access. For Administrators.", category: "chieos", url: "https://stiki-mcp.example.invalid/mcp", transport: "http" },
+  ...CHIEOS_MCP_SERVERS,
   { id: "suno", name: "Suno", description: "Create music and work with your Suno library. Uses your Suno credits.", category: "design", url: "https://api.suno.com/mcp", transport: "http", aliases: ["suno music"] },
   { id: "github", name: "GitHub", description: "Read code, issues and pull requests in your repositories.", category: "dev", url: "https://api.githubcopilot.com/mcp/", transport: "http" },
   { id: "notion", name: "Notion", description: "Search, read and write pages in your Notion workspace.", category: "productivity", url: "https://mcp.notion.com/mcp", transport: "http" },
@@ -160,4 +145,4 @@ export function featuredMcpIcon(id: string): string {
 }
 
 /** The chieOS platforms, in the order the Marketplace lists them. */
-export const CHIEOS_MCP_SERVERS: readonly McpFeaturedServer[] = Object.freeze(MCP_FEATURED.filter((server) => server.category === "chieos"));
+export { CHIEOS_MCP_SERVERS };

@@ -1,4 +1,4 @@
-# Claude rules for this PAW
+# Claude rules for this PAW (Personal Artificial Workflows)
 
 - If PAW is unfilled, run the build-paw interview first. When I share new lasting facts, offer to save them to the right PAW file.
 - Read `paw.yaml` first. Load only the files the matching job lists.

@@ -1,0 +1,41 @@
+name: Build Atomic Engine (OSS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine_ref:
+        description: "Git ref of NousResearch/hermes-agent (MIT) to package"
+        required: true
+        default: "main"
+      release_tag:
+        description: "Optional GitHub Release tag on atomic-oss (leave blank to upload workflow artifacts only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Clone upstream Hermes Agent (MIT)
+        run: |
+          git clone --depth 1 --branch "${{ inputs.engine_ref }}" https://github.com/NousResearch/hermes-agent.git /tmp/hermes-agent
+      - name: Build public Atomic Engine archives
+        run: |
+          node scripts/build-atomic-engine-public.mjs --engine /tmp/hermes-agent --out release-engine-oss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atomic-engine-oss
+          path: release-engine-oss/
+      - name: Attach to GitHub Release
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ inputs.release_tag }}" release-engine-oss/* --title "Atomic Engine ${{ inputs.release_tag }}" --notes "Public OSS Atomic Engine build from NousResearch/hermes-agent (${{ inputs.engine_ref }})."

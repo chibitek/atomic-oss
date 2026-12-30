@@ -32,9 +32,9 @@ import { createServerSupervisor } from "./server-supervisor.mjs";
 import { createUtilityServerStop } from "./utility-server-stop.mjs";
 import { desktopBundleSweepRoots, sweepBundleProcesses } from "./bundle-process-sweep.mjs";
 import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-link.mjs";
-import { teamRoomJoinLinkFromCommandLine, teamRoomJoinLinkFromDeepLink } from "./team-room-link.mjs";
+import { teamRoomJoinLinkFromCommandLine, teamRoomJoinLinkFromDeepLink, wakeNexusRelay } from "./editions/current.mjs";
 import { musicLabDesktopHandoff } from "./music-lab-handoff.mjs";
-import { createStikiSignIn, decodeStikiTokenRequest, stikiCallbackFromCommandLine, stikiCallbackFromDeepLink, stikiSessionMessage, stikiTokenRequestWantsRefresh } from "./stiki-signin.mjs";
+import { createStikiSignIn, decodeStikiTokenRequest, stikiCallbackFromCommandLine, stikiCallbackFromDeepLink, stikiSessionMessage, stikiTokenRequestWantsRefresh } from "./editions/current.mjs";
 import { createOrganizationEntry, isOrganizationDeepLink, takeOrganizationDeepLink, organizationRestartIntent, withOrganizationRestartIntent, withoutOrganizationRestartIntent } from "./organization-entry.mjs";
 import { windowChromeOptions } from "./window-chrome.mjs";
 import { createStartupScreen, startupArtPath } from "./startup-screen.mjs";
@@ -948,7 +948,7 @@ async function refreshDesktopCompanionTailscale() {
 // and nudge the Nexus Cross-Harness Relay poller for immediate catch-up.
 powerMonitor.on("resume", () => {
   if (companionRunning()) void companionRefreshTailscale().catch((error) => slog(`post-wake Tailscale refresh failed: ${error?.message ?? error}`));
-  void fetch(`http://127.0.0.1:${SERVER_PORT}/api/nexus-relay/wake`, { method: "POST", signal: AbortSignal.timeout(5_000), redirect: "error", credentials: "omit", headers: desktopServerHeaders({}, { packaged: app.isPackaged, token: desktopMutationToken }) }).catch((error) => slog(`post-wake Nexus relay poll failed: ${error?.message ?? error}`));
+  wakeNexusRelay({ port: SERVER_PORT, headers: desktopServerHeaders({}, { packaged: app.isPackaged, token: desktopMutationToken }), log: slog });
 });
 
 setCompanionLifecycleListener(({ expected, pid }) => {

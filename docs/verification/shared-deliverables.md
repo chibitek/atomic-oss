@@ -11,7 +11,7 @@ roots in Settings, General. No folder is created by the setting itself.
   Stored message provenance, user attachment rules, MIME limits, size ceiling,
   response headers and handle-based streaming remain unchanged.
 - `server/shared-deliverables.ts`: owner-only Settings route and durable roots.
-  Personal PAW paths, Private Bot folders, restricted bot folders and inaccessible
+  Personal PAW (Personal Artificial Workflows) paths, Private Bot folders, restricted bot folders and inaccessible
   bot folders are excluded. Restricted or inaccessible rooms also exclude their
   configured folder, pinned folder and every task's pinned folder. Shared access
   cannot reach Atomic's internal data.

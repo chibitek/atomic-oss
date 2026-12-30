@@ -4,7 +4,7 @@
 // (prove the handshake, list the tools) and for anything else the harness
 // itself must ask a remote server. It never logs a header value.
 import type { RemoteMcpSpec } from "./contracts.ts";
-import { chieosAccessNotice } from "./company-mcp-tenancy.ts";
+import { chieosAccessNotice } from "./editions/current.ts";
 import { isElicitationResult, type ElicitationResult } from "./mcp-elicitation.ts";
 
 /** Answers a server's `elicitation/create` (server/mcp-elicitation.ts). Only

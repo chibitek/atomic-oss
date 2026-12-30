@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
-import type { NexusToolClient } from "./nexus-memory/client.ts";
+import type { NexusToolClient } from "./editions/current.ts";
 import { isPlaceholderText } from "./paw/fill.ts";
 
 export const ABOUT_ME_SIDES = ["atomic", "paw", "nexus"] as const;
