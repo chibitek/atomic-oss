@@ -1,9 +1,9 @@
-import type { GroupMemberTurnOutcome, GroupTurnOrchestration } from "./team-rooms/turn.ts";
+import type { GroupMemberTurnOutcome, GroupTurnOrchestration } from "./editions/current.ts";
 import { resolveClassLadder } from "./engine-class-ladder.ts";
 import { outstandingAssignmentsPrompt as pendingAssignmentsPrompt, coordinationSystemInstructions, coordinationTurnText } from "./coordination-prompts.ts";
 import { CompareRuns } from "./compare-runs.ts";
-import { nexusClientFor } from "./nexus-memory/client.ts";
-import { botIdentityPrompt } from "./chibi-governance.ts";
+import { nexusClientFor } from "./editions/current.ts";
+import { botIdentityPrompt } from "./editions/current.ts";
 import { createModelAccessRecovery, modelAccessRefusal, validateSetupModel } from "./model-access-recovery.ts";
 import "../electron/socket-qos.mjs";
 import { createMessageFileRoutes } from "./routes/message-file.ts"; import { markThreadLooked, startReadyBacklogSweep } from "./ready-sweep.ts";
@@ -59,7 +59,7 @@ import {
   isCredentialTargetId,
 } from "../shared/credential-request.ts";
 
-import { approvalHeldNote, approvalHeldReason, autoVerdict, deliverFullAccessApproval, delegationInheritsFullAccess, nativeReviewInactiveNotice } from "./auto-approve.ts";
+import { applyHitlRoutineGate, hitlHeldOutbound } from "./hitl-routine-gate.ts"; import { approvalHeldNote, approvalHeldReason, autoVerdict, deliverFullAccessApproval, delegationInheritsFullAccess, nativeReviewInactiveNotice } from "./auto-approve.ts";
 import { applyPermissionGate, declineForPermissionGate, evaluatePermissionGate, grantLabel } from "./permission-gate.ts"; import { PermissionSettingsStore, type PermissionsSetResult } from "./permission-settings-store.ts";
 import { updateClaudeCli } from "./claude-update.ts";
 import { failedRunDetail } from "./turn-failure.ts";
@@ -238,7 +238,7 @@ import {
 } from "./mcp-secrets.ts";
 import { probeMcpServer } from "./mcp-probe.ts";
 import { createInteractiveMcpProbe } from "./mcp-interactive-probe.ts";
-import { takesStikiCredential } from "./chibitek-mcp-credentials.ts"; import { McpToolHintStore, mcpServerFingerprint, readOnlyToolAllowed } from "./mcp-tool-hints.ts";
+import { takesStikiCredential } from "./editions/current.ts"; import { McpToolHintStore, mcpServerFingerprint, readOnlyToolAllowed } from "./mcp-tool-hints.ts";
 import { ADOBE_GATE_PATH, createAdobeGate } from "./adobe-edit-wiring.ts";
 import { McpAuthStateStore } from "./mcp-auth-state.ts";
 import { McpHealthStore, engineLimitNotice } from "./mcp-health.ts";
@@ -355,9 +355,9 @@ import {
   WORKSPACES_DIR,
   workspaceDir,
 } from "./workspace.ts";
-import { fromOwner, NexusMemory, surfaceForRequest, type MemoryBot } from "./nexus-memory/index.ts";
-import { formatNexusFile, formatNexusRecall } from "./nexus-memory/tool-text.ts";
-import { attachmentPaths as nexusAttachmentPaths, isInside as nexusIsInside, toolFilePaths as nexusToolFilePaths } from "./nexus-memory/turn-files.ts";
+import { fromOwner, NexusMemory, surfaceForRequest, type MemoryBot } from "./editions/current.ts";
+import { formatNexusFile, formatNexusRecall } from "./editions/current.ts";
+import { nexusAttachmentPaths, nexusIsInside, nexusToolFilePaths } from "./editions/current.ts";
 import { readMemoryTopic } from "./workspace.ts";
 import {
   MEMORY_INDEX,
@@ -468,7 +468,7 @@ import {
 import { withZipListings } from "./zip-listing.ts";
 import { createScreenFrameSource, startPeriodicCapture, type ScreenCapture } from "./screen-frame-source.ts";
 import { screenFrameHash, screenSurfaceForTool, screenTouchingTool, settledFrameIsNews } from "./screen-frame-gate.ts";
-import { RoutineMochiiSync } from "./routine-mochii-sync.ts";
+import { RoutineMochiiSync } from "./editions/current.ts";
 import { RoutineRequestService } from "./routine-requests.ts";
 import { buildBotOverview, type BotOverview } from "./bot-overview.ts";
 import { ProfileRequestService } from "./profile-requests.ts";
@@ -478,7 +478,7 @@ import { profileRevision, profileSnapshot } from "./profile-revision.ts";
 import { flushAllProfileHistory, flushProfileHistory, readHistory, recordProfileChange } from "./profile-versions.ts";
 import { fetchBotDirectory, matchDirectoryBots, type MatchedDirectoryBot } from "./bot-directory.ts";
 import { scoutProject, suggestTeam } from "./project-scout.ts";
-import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "./team-library.ts";
+import { loadGalleryTemplateManifest, loadTemplateGallery, templateGalleryConnections } from "./atomic-template-gallery.ts"; import { fetchGithubTeam, fetchLibraryTeam } from "./team-library.ts";
 import { BOT_PACKAGE_MAX_SKILLS, isBotPackage, packageAgentAsMember, parseBotPackage, renderBotPackageMarkdown } from "./bot-package.ts";
 import { createTeamManifest, importedMemberProfile, parseTeamManifest } from "./team-manifest.ts";
 import { takeImportName } from "../shared/import-name.ts";
@@ -674,7 +674,7 @@ import { createPrivateBotKeys } from "./private-bot-keys.ts";
 import { PERSONAL_BOT_REFUSALS, chibiPrivateBotLinkPrompt, isPersonalBot, personalStopLine, personalTime, privateBotPrompt, type EngineOwner, type PersonalBotView } from "../shared/personal-bot.ts";
 import { createPersonalBotRoutes } from "./routes/personal-bot.ts";
 import { sharedCopy } from "./private-share.ts";
-import { chibitekMcpDefaultsView, isChibitekMochii, isChibitekNexus, McpAccessNotices } from "./company-mcp-tenancy.ts";
+import { chibitekMcpDefaultsView, isChibitekMochii, isChibitekNexus, McpAccessNotices } from "./editions/current.ts";
 import { BOT_INTERVIEW_CARD_TEXT, isPurpose, type BotInterviewContext, type BotInterviewMode, type BotInterviewTool } from "../shared/bot-interview.ts";
 import {
   bestProviderModel, hostDefaultModel, subscriptionFallbackProfile, planSubscriptionBots, providerAccounts, providerAllows, subscriptionAccountState,
@@ -686,12 +686,12 @@ import {
   subscriptionStopLine, type BotClaudeConnectorsView, type BotSubscription, type SubscriptionBotsView,
 } from "../shared/subscription-bots.ts";
 import { createSubscriptionBotRoutes } from "./routes/subscription-bots.ts";
-import { createTeamRoomsRoutes } from "./routes/team-rooms.ts";
-import { TeamRoomsHost } from "./team-rooms/host.ts";
-import { calendarTimesOnly, createRoomEngineCheck, engineCanHideFiles, ownerAllowancesApply, restrictIntegrations, roomPromptSections, roomTurnInput } from "./team-rooms/turn.ts";
-import { createNexusMemoryRoutes, NexusImportOffer } from "./routes/nexus-memory.ts"; import { createNexusRelayRoutes } from "./routes/nexus-relay.ts"; import { startAtomicNexusRelay, validateRelayBotPatch } from "./nexus-relay/index.ts";
+import { createTeamRoomsRoutes } from "./editions/current.ts";
+import { TeamRoomsHost } from "./editions/current.ts";
+import { calendarTimesOnly, createRoomEngineCheck, engineCanHideFiles, ownerAllowancesApply, restrictIntegrations, roomPromptSections, roomTurnInput } from "./editions/current.ts";
+import { createNexusMemoryRoutes, createNexusRelayRoutes, NexusImportOffer, startAtomicNexusRelay, validateRelayBotPatch } from "./editions/current.ts";
 import { createBoardRoutes } from "./routes/board.ts";
-import { readBoardFromNexus } from "./board/nexus-board.ts";
+import { readBoardFromNexus } from "./editions/current.ts";
 import { LocalModelInventory, localModelRefusal as localRefusal, localModePlacement, machineMemory, type LocalNeeds } from "./local-models-mode.ts";
 import { eventBase, restTime, type TurnFailover, type EnginePlan, FailoverGate, triesSpent, continuationNote, failoverLogLine, isRequestScoped, restingLine, restingOnRoute, sameRoute, type FailoverTurn } from "./engine-failover.ts";
 import { finalizeConnectionCapPick, finalizeNewTurnPlacement, pauseKeyBandForRunOut } from "./connection-cap-failover.ts";
@@ -724,8 +724,8 @@ import { DEFAULT_WATCH_LENS, type WatchLiveState, type WatchMessageMeta, type Wa
 import { appClientEnabled, sourceEnabled, type TranscriptPolicy, type TranscriptSegment } from "./watch-along/transcript-sources.ts";
 import { pastedTranscriptProvider } from "./watch-along/pasted-transcript.ts";
 import { publicTranscriptProvider } from "./watch-along/youtube-public-transcript.ts";
-import { onStikiSessionChange, setStikiSessionSource, stikiSession } from "./stiki-session.ts"; import { createChibitekMcpSignIn } from "./chibitek-mcp-signin.ts";
-import { DesktopStikiSession } from "./stiki-desktop-session.ts";
+import { createChibitekMcpSignIn, onStikiSessionChange, setStikiSessionSource, stikiSession } from "./editions/current.ts";
+import { DesktopStikiSession } from "./editions/current.ts";
 import { CLEANUP_INSTRUCTIONS } from "./dictation.ts";
 import { hipaaState, type HipaaState } from "./hipaa.ts";
 import { createIntelligenceClient, resolveIntelligenceHelper, type IntelligenceClient } from "./apple-intelligence.ts";
@@ -8416,8 +8416,8 @@ bus.subscribe((event: RuntimeEvent) => {
         ? delegatedGrantFor(bot, event.threadId, grantRequest, othersAsked)
         : null;
       // Spent before delivery: a failed delivery never replays an Allow.
-      if (delegatedGrant) approvalGrants.consume(delegatedGrant.id);
-      const verdict = delegatedGrant
+      if (delegatedGrant && !hitlHeldOutbound({ permission, run: routines?.runForThread(event.threadId), tool: event.tool, summary: event.summary })) approvalGrants.consume(delegatedGrant.id);
+      let verdict = delegatedGrant
         ? {
           approve: `approved ${event.tool} (${approverName(delegatedGrant.approvedBy)} approved this in @${store.bot(delegatedGrant.chiefBotId)?.name ?? "Chibi"}'s conversation)`,
           source: "delegated-grant" as const,
@@ -8428,14 +8428,12 @@ bus.subscribe((event: RuntimeEvent) => {
         const actionHash = createHash("sha256").update(JSON.stringify([event.threadId, event.requestId, event.tool, event.summary])).digest("hex");
         teamRoomsHost?.approvalOpened(event.threadId, event.requestId, event.summary || event.tool, actionHash);
       }
-      // Auto's reviewer is the engine's own. Claude accepts `--permission-mode
-      // auto` for any model and starts in Manual without a word when auto is
-      // unavailable (Haiku 4.5, Sonnet 4.5, an org that disabled it), so the
-      // bot asks about everything. Say once per session why, and what stops it.
+      // Auto's reviewer is the engine's own; say once per session when it is inactive.
       if (permission && asker && event.nativeReview === "inactive" && effectiveApprovalMode === "auto" && !nativeReviewNoticed.has(event.threadId)) {
         nativeReviewNoticed.add(event.threadId);
         pushMessage({ role: "bot", kind: "activity", tool: { name: nativeReviewInactiveNotice(providerLabel(event.provider), sessionModelByThread.get(event.threadId)), ok: true } });
       }
+      verdict = applyHitlRoutineGate(verdict, { permission, run: routines?.runForThread(event.threadId), tool: event.tool, summary: event.summary });
       if (!othersAsked && handleGodModeRunRequest({ goals: personalGoals.goals, dataDir: DATA_DIR, threadId: event.threadId, requestId: event.requestId, permission, tool: event.tool, summary: event.summary, verdict, bot: asker, adapter: (event.providerInstanceId ? registry.get(event.providerInstanceId) : asker && registry.get(asker.modelSelection.instanceId))?.adapter, note: (name, ok) => pushMessage({ role: "bot", kind: "activity", tool: { name, ok } }) })) break;
       if (verdict?.approve && asker && event.requestId) {
         const settled = verdict.approve;
@@ -20008,7 +20006,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
     if (method === "GET" && path === "/api/team-library/catalog") {
       try {
-        return json(res, 200, await fetchTeamCatalog());
+        return json(res, 200, await loadTemplateGallery({ connections: templateGalleryConnections(cfg.mcpServers, oauthAccounts.accounts()), installed: store.bots.flatMap((bot) => bot.installedPackage ? [{ id: bot.installedPackage.id, release: bot.installedPackage.release }] : []) }));
       } catch (error) {
         return json(res, 502, { error: error instanceof Error ? error.message : "The team library is unavailable" });
       }
@@ -20016,7 +20014,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     m = path.match(/^\/api\/team-library\/teams\/([a-z0-9][a-z0-9-]*)$/);
     if (m && method === "GET") {
       try {
-        return json(res, 200, await fetchLibraryTeam(m[1]));
+        return json(res, 200, (await loadGalleryTemplateManifest(m[1]!)) ?? (await fetchLibraryTeam(m[1]!)));
       } catch (error) {
         const status = (error as { status?: number }).status === 404 ? 404 : 502;
         return json(res, status, { error: error instanceof Error ? error.message : "The team could not be loaded" });

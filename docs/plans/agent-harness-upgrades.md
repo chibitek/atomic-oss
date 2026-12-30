@@ -556,7 +556,7 @@ Letta documents in its own guidance. Scopes would be thread, bot, workspace,
 user, with workspace enforced by the harness since mem0 has no org scope.
 Deferred because it is a product bet, not a harness improvement, and it is
 cost-bearing on every turn.
-Rejected 2026-10-24: Atomic's memory is Chibitek Nexus, PAW or Omi only
+Rejected 2026-10-24: Atomic's memory is Chibitek Nexus, PAW (Personal Artificial Workflows) or Omi only
 (`server/memory-policy.ts`), so mem0 and Letta are not options.
 
 **Skills as bot personalities.** Passing a directory to drivers that already read

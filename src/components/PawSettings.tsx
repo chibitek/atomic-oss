@@ -1,3 +1,4 @@
+import { PAW_SYNC_SUPPORTED, PawSyncNote } from "@/editions/current";
 // Settings > General > PAW (Personal AI Workspace). Atomic creates and keeps
 // ~/workspace/PAW itself, so this card only shows where it is and how it is
 // doing, and lets the person edit their about-me. There is no folder picker
@@ -125,11 +126,12 @@ export function PawSettings() {
             <button type="button" className="ui-button" disabled={!status} onClick={() => { setDraft(status?.aboutMe ?? ""); setEditing(true); }}>
               {t("settings.paw.editAboutMe")}
             </button>
-            <button type="button" className="ui-button" disabled={!status?.exists || busy === "sync"} onClick={() => void syncNow()}>
+            {PAW_SYNC_SUPPORTED && (<button type="button" className="ui-button" disabled={!status?.exists || busy === "sync"} onClick={() => void syncNow()}>
               {busy === "sync" ? t("settings.paw.syncing") : t("settings.paw.syncNow")}
-            </button>
+            </button>)}
           </div>
         )}
+        <PawSyncNote />
         {icm?.found && icm.path && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("settings.paw.legacyIcm", { path: icm.path })}</p>}
         <details className="text-[12px] leading-relaxed text-ink-secondary">
           <summary className="cursor-pointer select-none hover:text-ink">{t("settings.paw.aboutTitle")}</summary>

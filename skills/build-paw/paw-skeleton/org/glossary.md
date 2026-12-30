@@ -2,5 +2,5 @@
 
 | Term | Meaning |
 |---|---|
-| PAW | Personal AI Workspace |
+| PAW (Personal Artificial Workflows) | Workflows, skills and AI instructions |
 | (add your terms) | |

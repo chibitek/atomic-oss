@@ -3,7 +3,7 @@
 A check and a rewrite pass for public and client-facing copy, so it reads like
 a person wrote it. Status: house process for Atomic and Chibitek client copy,
 updated 2026-10-07. The checker is code in this repo and runs in CI. Optional
-internal write-up in the ICM workspace:
+internal write-up in the PAW (Personal Artificial Workflows) workspace:
 `content-creator/docs/anti-slop-writing-pass-2026-10-06.md`.
 
 The word and phrase lists build on
@@ -89,5 +89,5 @@ engine with a one-shot text call.
 - This file: Atomic-facing summary.
 - Code: `server/anti-slop/` (`checker.ts`, `lists.ts`, `copy-gate.ts`,
   `rewrite-pass.ts`, `cli.ts`).
-- ICM (optional): `content-creator/docs/anti-slop-writing-pass-2026-10-06.md`
+- PAW (optional): `content-creator/docs/anti-slop-writing-pass-2026-10-06.md`
   for the fuller Content Creator notes.

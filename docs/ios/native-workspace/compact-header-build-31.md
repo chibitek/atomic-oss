@@ -43,6 +43,6 @@ revert the layout commit through a PR and ship the next TestFlight build.
 
 ## Merge policy
 
-PAW rule 10 was reaffirmed with a dated backup: never require a green GitHub
+PAW (Personal Artificial Workflows) rule 10 was reaffirmed with a dated backup: never require a green GitHub
 Actions status before merge. Use verified checks on our machines. The existing
 PAW handoff and Atomic handoff already carried this rule.

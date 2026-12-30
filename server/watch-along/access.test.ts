@@ -12,7 +12,7 @@ describe("isChibitekName", () => {
   });
 
   it("refuses every other name", () => {
-    for (const name of ["Chibitek Client Co", "Not Chibitek", "Chibitek Labs Partner", "Chibi", "", null, undefined]) expect(isChibitekName(name), String(name)).toBe(false);
+    for (const name of ["Chibitek Client Co", "Not Chibitek", "Chibitek, Inc. Partner", "Chibi", "", null, undefined]) expect(isChibitekName(name), String(name)).toBe(false);
   });
 });
 

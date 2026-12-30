@@ -1,8 +1,8 @@
-# PAW v1 (Atomic 0.1.124)
+# PAW (Personal Artificial Workflows) v1 (Atomic 0.1.124)
 
-What the first version of PAW (Personal AI Workspace) does, how to run it, and what is left for
+What the first version of PAW does, how to run it, and what is left for
 later. The design is `paw.md`. PAW is inspired by, and credits, the Interpretable Context
-Methodology (ICM) by Van Clief and McDermott.
+Methodology by Van Clief and McDermott.
 
 Code: `server/paw/` (manifest, templates, workspace, loader, change requests, sync, service),
 `shared/paw.ts`, `src/components/PawSettings.tsx`, `src/components/setup/steps/AboutYouStep.tsx`,
@@ -15,8 +15,8 @@ Code: `server/paw/` (manifest, templates, workspace, loader, change requests, sy
 | Layout | Atomic creates `~/workspace/PAW/` (Windows: `%USERPROFILE%\workspace\PAW`) with `org/`, `departments/<id>/`, `me/` (`projects/`, `personal/`) and `paw.yaml`, plus `~/repos/`, on first start. Nobody picks or builds a folder. Existing files are never overwritten. |
 | Interview | Setup wizard step 2 ("About you"): role, department, company, goals, working style. Writes `me/about-me.md` and joins the department pack. Skip for now still creates PAW. Settings > General > PAW has Edit about me. |
 | Templates | Chibitek staff (read from the chieOS sign-in or a managed Chibitek Google account; the wizard asks nobody where they work) get the `chibitek` template: departments, owners, load rules and the brand rules. Everyone else gets `empty`. MDM `PawTemplate` (`empty`, `chibitek` or an https URL) wins. Chibitek's full organization layer is never bundled in the app; it syncs in. |
-| Old ICM form | Removed from the wizard, Settings and the empty chat. An existing `~/workspace/ICM` is still read (after PAW) and never changed. |
-| Loading | Each turn gets a "Shared context (PAW)" section before the legacy ICM section. Order: organization, department(s), the person. Policies (`paw.yaml` `policies`) load first and can never be overridden. Load rules add files when their words appear in the request (for example "sales email" adds brand, sales voice and sales templates). Whole files load until the token budget (default 6,000) is spent; the rest are listed by path. Cloud runs get no PAW section. |
+| Old setup form | Removed from the wizard, Settings and the empty chat. An existing `~/workspace/ICM` is still read (after PAW) and never changed. |
+| Loading | Each turn gets a "Shared context (PAW)" section before the legacy PAW folder section. Order: organization, department(s), the person. Policies (`paw.yaml` `policies`) load first and can never be overridden. Load rules add files when their words appear in the request (for example "sales email" adds brand, sales voice and sales templates). Whole files load until the token budget (default 6,000) is spent; the rest are listed by path. Cloud runs get no PAW section. |
 | Private Bot | Reads only `me/about-me.md` and `me/personal/`. Company bots never see `me/personal/` and are told not to open it. |
 | Locks | `org/`, `departments/` and `paw.yaml` are read-only on disk for everyone except their owner (matched by the email in Settings > Profile). |
 | Change requests | A locked-file edit (drift from the last synced copy) or a proposal in `me/proposals/` (first lines `paw-change: <path>` and `why: <reason>`, a blank line, then the full text) becomes a PAW change request. The edited file is put back. Every 5 minutes Atomic asks Chibi to file queued requests as Mochii tasks in the Atomic project's "PAW changes" section (Chibi has the Mochii MCP server; Atomic holds no Mochii credentials). A request that cannot be filed stays queued. Text that looks like a password or key is refused. |
@@ -82,4 +82,4 @@ sync:
 - Delegating department ownership to other people (the manifest supports it; only the UI is missing).
 - `me/projects/` mirroring the person's Mochii projects.
 - HIPAA-mode blocking of patient data in PAW (the secret check is in; a patient-data check is not).
-- Moving Erick's own `~/workspace/ICM` into his `me/` layer. ICM keeps working as a legacy source.
+- Moving Erick's own `~/workspace/ICM` into his `me/` layer. That folder keeps working as a legacy source.

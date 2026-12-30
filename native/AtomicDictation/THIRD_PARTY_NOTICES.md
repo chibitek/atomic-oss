@@ -10,7 +10,7 @@ Nothing here is GPL or AGPL licensed.
 | text-processing-rs / NemoTextProcessing (FluidInference), statically linked by FluidAudio | 0.3.0 | Apache-2.0 (bundles NVIDIA NeMo text processing, Apache-2.0, and permissive Rust crates) | text normalization inside FluidAudio |
 | fastcluster, statically linked by FluidAudio | | BSD-2-Clause | clustering inside FluidAudio (not used for dictation) |
 | VBx, statically linked by FluidAudio | | Apache-2.0 | speaker diarization inside FluidAudio (not used for dictation) |
-| Mabel (Chibitek Labs) | origin/main 33f89ea | MIT | design and ported logic: the warm Parakeet session, transcript-integrity rules, fail-closed cleanup check |
+| Mabel (Chibitek, Inc.) | origin/main 33f89ea | MIT | design and ported logic: the warm Parakeet session, transcript-integrity rules, fail-closed cleanup check |
 
 The Parakeet model itself (NVIDIA parakeet-tdt-0.6b-v3, converted to CoreML by
 FluidInference) is not shipped in the app. It is downloaded on request from
@@ -25,7 +25,7 @@ No code from Handy, OpenWhispr, FluidVoice, VoiceInk or Whispering is included.
 ```
 MIT License
 
-Copyright (c) 2026 Chibitek Labs
+Copyright (c) 2026 Chibitek, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

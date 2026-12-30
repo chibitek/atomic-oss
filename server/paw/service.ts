@@ -12,7 +12,7 @@ import {
 } from "./change-requests.ts";
 import { mergeView, pawSystemPrompt } from "./loader.ts";
 import { PAW_MANIFEST_FILE, isLockedPath, safeRelative, serializeManifest, staleFiles, type PawManifest, type StaleFile } from "./manifest.ts";
-import { syncPersonalLayer, type NexusMeState, type PawNexusClient } from "./nexus-sync.ts";
+import { syncPersonalLayer, type NexusMeState, type PawNexusClient } from "../editions/current.ts";
 import { scanPersonalFiles, type PersonalScanCache } from "./personal-scan.ts";
 import { chooseSource, migrateBrokenLocalDefault, pullLayers, type SyncResult } from "./sync.ts";
 import { isPersonalSyncPath } from "./personal-paths.ts";

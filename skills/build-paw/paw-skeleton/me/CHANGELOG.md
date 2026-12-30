@@ -1,4 +1,4 @@
-# PAW changelog
+# PAW (Personal Artificial Workflows) changelog
 
 Dated notes of what changed in this workspace. Newest first.
 

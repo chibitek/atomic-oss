@@ -372,4 +372,27 @@ describe("local computer descriptor", () => {
     writeFileSync(join(userData, "cua-connection.json"), JSON.stringify({ mode: "unknown", mcpCommand: "cua-driver", mcpArgs: ["mcp"] }));
     expect(readCuaConnection({ platform: "win32", userData })).toBeNull();
   });
+
+  it("decodes macOS cua-connection.json with existingProfileAuthorized metadata", () => {
+    const userData = privateUserData("darwin-existing-profile");
+    writeFileSync(
+      join(userData, "cua-connection.json"),
+      JSON.stringify({
+        mode: "standalone",
+        socketPath: "/Users/test/Library/Caches/cua-driver/cua-driver.sock",
+        mcpCommand: "/Applications/CuaDriver.app/Contents/MacOS/cua-driver",
+        mcpArgs: ["mcp"],
+        mcpEnv: { CUA_DRIVER_RS_TELEMETRY_ENABLED: "0" },
+        existingProfileAuthorized: true,
+      }),
+      { mode: 0o600 },
+    );
+    expect(readCuaConnection({ platform: "darwin", userData })).toEqual({
+      command: "/Applications/CuaDriver.app/Contents/MacOS/cua-driver",
+      args: ["mcp"],
+      env: { CUA_DRIVER_RS_TELEMETRY_ENABLED: "0" },
+      platform: "darwin",
+      scope: "local-computer",
+    });
+  });
 });

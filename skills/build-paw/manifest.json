@@ -2,7 +2,7 @@
   "id": "build-paw",
   "name": "Build PAW",
   "version": "1.1.0",
-  "description": "Interview the person and fill their Personal AI Workspace (PAW) when it is missing, empty or sparse, then keep it updated as they share lasting facts.",
+  "description": "Interview the person and fill their PAW (Personal Artificial Workflows) workspace when it is missing, empty or sparse, then keep it updated as they share lasting facts.",
   "defaultEnabled": true,
   "triggerTerms": [
     "build-paw",
@@ -10,7 +10,7 @@
     "set up paw",
     "setup paw",
     "set up my paw",
-    "fill my paw",
+    "fill my paw", "personal artificial workflows",
     "personal ai workspace",
     "paw interview",
     "build my paw",

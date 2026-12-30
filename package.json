@@ -2,7 +2,7 @@
   "name": "atomic",
   "productName": "Atomic",
   "private": true,
-  "version": "0.2.7",
+  "version": "0.2.8-oss.1",
   "description": "Atomic",
   "homepage": "https://github.com/chibitek/atomic",
   "repository": {

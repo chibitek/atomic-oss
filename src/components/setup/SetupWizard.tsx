@@ -37,7 +37,7 @@ import { stepLabel } from "./labels";
 import { UNMANAGED_SETUP, type ManagedSetup } from "./managed";
 import { primaryButton, SupportButton } from "./parts";
 import { GoogleSignInStep } from "./steps/GoogleStep";
-import { StikiSignInSettings } from "../StikiSignInSettings";
+import { SetupSignInSection } from "@/editions/current";
 import { AccessStep } from "./steps/AccessStep";
 import { AccountsStep } from "./steps/AccountsStep";
 import { ApiKeysStep } from "./steps/ApiKeysStep";
@@ -320,7 +320,7 @@ export function SetupWizard({
             <GoogleSignInStep required={required} domain={managed.googleDomain} onDone={() => result(true)} onSkip={() => go(index + 1, "skipped")} />
           )}
           {screen.step === "welcome" && (
-            <WelcomeStep name={name} identity={identity} onName={setName} signIn={desktop && window.ogb?.stiki ? <StikiSignInSettings /> : undefined} />
+            <WelcomeStep name={name} identity={identity} onName={setName} signIn={<SetupSignInSection desktop={desktop} />} />
           )}
           {screen.step === "access" && <AccessStep chibi={chibi} onSaved={result} />}
           {screen.step === "about" && <AboutYouStep answers={about} chibitek={progress.chibitek} company={identity.company} onChange={setAbout} />}

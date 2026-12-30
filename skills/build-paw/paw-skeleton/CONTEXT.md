@@ -1,6 +1,6 @@
-# PAW start here
+# PAW (Personal Artificial Workflows) start here
 
-This folder is your Personal AI Workspace. Plain markdown that any AI tool can read.
+This folder is your PAW (Personal Artificial Workflows) workspace. Plain markdown that any AI tool can read.
 
 1. Open `paw.yaml` for load rules and owners.
 2. Org facts live in `org/`.

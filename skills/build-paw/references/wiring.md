@@ -1,4 +1,4 @@
-# Pointing other AI tools at PAW
+# Pointing other AI tools at PAW (Personal Artificial Workflows)
 
 One brain (the PAW folder), many doorways. Atomic's own bots already read PAW. This file is for
 the other AI tools the person uses.
@@ -42,7 +42,7 @@ short note at the top that points to `SOUL.md` and the PAW folder.
 I'm [NAME], [ROLE]. [One line on who they are and their company.]
 
 ## Source of truth: read this first
-My full context lives in my Personal AI Workspace (PAW). Read before non-trivial work:
+My full context lives in my PAW (Personal Artificial Workflows) workspace. Read before non-trivial work:
 - `~/workspace/PAW/CLAUDE.md`: the rules for using this workspace
 - `~/workspace/PAW/CONTEXT.md`: what is in it and where
 - `~/workspace/PAW/paw.yaml`: which files to load for which kind of job

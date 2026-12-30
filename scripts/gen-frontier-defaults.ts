@@ -13,7 +13,6 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CHIBITEK_DEFAULT_MCP_SERVERS } from "../server/company-mcp-tenancy.ts";
 import { subscriptionProvider } from "../shared/subscription-bots.ts";
 import {
   FRONTIER_DEFAULT_EFFORT, FRONTIER_DEFAULTS_VERIFIED_ON, FRONTIER_MODEL_DEFAULTS, frontierRegistryProblems,
@@ -122,7 +121,6 @@ public struct DefaultMcpServer: Equatable, Sendable, Identifiable {
 
 public enum ChibitekMcpDefaults {
     public static let all: [DefaultMcpServer] = [
-${CHIBITEK_DEFAULT_MCP_SERVERS.map((server) => `        DefaultMcpServer(name: ${str(server.name)}, label: ${str(server.label)}, url: ${str(server.url)}),`).join("\n")}
     ]
 }
 `;

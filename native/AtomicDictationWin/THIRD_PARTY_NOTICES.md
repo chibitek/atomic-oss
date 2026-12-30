@@ -19,4 +19,4 @@ Downloaded on request, not shipped in the installer:
 | NVIDIA Parakeet TDT 0.6B v3, sherpa-onnx int8 export | CC-BY-4.0 (NVIDIA) | https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3, export at https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 |
 
 Ported (not copied) logic: chunking and the transcript integrity gate follow
-Atomic's own `native/DictationCore` (from Mabel, MIT, Chibitek Labs).
+Atomic's own `native/DictationCore` (from Mabel, MIT, Chibitek, Inc.).

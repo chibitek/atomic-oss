@@ -27,7 +27,7 @@ Owner: Erick Grau. Applies to every change in this repo. Full text:
 Public or client copy you write goes through `pnpm copy:check` (no em dashes
 at all). Changes follow [Spec to Ship](docs/chibitek/spec-to-ship.md).
 
-## LOCK 2026-10-24: Memory is Chibitek Nexus, PAW or Omi only
+## LOCK 2026-10-24: Memory is Chibitek Nexus, PAW (Personal Artificial Workflows) or Omi only
 
 Owner: Erick Grau. Atomic uses only the hosted Chibitek Nexus, the local PAW
 workspace and Omi for memory. Never install, configure, recommend or

@@ -6,6 +6,12 @@ import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "./skills.ts";
 import type { MausColor } from "./store.ts";
 import type { TeamManifestMember } from "./team-manifest.ts";
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
+import {
+  checkTemplateAgainstPackage,
+  parseAtomicTemplateBlock,
+  type AtomicTemplateBlock,
+} from "../shared/atomic-template.ts";
+import { assertTemplateManifestSafe } from "./template-safety.ts";
 import { normalizeCronSchedule } from "../shared/routine-schedule.ts";
 import { cronScheduleLabel } from "../shared/cron-label.ts";
 
@@ -203,9 +209,11 @@ const packageSchema = z.object({
       output: requiredText(8_000),
     })).max(12).optional(),
   }),
+  // Optional gallery and safety metadata. Absent on every existing package.
+  template: z.unknown().optional(),
 });
 
-export type ParsedBotPackage = z.infer<typeof packageSchema>;
+export type ParsedBotPackage = Omit<z.infer<typeof packageSchema>, "template"> & { template?: AtomicTemplateBlock };
 export type BotPackageDefinition = ParsedBotPackage["package"];
 export type BotPackageAgent = BotPackageDefinition["agents"][number];
 export type BotPackagePlaybook = NonNullable<BotPackageDefinition["playbooks"]>[number];
@@ -302,7 +310,13 @@ export function parseBotPackage(value: JsonValue | ParsedBotPackage): ParsedBotP
   for (const routine of pkg.routines ?? []) {
     if (!agents.has(routine.agent)) throw new Error(`Routine ${routine.key} references unknown agent: ${routine.agent}`);
   }
-  return parsed.data;
+  const { template: rawTemplate, ...document } = parsed.data;
+  if (rawTemplate === undefined) return document;
+  const template = parseAtomicTemplateBlock(rawTemplate);
+  checkTemplateAgainstPackage(template, pkg);
+  const result: ParsedBotPackage = { ...document, template };
+  assertTemplateManifestSafe(result);
+  return result;
 }
 
 const list = (values: string[]) => values.map((value) => `- ${value}`).join("\n");

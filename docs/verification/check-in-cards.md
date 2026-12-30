@@ -4,7 +4,7 @@ The check-in is a text message with an optional `checkIn` payload. Older clients
 
 ## Selection and recovery
 
-- Approvals, questions, finished reports and owned PAW reviews remain eligible.
+- Approvals, questions, finished reports and owned PAW (Personal Artificial Workflows) reviews remain eligible.
 - Chibi's failed work, Team incidents and Primary Bot sweeps do not become personal check-ins.
 - Other unfinished work requires two recorded retry failures. A sweep, a retry request still running, or a repeated failure callback does not count as another failed retry.
 - A failed conversation is not also advertised as a finished unread report.

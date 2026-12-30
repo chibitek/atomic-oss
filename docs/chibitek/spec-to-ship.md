@@ -3,7 +3,7 @@
 How Engineering takes a change from a written spec to something live in
 Atomic, with production checks after Ship. Status: house process for Atomic,
 updated 2026-10-07. The gates below are code in this repo, not just advice.
-Optional internal write-up in the ICM workspace:
+Optional internal write-up in the PAW (Personal Artificial Workflows) workspace:
 `developer/docs/agent-build-pipeline-spec-to-ship-2026-10-06.md`.
 
 The path and its checklists are adapted, in our own words, from
@@ -131,5 +131,5 @@ PR says why in one line. Every gate on this page is code.
 - This file: Atomic-facing summary.
 - Templates: [`docs/chibitek/spec-to-ship/`](spec-to-ship/).
 - Code: `server/spec-to-ship/`.
-- ICM (optional): `developer/docs/agent-build-pipeline-spec-to-ship-2026-10-06.md`
+- PAW (optional): `developer/docs/agent-build-pipeline-spec-to-ship-2026-10-06.md`
   for the fuller internal pipeline notes.

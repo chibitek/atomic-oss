@@ -148,7 +148,7 @@ Where it is enforced in Atomic:
   backups keep everything.
 - **Diagnostics and feedback**: its words are never written to `server.log` (`[omb-turn]`), and
   the feedback screenshot starts unticked while a Private Bot conversation is on screen.
-- **PAW**: it writes only inside `me/personal/`, never `me/about-me.md`, which work bots read.
+- **PAW (Personal Artificial Workflows)**: it writes only inside `me/personal/`, never `me/about-me.md`, which work bots read.
 - **Nexus** (`server/nexus-memory/`): its outcomes, files and MEMORY.md copy are written to the
   person's Nexus with `memory_scope = 'personal'`.
   Nexus returns personal memories only to calls signed with this computer's Private Bot key

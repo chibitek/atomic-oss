@@ -10,11 +10,11 @@
 | **House process** | Spec to Ship (`docs/chibitek/spec-to-ship.md`). This file keeps the nine sections `pnpm spec:check` requires, and adds design detail after them. |
 | **House rules applied** | Code first. No client PHI in the video pipeline. Every macOS build signed, notarized, stapled and published to the update feed. iOS through TestFlight. |
 
-Source: ICM `developer/docs/atomic-watch-along-spec-2026-10-07.md`. Context read before writing: the Atomic `README.md`, `docs/chibitek/spec-to-ship.md` and its
+Source: PAW (Personal Artificial Workflows) `developer/docs/atomic-watch-along-spec-2026-10-07.md`. Context read before writing: the Atomic `README.md`, `docs/chibitek/spec-to-ship.md` and its
 `spec.md` template, `docs/chibitek/anti-slop.md`, `docs/chibitek/engine-tiers.md` (tiers, model
 classes, effort), `docs/chibitek/dictation.md` (on-device speech, HIPAA mode),
 `docs/chibitek/team-room-and-personal-bot.md` (Private Bot rules), `shared/threat-scan.ts`, and the
-folder layout of `src/`, `server/`, `shared/`, `electron/` and `ios/` on `Dev_Erick`. The ICM file
+folder layout of `src/`, `server/`, `shared/`, `electron/` and `ios/` on `Dev_Erick`. The PAW file
 `developer/docs/agent-build-pipeline-spec-to-ship-2026-10-06.md` is referenced by the repo but is
 not present in this workspace, so the repo doc was used as the source of the format.
 

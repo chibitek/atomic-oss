@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { atomicEngineAsset, type AtomicEngineAsset } from "./atomic-engine-release.ts";
+import { atomicEngineAsset, type AtomicEngineAsset } from "./editions/current.ts";
 import { DATA_DIR } from "./config.ts";
 import { promoteDirectory, removeDirectoryQuietly } from "./install-promote.ts";
 import { execFileCommandAsync } from "./procs.ts";

@@ -1,4 +1,4 @@
-// Two fail-closed gates, ported from Mabel (MIT, Chibitek Labs):
+// Two fail-closed gates, ported from Mabel (MIT, Chibitek, Inc.):
 //
 // - TranscriptIntegrity: what the speech engine returned for one chunk is
 //   dropped, never pasted, when it is empty, a known silence hallucination

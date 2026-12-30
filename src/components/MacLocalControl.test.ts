@@ -37,4 +37,17 @@ describe("Mac local computer status", () => {
     fixture.localComputer = { available: false, status: "unavailable", reasonCode: "remote-server" } as DesktopCapabilities["localComputer"];
     expect(renderToStaticMarkup(createElement(MacLocalControl))).toBe("");
   });
+
+  it("renders existing browser profile authorization controls when Cua Driver is healthy", () => {
+    fixture.localComputer = { available: true, status: "ready", existingProfileAuthorized: false } as DesktopCapabilities["localComputer"];
+    const unauthorizedMarkup = renderToStaticMarkup(createElement(MacLocalControl));
+    expect(unauthorizedMarkup).toContain("Existing browser profile authorization");
+    expect(unauthorizedMarkup).toContain("Not authorized");
+    expect(unauthorizedMarkup).toContain("Authorize existing profiles");
+
+    fixture.localComputer = { available: true, status: "ready", existingProfileAuthorized: true } as DesktopCapabilities["localComputer"];
+    const authorizedMarkup = renderToStaticMarkup(createElement(MacLocalControl));
+    expect(authorizedMarkup).toContain("Authorized");
+    expect(authorizedMarkup).toContain("Revoke authorization");
+  });
 });

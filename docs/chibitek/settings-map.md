@@ -13,7 +13,7 @@ company-managed (MDM) computer; **Developer** = people who code with Atomic.
 
 | Old item (section id) | What it held (components) | Audience |
 | --- | --- | --- |
-| General (`general`) | Full access (GOD MODE) card; Profile (name, email, About me); PAW card; Chibi (Primary Bot) sweeps; app language; effort for new bots; default bot settings; maximum turn length; running threads per bot; thread cleanup; replay tour and welcome; updates and early updates (managed by MDM when set); diagnostics export | Everyone |
+| General (`general`) | Full access (GOD MODE) card; Profile (name, email, About me); PAW (Personal Artificial Workflows) card; Chibi (Primary Bot) sweeps; app language; effort for new bots; default bot settings; maximum turn length; running threads per bot; thread cleanup; replay tour and welcome; updates and early updates (managed by MDM when set); diagnostics export | Everyone |
 | Private Bot (`personalBot`) | `PersonalBotSettings`: create or open your own private bot | Everyone on their desktop, not hosted members |
 | Setup (`setup`) | `SetupChecklist`: each setup step, done or skipped, with Continue to rerun it | Owner |
 | Connected workspaces (`desktopWorkspaces`) | `ConnectedWorkspacesSettings`: hosted workspaces this desktop can switch to | Desktop app |

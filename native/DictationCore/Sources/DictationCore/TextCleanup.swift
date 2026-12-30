@@ -1,7 +1,7 @@
 // The deterministic cleanup pass (system-dictation-plan.md 4.4, pass 1). It
 // always runs, needs no model and takes no measurable time, so the text that
 // is inserted is never worse than this even when auto-correct is off, slow
-// or refused. Ported in spirit from Mabel's rules pass (MIT, Chibitek Labs).
+// or refused. Ported in spirit from Mabel's rules pass (MIT, Chibitek, Inc.).
 import Foundation
 
 /// One entry from the person's word list: how it is heard, how it is written.

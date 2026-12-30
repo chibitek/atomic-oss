@@ -24,7 +24,7 @@ import { dirname } from "node:path";
 import type { McpServerSpec } from "./contracts.ts";
 import { MCP_TOOL_NAME as TOOL_NAME } from "../shared/mcp-tool-ref.ts";
 import { mcpRemoteTarget } from "./mcp-remote-bridge.ts";
-import { STIKI_BEARER_HEADER_ARG } from "./chibitek-mcp-credentials.ts";
+import { STIKI_BEARER_HEADER_ARG } from "./editions/current.ts";
 
 /** The standard MCP tool annotations the approval decision reads. */
 export interface McpToolAnnotations {

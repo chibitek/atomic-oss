@@ -1,4 +1,4 @@
-# Agent rules for this PAW
+# Agent rules for this PAW (Personal Artificial Workflows)
 
 - If PAW is unfilled, run the build-paw interview first. When I share new lasting facts, offer to save them to the right PAW file.
 - Layer order: organization, then department, then person.

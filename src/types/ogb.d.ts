@@ -73,6 +73,7 @@ const __APP_VERSION__: string;
       driverSource?: "bundled" | "environment" | "user-local" | "path";
       session?: "x11" | "wayland" | "headless" | "unknown";
       compositor?: "gnome-mutter";
+      existingProfileAuthorized?: boolean;
     };
   };
 
@@ -291,12 +292,7 @@ const __APP_VERSION__: string;
         /** Settings > Permissions changes that loosen, over the private desktop channel. */
         setPermissions?(settings: import("../../shared/permission-settings").PermissionSettings): Promise<import("../../shared/permission-settings").PermissionSettings>;
       };
-      localControl: {
-        status(): Promise<LinuxLocalControlStatus>;
-        enable(): Promise<LinuxLocalControlStatus>;
-        disable(): Promise<LinuxLocalControlStatus>;
-        retry(): Promise<LinuxLocalControlStatus>;
-      };
+      localControl: import("./desktop-local-control").DesktopLocalControl;
       /** Arms one user-initiated display capture request from this frame. */
       beginScreenPreviewIntent(): boolean;
       screenFrame(): Promise<string | null>;

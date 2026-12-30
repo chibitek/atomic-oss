@@ -58,7 +58,7 @@ Do not use existing saved credentials for tests.
 ## Boundaries
 
 - **Always:** require explicit selected-bot grants; keep secrets out of chat,
-  PAW, Nexus, logs, backups and model tool results; show honest unavailable
+  PAW (Personal Artificial Workflows), Nexus, logs, backups and model tool results; show honest unavailable
   states; recheck authority at use time; use a distinct protected executor.
 - **Ask first:** push, merge, release, live account use or purchases. The
   current request authorizes local implementation of this Vault feature.

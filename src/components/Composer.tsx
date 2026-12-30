@@ -17,7 +17,7 @@ import { draftRevision, appendDraftAttachments, changeDraftAttachmentPending, fo
 import { MentionTextarea } from "./MentionTextarea";
 import { ComposerAttachments, pathForFile } from "./ComposerAttachments";
 import { ComposerCommandPicker, ComposerMentionPicker, type MentionChoice } from "./ComposerPickers";
-import { channelDraftId, channelMentionChoices, type ComposerChannel } from "@/lib/composer-channel";
+import { channelDraftId, channelMentionChoices, type ComposerChannel } from "@/editions/current";
 import { CompanyDocumentDialog } from "./CompanyDocumentDialog";
 import { checkCompanyDocument, companyCheckItems, type CompanyCheckVerdict } from "@/lib/company-document";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";

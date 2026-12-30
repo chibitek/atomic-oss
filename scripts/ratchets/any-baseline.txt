@@ -38,7 +38,7 @@
 8 server/approval-grants.e2e.test.ts
 6 server/bot-continuity.e2e.test.ts
 12 server/bot-deletion-write-failure.e2e.test.ts
-6 server/bot-interview.e2e.test.ts
+5 server/bot-interview.e2e.test.ts
 1 server/bot-package.test.ts
 10 server/bot-projects-api.test.ts
 2 server/bot-setup.e2e.test.ts
@@ -141,7 +141,6 @@
 4 server/model-variant-return.e2e.test.ts
 3 server/native-replay.e2e.test.ts
 3 server/new-bot-defaults.e2e.test.ts
-1 server/nexus-memory/nexus-writeback.e2e.test.ts
 1 server/notification-routing.e2e.test.ts
 5 server/notification-wiring.test.ts
 2 server/oauth-accounts.e2e.test.ts
@@ -192,8 +191,6 @@
 1 server/subscription-bots.ts
 24 server/surface-pins.e2e.test.ts
 19 server/team-lifecycle.e2e.test.ts
-7 server/team-rooms.e2e.test.ts
-1 server/team-rooms/service.ts
 32 server/team-setup.e2e.test.ts
 8 server/testing/fake-acp-cli.ts
 1 server/testing/fake-agy-cli.ts
@@ -212,11 +209,7 @@
 10 server/usage-attribution.e2e.test.ts
 4 server/usage-ledger-api.test.ts
 14 server/vps-routing.test.ts
-3 server/watch-along/ask.e2e.test.ts
-3 server/watch-along/live.e2e.test.ts
-3 server/watch-along/privacy.e2e.test.ts
-2 server/watch-along/summary.e2e.test.ts
-7 server/watch-along/watch-along.e2e.test.ts
+3 server/watch-along/watch-along.e2e.test.ts
 1 server/webhook-restart.e2e.test.ts
 1 server/workspace-backup.test.ts
 4 server/zip-attachment.e2e.test.ts
